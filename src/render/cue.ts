@@ -7,7 +7,9 @@ import {
   MeshStandardMaterial,
   Quaternion,
   Vector3,
+  type Camera,
 } from 'three';
+import { BUTTS, SHAFTS, WRAPS, type CueDesign } from '../game/cueDesign';
 import type { Shot } from '../physics/types';
 import { v3 } from './space';
 
@@ -17,6 +19,8 @@ const UP = new Vector3(0, 1, 0);
 /** The cue points along its local -y: tip at the origin, butt at +y. */
 export class CueView {
   readonly group = new Group();
+  /** The player's hands, in world space. */
+  readonly hands = new Group();
   private readonly shaft = new MeshPhysicalMaterial({ roughness: 0.35, clearcoat: 0.5 });
   private readonly butt = new MeshPhysicalMaterial({ roughness: 0.25, clearcoat: 0.9 });
   private readonly wrap = new MeshStandardMaterial({ roughness: 0.95 });
@@ -60,6 +64,19 @@ export class CueView {
     this.shaft.color.set(s.shaft);
     this.butt.color.set(s.butt);
     this.wrap.color.set(s.wrap);
+  }
+
+  setDesign(d: CueDesign): void {
+    this.setStyle({
+      shaft: SHAFTS[d.shaft],
+      butt: BUTTS[d.butt],
+      wrap: WRAPS[d.wrap] || BUTTS[d.butt],
+    });
+  }
+
+  /** Holds the cue upright in front of the camera while the balls roll, or stops. */
+  stand(camera: Camera | undefined): void {
+    void camera;
   }
 
   setChalk(level: number): void {

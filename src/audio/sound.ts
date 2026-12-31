@@ -1,5 +1,6 @@
 import type { SimEvent } from '../physics/types';
 import { bar, BEAT, BEATS, hertz, type Note } from './music';
+import type { RecordId } from './records';
 import * as samples from './samples';
 
 type Effect = Exclude<keyof typeof samples, 'RATE'>;
@@ -62,6 +63,16 @@ export class Sound {
     else if (e.type === 'pocket') this.play('pocket', 0.35 + e.speed / 6, vary);
     else if (e.type === 'slate') this.play('cushion', e.speed / 6, 1.5 * vary);
     else this.play('pocket', 0.8, 0.7);
+  }
+
+  /** The room itself: rain, murmur, glasses. On from the first click. */
+  setRoom(where: 'hub' | 'table'): void {
+    void where;
+  }
+
+  /** Puts on a record of the jukebox. */
+  setRecord(id: RecordId): void {
+    void id;
   }
 
   /** Speed of the fastest ball, in metres per second. */

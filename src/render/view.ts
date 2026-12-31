@@ -11,6 +11,8 @@ import {
   type Mesh,
 } from 'three';
 import type { Table } from '../physics/table';
+import type { Level } from '../bots/level';
+import type { RackKind } from '../rules/racks';
 import type { Quality } from '../game/settings';
 import { AimLines } from './aimLines';
 import { BallsView } from './balls';
@@ -52,7 +54,7 @@ export class View {
     });
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.scene.add(this.cue.group, this.lines.group);
+    this.scene.add(this.cue.group, this.cue.hands, this.lines.group);
     this.rig = new CameraRig(table);
     this.setTable(table, [], cloth);
     window.addEventListener('resize', () => this.resize());
@@ -99,6 +101,35 @@ export class View {
     this.place = place;
   }
   place: Station = 'hub';
+
+  /** Takes a seat at the table of this game; the camera follows the aim from here on. */
+  enter(game: RackKind): void {
+    this.game = game;
+  }
+  game: RackKind = '8-ball';
+
+  /** The object in the room under the pointer that leads somewhere. */
+  placeAt(clientX: number, clientY: number): Station | undefined {
+    void clientX;
+    void clientY;
+    return undefined;
+  }
+
+  /** Lights up the object that belongs to a place, or none. */
+  hint(place: Station | undefined): void {
+    void place;
+  }
+
+  /** The regulars in the current match stand by the table; the others stay about the room. */
+  setOpponents(levels: readonly Level[]): void {
+    void levels;
+  }
+
+  /** One of them reacts to what just happened. */
+  react(level: Level, mood: 'happy' | 'sad'): void {
+    void level;
+    void mood;
+  }
 
   setBoard(b: Board): void {
     this.board.draw(b);
