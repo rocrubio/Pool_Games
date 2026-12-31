@@ -1,88 +1,532 @@
+import { between, pick, type Rng } from './dsp';
+import { bassRoot, has, nearest, parseChord, parsePitch, voice, walk, type Chord } from './harmony';
+import type { RecordId } from './records';
+import { TUNES, type LeadVoice, type Part, type Tune } from './tunes';
+
 /**
- * Slow lounge music, made up bar by bar: soft electric piano, bass, brushes and now and
- * then a few notes of melody. The progression and the phrases are original.
+ * Writes one performance of a record: intro, theme, solos made from motifs, theme, ending.
+ * The same seed gives the same performance.
  */
 
-export type Voice = 'keys' | 'bass' | 'brush' | 'lead';
+export type Drum = 'swish' | 'tap' | 'kick' | 'rim' | 'ride' | 'hat' | 'crash';
 
 export interface Note {
-  voice: Voice;
-  /** In beats from the start of the bar. */
+  voice: 'bass' | 'comp' | 'lead' | Drum;
+  /** In quarter notes from the start of the bar, before swing. */
   at: number;
   beats: number;
-  /** MIDI number; ignored by the brushes. */
+  /** MIDI number; 0 for drums. */
   pitch: number;
+  /** 0 to 1. */
   gain: number;
+  lead?: LeadVoice;
+  /** Semitones below the note where it starts, gliding up. */
+  scoop?: number;
+}
+
+export interface Bar {
+  part: string;
+  bpm: number;
+  chords: { at: number; chord: Chord }[];
+  notes: Note[];
 }
 
 export const BEATS = 4;
-export const BEAT = 60 / 68;
 
-interface Chord {
-  root: number;
-  keys: number[];
-  scale: number[];
+/** The range each lead may use. */
+export const RANGES: Record<LeadVoice, readonly [number, number]> = {
+  sax: [51, 77],
+  trumpet: [58, 80],
+  guitar: [52, 77],
+  vibes: [62, 86],
+  keys: [62, 86],
+};
+
+type Chords = Bar['chords'];
+
+const parseBars = (form: string): Chords[] =>
+  form.split('|').map((bar) => {
+    const names = bar.trim().split(/\s+/);
+    return names.map((name, i) => ({ at: (i * BEATS) / names.length, chord: parseChord(name) }));
+  });
+
+export const chordAt = (chords: Chords, at: number): Chord =>
+  (chords.filter((c) => c.at <= at + 1e-6).at(-1) ?? chords[0]!).chord;
+
+// --- lead ---------------------------------------------------------------------------------
+
+function theme(text: string, lead: LeadVoice, rng: Rng): Note[][] {
+  return text.split('|').map((bar) =>
+    bar
+      .split(',')
+      .filter((s) => s.trim())
+      .map((s) => {
+        const [at, name, beats] = s.trim().split(/\s+/) as [string, string, string];
+        const long = Number(beats) >= 1;
+        return {
+          voice: 'lead',
+          at: Number(at),
+          beats: Number(beats),
+          pitch: parsePitch(name),
+          gain: (long ? 0.74 : 0.62) + 0.12 * rng(),
+          lead,
+          ...(long && rng() < 0.4 ? { scoop: 1 } : {}),
+        };
+      }),
+  );
 }
 
-const PROGRESSION: Chord[] = [
-  { root: 38, keys: [53, 57, 60, 64], scale: [62, 65, 67, 69, 72, 76] },
-  { root: 43, keys: [53, 57, 59, 64], scale: [62, 64, 65, 69, 71, 74] },
-  { root: 36, keys: [52, 55, 59, 62], scale: [64, 67, 69, 71, 74, 76] },
-  { root: 45, keys: [55, 58, 61, 64], scale: [64, 67, 69, 70, 73, 76] },
-  { root: 41, keys: [52, 57, 60, 67], scale: [64, 65, 67, 69, 72, 76] },
-  { root: 46, keys: [50, 56, 60, 65], scale: [62, 65, 67, 68, 72, 74] },
-  { root: 40, keys: [50, 55, 59, 66], scale: [62, 64, 67, 71, 74, 76] },
-  { root: 45, keys: [55, 59, 61, 66], scale: [62, 64, 66, 69, 71, 73] },
+type Cell = readonly (readonly [number, number])[];
+
+/** One-bar rhythms for the start of an idea: where and how long. */
+const CALLS: readonly Cell[] = [
+  [
+    [0.5, 0.5],
+    [1, 0.5],
+    [1.5, 0.5],
+    [2, 1.5],
+  ],
+  [
+    [1, 0.5],
+    [1.5, 0.5],
+    [2, 0.5],
+    [2.5, 0.5],
+    [3, 0.5],
+    [3.5, 0.5],
+  ],
+  [
+    [0, 1],
+    [1.5, 0.5],
+    [2, 0.5],
+    [2.5, 1],
+  ],
+  [
+    [0.5, 0.5],
+    [1, 0.5],
+    [1.5, 0.5],
+    [2, 0.5],
+    [2.5, 0.5],
+    [3, 1],
+  ],
+  [
+    [1.5, 0.5],
+    [2, 1],
+    [3, 0.5],
+    [3.5, 0.5],
+  ],
+  [
+    [1, 1 / 3],
+    [1 + 1 / 3, 1 / 3],
+    [1 + 2 / 3, 1 / 3],
+    [2, 1.5],
+  ],
+  [
+    [0, 1.5],
+    [1.5, 0.5],
+    [2, 1],
+    [3, 0.5],
+    [3.5, 0.5],
+  ],
 ];
 
-const SWING = 2 / 3;
+/** One-bar rhythms that close it and leave room. */
+const ANSWERS: readonly Cell[] = [
+  [[0, 2]],
+  [
+    [0, 0.5],
+    [0.5, 0.5],
+    [1, 2],
+  ],
+  [
+    [0, 1],
+    [1, 0.5],
+    [1.5, 1.5],
+  ],
+  [
+    [0.5, 0.5],
+    [1, 0.5],
+    [1.5, 1.5],
+  ],
+  [
+    [0, 0.5],
+    [0.5, 1],
+  ],
+  [
+    [0, 1.5],
+    [1.5, 1],
+  ],
+];
 
-/** The notes of bar `n`. */
-export function bar(n: number, rng: () => number): Note[] {
-  const chord = PROGRESSION[n % PROGRESSION.length]!;
-  const next = PROGRESSION[(n + 1) % PROGRESSION.length]!;
-  const notes: Note[] = [];
+const CONTOURS: readonly (readonly number[])[] = [
+  [1, 1, 1, -1, -2, 1],
+  [2, 1, -1, -1, -1, 2],
+  [-1, -1, 2, 1, -1, -1],
+  [1, 2, -1, -1, 1, -2],
+  [-1, 1, 1, 2, -1, -1],
+  [2, 2, -1, -1, -1, -1],
+];
 
-  const play = (at: number, beats: number, gain: number): void =>
-    chord.keys.forEach((pitch, i) =>
-      notes.push({
-        voice: 'keys',
-        at: at + i * 0.018,
-        beats,
-        pitch,
-        gain: gain * (0.9 + 0.2 * rng()),
-      }),
-    );
-  play(0, 2.6, 0.5);
-  if (rng() < 0.6) play(2 + SWING, 1.2, 0.32);
+interface Slot {
+  bar: number;
+  at: number;
+  beats: number;
+}
 
-  const walk = [
-    chord.root,
-    chord.keys[1]! - 12,
-    chord.keys[0]! - 12,
-    next.root + (rng() < 0.5 ? 1 : -1),
-  ];
-  if (rng() < 0.45) notes.push({ voice: 'bass', at: 0, beats: 2.8, pitch: chord.root, gain: 0.8 });
-  else
-    walk.forEach((pitch, i) => notes.push({ voice: 'bass', at: i, beats: 0.95, pitch, gain: 0.7 }));
+const strong = (s: Slot): boolean => s.at % 2 === 0 || s.beats >= 1;
 
-  for (let i = 0; i < BEATS; i++) {
-    notes.push({ voice: 'brush', at: i, beats: 0.5, pitch: 0, gain: i % 2 ? 0.55 : 0.25 });
-    if (rng() < 0.7)
-      notes.push({ voice: 'brush', at: i + SWING, beats: 0.2, pitch: 0, gain: 0.18 });
+/** Steps from one scale tone to another. */
+function step(chord: Chord, from: number, steps: number): number {
+  let p = from;
+  for (let left = Math.abs(steps); left > 0; left--) {
+    const way = Math.sign(steps);
+    p = nearest(chord.scale, chord, p + way, way, p);
   }
+  return p;
+}
 
-  // Phrases come in the second half of every four bars, and not always.
-  if (n % 4 >= 2 && rng() < 0.7) {
-    let k = Math.floor(rng() * chord.scale.length);
-    for (let at = rng() < 0.5 ? 0 : SWING; at < BEATS - 0.4;) {
-      const beats = rng() < 0.4 ? 1 + SWING : rng() < 0.5 ? 1 : SWING;
-      notes.push({ voice: 'lead', at, beats, pitch: chord.scale[k]!, gain: 0.35 + 0.2 * rng() });
-      k = Math.min(chord.scale.length - 1, Math.max(0, k + (rng() < 0.5 ? -1 : 1)));
-      at += beats + (rng() < 0.3 ? 1 : 0);
-    }
+/** Lays a contour over the harmony: resting notes land on chord tones, the rest pass through. */
+function line(
+  slots: readonly Slot[],
+  contour: readonly number[],
+  bars: readonly Chords[],
+  start: number,
+  [low, high]: readonly [number, number],
+): number[] {
+  const out: number[] = [];
+  let last = start;
+  slots.forEach((s, i) => {
+    const chord = chordAt(bars[s.bar]!, s.at);
+    let move = contour[i % contour.length]! * (i === 0 ? 0 : 1);
+    if (last > high - 4) move = -Math.abs(move);
+    if (last < low + 4) move = Math.abs(move);
+    let p = move ? step(chord, last, move) : last;
+    const avoid = i ? last : undefined;
+    if (strong(s)) p = nearest(chord.tones, chord, p, move, avoid);
+    else if (!has(chord.scale, chord, p)) p = nearest(chord.scale, chord, p, move, avoid);
+    while (p > high) p = nearest(chord.tones, chord, p - 3, -1);
+    while (p < low) p = nearest(chord.tones, chord, p + 3, 1);
+    out.push(p);
+    last = p;
+  });
+  return out;
+}
+
+/** Leans into some chord tones from a half step away. */
+function approach(
+  slots: readonly Slot[],
+  pitches: number[],
+  [low, high]: readonly [number, number],
+  rng: Rng,
+): void {
+  for (let i = 1; i < slots.length - 1; i++) {
+    const next = slots[i + 1]!;
+    const gap = (next.bar - slots[i]!.bar) * BEATS + next.at - slots[i]!.at;
+    if (strong(slots[i]!) || !strong(next) || gap > 0.5 || rng() > 0.32) continue;
+    const side = pitches[i - 1]! > pitches[i + 1]! ? 1 : rng() < 0.7 ? -1 : 1;
+    const p = pitches[i + 1]! + side;
+    if (p !== pitches[i - 1] && p >= low && p <= high) pitches[i] = p;
+  }
+}
+
+/**
+ * Improvises in ideas of four bars: a motif, the same rhythm and shape moved to the new
+ * harmony, then something that answers it. Every chorus gets its own motifs.
+ */
+function solo(bars: readonly Chords[], lead: LeadVoice, heat: number, rng: Rng): Note[][] {
+  const out: Note[][] = bars.map(() => []);
+  const [low, high] = RANGES[lead];
+  let last = Math.round(low + (high - low) * (0.4 + 0.25 * heat));
+  let motif = pick(rng, CALLS);
+  let shape = pick(rng, CONTOURS);
+
+  const say = (bar: number, cells: readonly Cell[], contour: readonly number[]): void => {
+    const slots: Slot[] = [];
+    cells.forEach((cell, k) => {
+      if (bar + k < bars.length)
+        cell.forEach(([at, beats]) => slots.push({ bar: bar + k, at, beats }));
+    });
+    const chord = chordAt(bars[slots[0]!.bar]!, slots[0]!.at);
+    const start = nearest(chord.tones, chord, last + Math.round(between(rng, -3, 3)), 1);
+    const pitches = line(slots, contour, bars, Math.min(high, Math.max(low, start)), [low, high]);
+    approach(slots, pitches, [low, high], rng);
+    slots.forEach((s, i) => {
+      const top = pitches[i]! > (pitches[i - 1] ?? 0) && pitches[i]! > (pitches[i + 1] ?? 0);
+      const off = s.at % 1 !== 0 ? 0.06 : 0;
+      const gain = 0.5 + 0.2 * heat + (top ? 0.12 : 0) + off + 0.1 * rng();
+      const scoop = s.beats >= 1 && rng() < 0.35 ? { scoop: 1 } : {};
+      const { at, beats } = s;
+      out[s.bar]!.push({ voice: 'lead', at, beats, pitch: pitches[i]!, gain, lead, ...scoop });
+    });
+    last = pitches.at(-1)!;
+  };
+
+  for (let bar = 0; bar < bars.length; bar += 4) {
+    if (bar % 8 === 0 || rng() < 0.5) motif = pick(rng, CALLS);
+    if (bar % 8 === 0) shape = pick(rng, CONTOURS);
+    say(bar, [motif, pick(rng, ANSWERS)], shape);
+    if (bar + 2 >= bars.length) continue;
+    const turned = rng() < 0.3 ? shape.map((v) => -v) : shape;
+    if (rng() < 0.55 + 0.3 * heat) say(bar + 2, [motif, pick(rng, ANSWERS)], turned);
+    else say(bar + 2, [pick(rng, ANSWERS)], turned);
+  }
+  return out;
+}
+
+// --- rhythm section -------------------------------------------------------------------------
+
+const COMPS: Record<Tune['comp'], readonly Cell[]> = {
+  rhodes: [
+    [[0, 3]],
+    [
+      [0, 1.5],
+      [2.5, 1],
+    ],
+    [
+      [0.5, 1],
+      [2.5, 1.2],
+    ],
+    [[1.5, 2]],
+    [
+      [0, 1.8],
+      [3.5, 0.5],
+    ],
+  ],
+  felt: [
+    [[0, 3.6]],
+    [
+      [0, 1.9],
+      [2, 1.9],
+    ],
+    [[0.5, 3]],
+    [
+      [0, 2.4],
+      [2.5, 1.4],
+    ],
+  ],
+  guitar: [
+    [
+      [0, 0.42],
+      [1, 0.34],
+      [2, 0.42],
+      [3, 0.34],
+    ],
+    [
+      [0, 0.42],
+      [1, 0.34],
+      [2, 0.42],
+      [3, 0.34],
+    ],
+    [
+      [0, 0.8],
+      [1.5, 0.4],
+      [3, 0.35],
+    ],
+    [
+      [0, 0.42],
+      [1, 0.34],
+      [2.5, 0.8],
+    ],
+  ],
+};
+
+interface Hand {
+  last: number[] | undefined;
+}
+
+function comp(tune: Tune, chords: Chords, next: Chord, hand: Hand, part: Part, rng: Rng): Note[] {
+  const notes: Note[] = [];
+  let hits: Cell = pick(rng, COMPS[tune.comp]);
+  // Each change of harmony has to be heard.
+  if (chords.length > 1 && !hits.some(([at]) => at >= 2 && at < 3))
+    hits = [
+      [0, 1.7],
+      [2, 1.6],
+    ];
+  // A soloist at the same keyboard has one hand left for the chords.
+  const busy = part.lead === 'keys' ? 0.75 : 1;
+  for (const [at, beats] of hits) {
+    const chord = at >= 3.5 ? next : chordAt(chords, at);
+    hand.last = voice(chord, hand.last, tune.comp === 'guitar' ? 58 : 57);
+    const firm = (at % 1 ? 0.52 : 0.44) + 0.2 * part.heat + 0.08 * rng();
+    const back = tune.comp === 'guitar' && at % 2 === 1 ? 1.25 : 1;
+    hand.last.forEach((pitch, i) => {
+      // The hand lands almost, never quite, together.
+      const roll = tune.comp === 'felt' ? 0.035 * i : 0.012 * i;
+      const gain = Math.min(
+        1,
+        firm * busy * back * between(rng, 0.88, 1.06) + 0.05 * (i === 3 ? 1 : 0),
+      );
+      notes.push({ voice: 'comp', at: at + roll, beats: beats - roll, pitch, gain });
+    });
   }
   return notes;
 }
 
-export const hertz = (pitch: number): number => 440 * 2 ** ((pitch - 69) / 12);
+function bass(chords: Chords, next: Chord, part: Part, last: Hand, rng: Rng): Note[] {
+  const notes: Note[] = [];
+  const add = (at: number, beats: number, pitch: number, gain: number, scoop?: number): void => {
+    notes.push({ voice: 'bass', at, beats, pitch, gain, ...(scoop ? { scoop } : {}) });
+    last.last = [pitch];
+  };
+  chords.forEach(({ at, chord }, i) => {
+    const after = chords[i + 1]?.chord ?? next;
+    const span = (chords[i + 1]?.at ?? BEATS) - at;
+    const from = last.last?.[0] ?? 36;
+    if (part.feel === 'walk') {
+      walk(chord, after, span, from, rng).forEach((p, k) => {
+        const firm = k % 2 ? 0.82 : 0.74;
+        add(at + k, 0.94, p, firm + 0.12 * rng(), k === 0 && rng() < 0.1 ? 1 : 0);
+        // A dead note in the crack of the beat keeps it rolling.
+        if (rng() < 0.09 + 0.1 * part.heat)
+          notes.push({ voice: 'bass', at: at + k + 0.5, beats: 0.18, pitch: p, gain: 0.3 });
+      });
+      return;
+    }
+    const root = bassRoot(chord, from);
+    const target = bassRoot(after, root);
+    if (span <= 2) {
+      add(at, 1.8, root, 0.76 + 0.1 * rng());
+      return;
+    }
+    const pickup = rng() < (part.feel === 'two' ? 0.55 : 0.35);
+    if (part.feel === 'still')
+      add(0, pickup ? 3.3 : 3.8, root, 0.72 + 0.1 * rng(), rng() < 0.2 ? 1 : 0);
+    else {
+      add(0, 1.85, root, 0.78 + 0.1 * rng());
+      const fifth = nearest(chord.tones.slice(0, 3), chord, root + (root > 40 ? -5 : 7), -1, root);
+      add(2, pickup ? 1.4 : 1.8, fifth, 0.7 + 0.1 * rng());
+    }
+    if (pickup) add(3.5, 0.45, target + (rng() < 0.7 ? -1 : 1), 0.6);
+  });
+  return notes;
+}
+
+function drums(tune: Tune, part: Part, bar: number, last: boolean, rng: Rng): Note[] {
+  const notes: Note[] = [];
+  const hit = (kind: Drum, at: number, gain: number, beats = 0.5): void => {
+    notes.push({ voice: kind, at, beats, pitch: 0, gain: gain * between(rng, 0.85, 1.1) });
+  };
+  const { heat } = part;
+  const slow = part.feel === 'still';
+  // One hand stirs all the time and leans on two and four.
+  if (slow) [0, 2].forEach((at) => hit('swish', at, at ? 0.62 : 0.45, 2));
+  else [0, 1, 2, 3].forEach((at) => hit('swish', at, at % 2 ? 0.62 : 0.36, 1));
+  [1, 3].forEach((at) => hit('hat', at, slow ? 0.25 : 0.4));
+  if (rng() < 0.75 || !bar) hit('kick', 0, 0.34 + 0.2 * heat);
+  if (!slow && rng() < 0.35) hit('kick', pick(rng, [2, 2.5]), 0.26 + 0.2 * heat);
+  if (last) {
+    pick(rng, [
+      [2.5, 3, 3.5],
+      [3, 3 + 1 / 3, 3 + 2 / 3],
+      [2, 2.5, 3, 3 + 1 / 3, 3 + 2 / 3],
+    ]).forEach((at, i) => hit('tap', at, 0.4 + 0.12 * i));
+    return notes;
+  }
+  if (tune.comp === 'guitar' && heat >= 0.55) {
+    [0, 1, 2, 3].forEach((at) => hit('ride', at, at % 2 ? 0.62 : 0.48));
+    [1.5, 3.5].forEach((at) => rng() < 0.85 && hit('ride', at, 0.34));
+    if (heat > 0.6 && rng() < 0.6) hit('rim', 3, 0.42);
+  } else if (!slow) {
+    [0, 1, 2, 3].forEach((at) => hit('tap', at, at % 2 ? 0.34 : 0.2));
+    [1.5, 3.5].forEach((at) => rng() < 0.7 && hit('tap', at, 0.22));
+  } else if (rng() < 0.3) hit('rim', 3, 0.2);
+  if (rng() < 0.12 + 0.2 * heat) hit('tap', pick(rng, [0.5, 2.5]), 0.2 + 0.15 * heat);
+  return notes;
+}
+
+// --- form -------------------------------------------------------------------------------------
+
+export function compose(record: RecordId, rng: Rng): Bar[] {
+  const tune = TUNES[record];
+  const intro: Part = { part: 'intro', feel: tune.plan[0]!.feel, heat: 0.3 };
+  const outro: Part = { part: 'ending', feel: 'two', heat: 0.3 };
+  const sections = [
+    { part: intro, bars: parseBars(tune.intro) },
+    ...tune.plan.map((part) => ({ part, bars: parseBars(tune.form[part.part]!) })),
+    { part: outro, bars: parseBars(tune.ending) },
+  ];
+  const all = sections.flatMap((s) => s.bars);
+  const hand: Hand = { last: undefined };
+  const left: Hand = { last: undefined };
+  const out: Bar[] = [];
+  for (const { part, bars } of sections) {
+    const { lead } = part;
+    const melody = !lead
+      ? undefined
+      : part.theme
+        ? theme(tune.themes[part.theme]!, lead, rng)
+        : solo(bars, lead, part.heat, rng);
+    bars.forEach((chords, i) => {
+      const n = out.length;
+      const next = all[n + 1]?.[0]?.chord ?? chords[0]!.chord;
+      const notes = [...(melody?.[i] ?? [])];
+      const final = n === all.length - 1;
+      if (final) notes.push(...farewell(chords[0]!.chord, hand));
+      else {
+        // The band slips in one after another.
+        if (part !== intro || i > 0 || tune.comp !== 'felt')
+          notes.push(...drums(tune, part, i, i === bars.length - 1 && part !== outro, rng));
+        if (part !== intro || i > 1 || tune.comp === 'guitar')
+          notes.push(...bass(chords, next, part, left, rng));
+        notes.push(...comp(tune, chords, next, hand, part, rng));
+      }
+      const slower = part === outro ? (final ? 0.7 : 0.86) : 1;
+      out.push({
+        part: part.part,
+        bpm: tune.bpm * slower,
+        chords,
+        notes: notes.sort((a, b) => a.at - b.at),
+      });
+    });
+  }
+  return out;
+}
+
+/** The last chord, left to ring. */
+function farewell(chord: Chord, hand: Hand): Note[] {
+  const root = bassRoot(chord, 36);
+  const keys = voice(chord, hand.last, 60);
+  return [
+    { voice: 'bass', at: 0, beats: 4, pitch: root, gain: 0.8 },
+    ...keys.map((pitch, i): Note => ({ voice: 'comp', at: 0.06 * i, beats: 4, pitch, gain: 0.5 })),
+    { voice: 'comp', at: 0.5, beats: 3.5, pitch: keys.at(-1)! + 12, gain: 0.34 },
+    { voice: 'kick', at: 0, beats: 1, pitch: 0, gain: 0.4 },
+    { voice: 'crash', at: 0, beats: 4, pitch: 0, gain: 0.5 },
+  ];
+}
+
+// --- time ---------------------------------------------------------------------------------------
+
+export interface TimedNote extends Note {
+  /** Seconds from the start of the performance. */
+  time: number;
+  seconds: number;
+}
+
+/** Straight eighths become long and short; triplets stay as they are. */
+export function swung(at: number, ratio: number): number {
+  const beat = Math.floor(at + 1e-6);
+  const part = at - beat;
+  return Math.abs(part - 0.5) < 0.1 ? beat + ratio / (1 + ratio) + (part - 0.5) : at;
+}
+
+/** Puts a performance on the clock, with the small unevenness of people playing. */
+export function perform(record: RecordId, bars: readonly Bar[], rng: Rng) {
+  const { swing } = TUNES[record];
+  const notes: TimedNote[] = [];
+  let start = 0.05;
+  for (const bar of bars) {
+    const beat = 60 / bar.bpm;
+    for (const n of bar.notes) {
+      const from = swung(n.at, swing);
+      // The lead hangs back a little, the bass sits just on top of the beat.
+      const lean = n.voice === 'lead' ? 0.012 : n.voice === 'bass' ? -0.004 : 0;
+      const human = n.voice === 'swish' ? 0 : between(rng, -0.008, 0.008);
+      const time = Math.max(0, start + from * beat + lean + human);
+      notes.push({ ...n, time, seconds: (swung(n.at + n.beats, swing) - from) * beat });
+    }
+    start += BEATS * beat;
+  }
+  notes.sort((a, b) => a.time - b.time);
+  return { notes, seconds: start };
+}
