@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { PracticeSession } from '../../src/game/practice';
 import { Playback } from '../../src/game/playback';
+import { PULL_TIME, PUSH_TIME, STRIKE_TIME, strokePull } from '../../src/game/timing';
 import { DEFAULTS, parseSettings } from '../../src/game/settings';
 import { AimState } from '../../src/input/aim';
 import { CUE } from '../../src/physics/config';
+import { simulate } from '../../src/physics/sim';
+import { getTable } from '../../src/physics/table';
+import { makeBall } from '../../src/physics/types';
 import { rackBalls, snookerSpots, SNOOKER_COLOURS } from '../../src/rules/racks';
 
+const pool = getTable('pool');
 const hit = { angle: 0, power: 0.5, side: 0, top: 0, elevation: 0 };
 
 describe('aim', () => {
@@ -126,6 +131,53 @@ describe('playback', () => {
       while (!p.done) data = p.advance(dt);
       r.balls.forEach((b, i) => expect(data[i * 6]).toBe(b.x));
     }
+  });
+  it('playback moves evenly at any frame rate, and the balls turn as far as they roll', () => {
+    const balls = [makeBall(0, -1, 0)];
+    const speed = 1.2;
+    balls[0]!.vx = speed;
+    balls[0]!.wy = speed / pool.spec.ballRadius;
+    const r = simulate(pool, balls);
+    for (const dt of [1 / 30, 1 / 60, 1 / 144]) {
+      const p = new Playback(r.frames, r.duration);
+      let x = p.advance(0)[0]!;
+      let step = speed * dt;
+      while (p.time < 1.2) {
+        const d = p.advance(dt);
+        const next = d[0]! - x;
+        // Rolling friction is the only thing that may change the step.
+        expect(Math.abs(step - next)).toBeLessThan(0.11 * dt * dt + 1e-9);
+        expect(d[4]! * pool.spec.ballRadius * dt).toBeCloseTo(next, 5);
+        x = d[0]!;
+        step = next;
+      }
+    }
+  });
+  it('playback loses no time: many small steps end where one big step ends', () => {
+    const r = new PracticeSession('9-ball', 2).shoot(hit, 1);
+    const [a, b] = [new Playback(r.frames, r.duration), new Playback(r.frames, r.duration)];
+    let small = a.advance(0);
+    for (let i = 0; i < 300; i++) small = a.advance(0.005);
+    const big = b.advance(1.5);
+    for (let i = 0; i < big.length; i += 6) expect(small[i]).toBeCloseTo(big[i]!, 9);
+  });
+});
+
+describe('stroke', () => {
+  it('draws back, waits, speeds up into the ball and follows through', () => {
+    for (const power of [0.1, 0.5, 1]) {
+      const at = (t: number) => strokePull(t, power);
+      expect(at(0)).toBe(0);
+      expect(at(PULL_TIME)).toBeGreaterThan(0.04);
+      expect(at(STRIKE_TIME)).toBeCloseTo(0, 9);
+      expect(at(STRIKE_TIME + 0.1)).toBeLessThan(0);
+      const early = at(STRIKE_TIME - PUSH_TIME) - at(STRIKE_TIME - PUSH_TIME * 0.8);
+      const late = at(STRIKE_TIME - PUSH_TIME * 0.2) - at(STRIKE_TIME);
+      expect(late).toBeGreaterThan(early * 3);
+    }
+    expect(strokePull(PULL_TIME, 1)).toBeGreaterThan(strokePull(PULL_TIME, 0.2));
+    expect(STRIKE_TIME).toBeGreaterThanOrEqual(0.45);
+    expect(STRIKE_TIME).toBeLessThanOrEqual(0.6);
   });
 });
 

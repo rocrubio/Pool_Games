@@ -1,7 +1,9 @@
 import type { Action, ShotRequest } from '../game/matchCore';
+import { PHYSICS } from '../physics/config';
 import { createRng } from '../physics/dmath';
 import { canPlace } from '../physics/geometry';
 import { playShot, type ShotOutcome } from '../physics/shot';
+import { powerFor } from '../physics/strike';
 import { getTable, SNOOKER_MARKS, type Pt, type Table } from '../physics/table';
 import { makeBall, type Ball, type Shot } from '../physics/types';
 import {
@@ -35,55 +37,70 @@ interface Skill {
   /** Repeats with its own human-like error, to prefer shots that forgive mistakes. */
   samples: number;
   safeties: number;
-  /** Banks and combinations. */
-  tricks: boolean;
+  /** Looks for banks and combinations when no direct pot is this likely. 0: never. */
+  tricksBelow: number;
+  /** How much of a bank's chance it believes in. */
+  bankFaith: number;
+  /** Also looks for a safety when the best pot is worth less than this. */
+  safetyBelow: number;
   breakPower: number;
 }
 
+/** Five regulars, each with a style: see the comment above each one. */
 const SKILLS: Record<Level, Skill> = {
+  // Hits harder than needed and hopes.
   easy: {
-    aim: 0.0088,
+    aim: 0.0118,
     power: 0.12,
     pots: 3,
-    powers: [1.5],
-    spins: [[0, 0]],
-    samples: 0,
-    safeties: 6,
-    tricks: false,
-    breakPower: 0.8,
-  },
-  fair: {
-    aim: 0.0056,
-    power: 0.07,
-    pots: 5,
-    powers: [1.1, 1.8],
+    powers: [1.9],
     spins: [
-      [0, 0.1],
-      [0, -0.35],
+      [0, 0],
+      [0, -0.25],
     ],
     samples: 0,
-    safeties: 18,
-    tricks: false,
-    breakPower: 0.9,
+    safeties: 6,
+    tricksBelow: 0,
+    bankFaith: 0,
+    safetyBelow: -15,
+    breakPower: 0.95,
   },
-  medium: {
-    aim: 0.0034,
+  // Simple centre-ball shots, no more.
+  fair: {
+    aim: 0.008,
     power: 0.07,
     pots: 5,
-    powers: [1.1, 1.8],
+    powers: [1.2, 1.7],
+    spins: [[0, 0]],
+    samples: 0,
+    safeties: 18,
+    tricksBelow: 0,
+    bankFaith: 0,
+    safetyBelow: 25,
+    breakPower: 0.88,
+  },
+  // Soft, with the next ball in mind.
+  medium: {
+    aim: 0.0056,
+    power: 0.05,
+    pots: 5,
+    powers: [1.05, 1.4],
     spins: [
-      [0, 0.1],
+      [0, 0.15],
       [0, -0.35],
     ],
     samples: 2,
     safeties: 18,
-    tricks: true,
-    breakPower: 0.9,
+    tricksBelow: 0.4,
+    bankFaith: 0.3,
+    safetyBelow: 25,
+    breakPower: 0.88,
   },
+  // Loves a bank or a combination whenever it is reasonable.
   strong: {
-    aim: 0.0023,
+    aim: 0.0046,
     power: 0.03,
-    pots: 7,
+    pots: 8,
     powers: [1.05, 1.5, 2.2],
     spins: [
       [0, 0],
@@ -91,13 +108,16 @@ const SKILLS: Record<Level, Skill> = {
       [0, -0.4],
     ],
     samples: 3,
-    safeties: 45,
-    tricks: true,
+    safeties: 40,
+    tricksBelow: 0.85,
+    bankFaith: 0.75,
+    safetyBelow: 15,
     breakPower: 0.97,
   },
+  // Precise, and happy to leave nothing.
   hard: {
-    aim: 0.0016,
-    power: 0.03,
+    aim: 0.003,
+    power: 0.02,
     pots: 7,
     powers: [1.05, 1.5, 2.2],
     spins: [
@@ -106,8 +126,10 @@ const SKILLS: Record<Level, Skill> = {
       [0, -0.4],
     ],
     samples: 4,
-    safeties: 45,
-    tricks: true,
+    safeties: 60,
+    tricksBelow: 0.5,
+    bankFaith: 0.4,
+    safetyBelow: 45,
     breakPower: 0.97,
   },
 };
@@ -171,7 +193,10 @@ class Thinker {
     const targets = targetsOf(this.m);
     const rated = spots
       .flatMap((cue) => this.pots(cue, targets).map((pot) => ({ cue, pot })))
-      .map((c) => ({ ...c, p: chance(c.pot.margin * (c.pot.bank ? 0.4 : 1), skill.aim) }))
+      .map((c) => ({
+        ...c,
+        p: chance(c.pot.margin * (c.pot.bank ? skill.bankFaith : 1), skill.aim),
+      }))
       .sort((a, b) => b.p * this.worth(b.pot) - a.p * this.worth(a.pot))
       .slice(0, skill.pots);
 
@@ -190,7 +215,7 @@ class Thinker {
       }
     }
     const best = Math.max(-Infinity, ...plans.map((q) => q.value));
-    if (best < 25) plans.push(...this.safeties(spots, targets));
+    if (best < skill.safetyBelow) plans.push(...this.safeties(spots, targets));
     if (this.m.frame.pushOutAllowed && Math.max(-60, ...plans.map((q) => q.value)) < 0) {
       plans.push(...this.pushOuts());
     }
@@ -217,7 +242,8 @@ class Thinker {
   private pots(cue: Pt, targets: number[]): Pot[] {
     const { t, m, skill } = this;
     const out = directPots(t, m.balls, cue, targets);
-    if (!skill.tricks || out.some((p) => chance(p.margin, skill.aim) > 0.6)) return out;
+    if (!skill.tricksBelow || out.some((p) => chance(p.margin, skill.aim) > skill.tricksBelow))
+      return out;
     if (m.frame.snooker?.on !== 'colour') {
       const second =
         m.frame.game === '9-ball' ? m.balls.map((b) => b.id).filter((id) => id > 0) : targets;
@@ -265,7 +291,7 @@ class Thinker {
       };
       const shot: Shot = {
         angle: Math.atan2(ghost.y - cue.y, ghost.x - cue.x),
-        power: power(pot, strength),
+        power: power(this.t, pot, strength, top),
         side,
         top,
         elevation: 0,
@@ -458,12 +484,16 @@ class Thinker {
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Power that brings the ball to the pocket, times a margin. */
-function power(p: Pot, strength: number): number {
-  const slow = 2 * 0.0981;
-  const object = strength * strength * slow * (p.toPocket + 0.35);
+function power(t: Table, p: Pot, strength: number, top: number): number {
+  const { slidingFriction, rollingFriction } = t.surface;
+  const roll = 2 * PHYSICS.gravity * rollingFriction;
+  const object = strength * strength * roll * (p.toPocket + 0.35);
   const hit = object / (0.68 * p.cut) ** 2;
-  const start = Math.sqrt(hit + slow * p.toBall) * 1.25;
-  return Math.min(0.9, Math.max(0.1, (start / 11.3) ** (2 / 3)));
+  // The cue ball skids first and keeps 5/7 of its speed, more with follow, less with draw,
+  // unless it gets there while still skidding.
+  const rolled = Math.sqrt(hit + roll * p.toBall) / ((5 / 7) * (1 + top));
+  const skidding = Math.sqrt(hit + 2 * PHYSICS.gravity * slidingFriction * p.toBall);
+  return Math.min(0.9, Math.max(0.1, powerFor(Math.min(rolled, skidding))));
 }
 
 /** Direction in which a ball left after the cue ball touched it. */

@@ -20,6 +20,15 @@ export function dsin(angle: number): number {
 
 export const dcos = (angle: number): number => dsin(angle + HALF_PI);
 
+/** e to the power -x, for x ≥ 0. */
+export function dexpNeg(x: number): number {
+  if (x > 40) return 0;
+  const y = x / 256;
+  let e = 1 / (1 + y * (1 + (y / 2) * (1 + (y / 3) * (1 + y / 4))));
+  for (let i = 0; i < 8; i++) e *= e;
+  return e;
+}
+
 export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 /** Seeded generator (mulberry32), values in [0, 1). */
