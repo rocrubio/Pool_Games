@@ -11,6 +11,7 @@ import {
   LatheGeometry,
   Mesh,
   MeshBasicMaterial,
+  MeshLambertMaterial,
   MeshStandardMaterial,
   Object3D,
   PlaneGeometry,
@@ -63,6 +64,7 @@ export function environment(renderer: WebGLRenderer): Texture {
 export class Lounge {
   readonly group = new Group();
   private readonly lamps = new Group();
+  private readonly beams: Mesh[] = [];
   private readonly spots: SpotLight[] = [];
 
   constructor(table: Table) {
@@ -141,6 +143,7 @@ export class Lounge {
       const beam = new Mesh(new CylinderGeometry(0.24, 0.95, 0.95, 40, 1, true), air);
       beam.position.set(lamp.position.x, LAMP_Y - 0.58, 0);
       this.lamps.add(beam);
+      this.beams.push(beam);
     }
   }
 
@@ -347,6 +350,39 @@ export class Lounge {
       g.add(side);
     }
   }
+
+  /** Low uses cheap materials. Call again after `furnish`. */
+  setDetail(q: 'low' | 'medium' | 'high'): void {
+    const on = q === 'low';
+    // The light in the air covers most of the screen, which is slow to draw.
+    for (const b of this.beams) b.visible = q === 'high';
+    this.group.traverse((o) => {
+      const m = o as Mesh;
+      const full = (m.userData.full ?? m.material) as MeshStandardMaterial | undefined;
+      if (!full?.isMeshStandardMaterial) return;
+      m.userData.full = full;
+      if (!on) {
+        m.material = full;
+        return;
+      }
+      let plain = this.plain.get(full);
+      if (!plain) {
+        const { color, map, side, emissive, emissiveMap, emissiveIntensity } = full;
+        plain = new MeshLambertMaterial({
+          color,
+          map,
+          side,
+          emissive,
+          emissiveMap,
+          emissiveIntensity,
+        });
+        this.plain.set(full, plain);
+      }
+      m.material = plain;
+    });
+  }
+
+  private readonly plain = new Map<MeshStandardMaterial, MeshLambertMaterial>();
 
   /** The shades would block the view from above. */
   setLampsVisible(on: boolean): void {

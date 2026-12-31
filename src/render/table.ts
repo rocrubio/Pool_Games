@@ -184,7 +184,6 @@ export class TableView {
   /** Cloth weave, wood grain and the chalk on the rail. */
   dress(): void {
     this.cloth.map = clothTexture();
-    this.cloth.bumpMap = clothBump();
     this.cloth.bumpScale = 0.35;
     this.wood.color.set('#ffffff');
     this.wood.map = woodTexture('#6b3420', '#1d0a05', 5, [1.4, 1.4]);
@@ -207,6 +206,12 @@ export class TableView {
       cube.add(top);
       this.group.add(cube);
     }
+  }
+
+  /** Only on High: it nearly halves the speed of drawing the cloth. */
+  setBump(on: boolean): void {
+    this.cloth.bumpMap = on ? clothBump() : null;
+    this.cloth.needsUpdate = true;
   }
 
   setCloth(colour: string): void {

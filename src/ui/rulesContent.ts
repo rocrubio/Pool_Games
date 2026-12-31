@@ -58,7 +58,7 @@ const DOUBLE_HIT: RuleEntry = {
 const STALEMATE: RuleEntry = {
   ids: ['stalemate'],
   title: 'Stalemate and re-rack',
-  text: 'If nobody can make progress, all players can agree to rack again. The player who broke this frame breaks again.',
+  text: 'If nobody can make progress, all players can agree to rack again. The player who broke this frame breaks again. Computer players agree once nobody has pocketed a ball for six visits.',
   example:
     'Both sides keep playing safe around a cluster. You all agree, and the frame starts over.',
 };

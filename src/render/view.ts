@@ -111,6 +111,8 @@ export class View {
     this.renderer.setPixelRatio(q === 'low' ? ratio : Math.min(window.devicePixelRatio, ratio));
     this.renderer.shadowMap.enabled = shadow > 0;
     this.lounge.setShadows(shadow);
+    this.lounge.setDetail(q);
+    this.table.setBump(this.dressed && q === 'high');
     this.scene.traverse((o) => {
       const m = (o as Mesh).material as Material | undefined;
       if (m) m.needsUpdate = true;

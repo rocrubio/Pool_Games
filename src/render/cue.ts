@@ -1,4 +1,5 @@
 import {
+  BoxGeometry,
   CylinderGeometry,
   Group,
   Mesh,
@@ -21,7 +22,14 @@ export class CueView {
   private readonly wrap = new MeshStandardMaterial({ roughness: 0.95 });
   private readonly tip = new MeshStandardMaterial({ roughness: 1 });
 
+  private readonly cube = new Mesh(
+    new BoxGeometry(0.022, 0.02, 0.022),
+    new MeshStandardMaterial({ color: '#4f86b8', roughness: 1 }),
+  );
+
   constructor() {
+    this.cube.visible = false;
+    this.group.add(this.cube);
     const ivory = new MeshStandardMaterial({ color: '#efe9da', roughness: 0.4 });
     const radius = (y: number) => 0.0062 + (0.0145 - 0.0062) * (y / LENGTH);
     const part = (from: number, to: number, m: MeshStandardMaterial) => {
@@ -38,6 +46,14 @@ export class CueView {
     part(1.0, 1.28, this.wrap);
     part(1.28, 1.45, this.butt);
     part(1.45, LENGTH, ivory);
+  }
+
+  /** `t` runs from 0 to 1 while the tip is chalked: a cube twists on it. */
+  showChalking(t: number | undefined): void {
+    this.cube.visible = t !== undefined;
+    if (t === undefined) return;
+    this.cube.position.y = -0.008 - 0.02 * Math.abs(1 - 2 * t) ** 4;
+    this.cube.rotation.y = Math.sin(t * Math.PI * 6) * 1.1;
   }
 
   setStyle(s: { shaft: string; butt: string; wrap: string }): void {

@@ -69,6 +69,36 @@ describe('computer players in a room', () => {
     expect(host.snap.match.frame.phase).toBe('break');
   });
 
+  it.each(['8-ball', '9-ball', 'cutthroat', 'snooker'] as const)(
+    'finishes a frame of %s with the same result on two screens',
+    { timeout: 60_000 },
+    async (game) => {
+      const { join } = open();
+      const host = join('Ann', true);
+      const guest = join('Bo');
+      host.say({ t: 'setup', setup: { game, reds: 6, bestOf: 1 } });
+      host.say({ t: 'bot', seat: 0, level: 'medium' });
+      host.say({ t: 'bot', seat: 1, level: 'medium' });
+      if (game === 'cutthroat') host.say({ t: 'bot', seat: 2, level: 'medium' });
+      host.say({ t: 'start' });
+      for (let i = 0; i < 300 && host.snap.match.winner === undefined; i++) {
+        await pass(20);
+        // Watchers cannot get in between.
+        guest.say({
+          t: 'shot',
+          r: {
+            shot: { angle: 0, power: 1, side: 0, top: 0, elevation: 0 },
+            call: {},
+            cue: { x: 0, y: 0 },
+          },
+        });
+      }
+      expect(host.snap.match.winner).toBeDefined();
+      expect(guest.plays()).toBe(host.plays());
+      expect(guest.snap).toEqual(host.snap);
+    },
+  );
+
   it('takes over from a player who dropped, who gets the seat back between frames', async () => {
     const { join, saved } = open();
     const host = join('Ann', true);

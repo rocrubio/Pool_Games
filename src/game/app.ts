@@ -55,6 +55,7 @@ import { CLOTHS, CUES, loadSettings, saveSettings, type Settings } from './setti
 
 const POWER_PER_NOTCH = 0.04;
 const DEGREES_PER_NOTCH = 3;
+const CHALK_TIME = 0.7;
 
 type Point = { x: number; y: number };
 
@@ -122,6 +123,8 @@ export class App {
   private editing = false;
   private dragged: { id: number; x: number; y: number } | undefined;
   private dirty = true;
+  /** Seconds since somebody started chalking. */
+  private chalking: number | undefined;
   private last = 0;
 
   constructor(
@@ -561,7 +564,10 @@ export class App {
     const m = this.match;
     if (!m) return;
     const before = m.state;
-    if (m.load(snap)) {
+    const { seat, chalk } = m;
+    const changed = m.load(snap);
+    if (!changed && m.seat === seat && m.chalk > chalk) this.showChalking();
+    if (changed) {
       this.settle(before);
       this.asking = undefined;
       this.sender.reset();
@@ -773,8 +779,14 @@ export class App {
   private applyChalk(): void {
     this.edit(() => {
       this.session.applyChalk();
-      this.sound.play('chalk', 0.5);
+      // In a match everybody sees it once the host has passed it on.
+      if (!this.match) this.showChalking();
     });
+  }
+
+  private showChalking(): void {
+    this.chalking = 0;
+    this.sound.play('chalk', 0.5);
   }
 
   private grabbable(x: number, y: number): number | undefined {
@@ -966,6 +978,10 @@ export class App {
     if (this.dirty) this.refresh();
     if (other && this.phase.name === 'aim') this.view.balls.place(0, other.cue.x, other.cue.y);
     this.streamAim(now);
+    if (this.chalking !== undefined) {
+      this.chalking += dt;
+      if (this.chalking > CHALK_TIME || this.phase.name !== 'aim') this.chalking = undefined;
+    }
     this.poseCue(other);
     this.view.rig.update(dt, cue, from, angle);
     this.view.render();
@@ -1102,7 +1118,11 @@ export class App {
     const [dx, dy] = [-Math.cos(shot.angle), -Math.sin(shot.angle)];
     const toX = Math.abs(dx) < 1e-6 ? Infinity : (Math.sign(dx) * halfL - from.x) / dx;
     const toY = Math.abs(dy) < 1e-6 ? Infinity : (Math.sign(dy) * halfW - from.y) / dy;
-    const pull = p.name === 'strike' ? p.pull : 0.012 + 0.12 * shot.power;
+    const busy = this.chalking === undefined ? undefined : this.chalking / CHALK_TIME;
+    cue.showChalking(busy);
+    // The cue comes back from the ball while the tip is chalked.
+    const away = busy === undefined ? 0 : 0.09 * Math.sin(Math.PI * busy) ** 0.5;
+    const pull = p.name === 'strike' ? p.pull : 0.012 + 0.12 * shot.power + away;
     cue.pose(from, shot, spec.ballRadius, pull, {
       distance: Math.min(toX, toY),
       height: this.view.table.railTop,

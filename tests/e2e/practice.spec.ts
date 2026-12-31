@@ -106,3 +106,39 @@ test('removes a ball, puts it back, and keeps settings after a reload', async ({
   await page.getByRole('button', { name: 'Practice' }).click();
   await expect(page.getByLabel('Aim help')).toHaveValue('5');
 });
+
+test('orbits, zooms, drags the tip, lists the keys and opens the menu', async ({ page }) => {
+  const picture = async () => (await page.locator('#view').screenshot()).toString('base64');
+  await page.keyboard.press('v');
+  await page.keyboard.press('v');
+  await expect(page.locator('.toast')).toHaveText('Free view');
+  await page.waitForTimeout(2500);
+  const start = await picture();
+  const a = await aim(page);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(760, 230, { steps: 4 });
+  await page.mouse.up({ button: 'right' });
+  await page.waitForTimeout(1000);
+  const turned = await picture();
+  expect(turned).not.toBe(start);
+  expect(await aim(page)).toBe(a);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -300);
+  await page.keyboard.up('Control');
+  await page.waitForTimeout(1000);
+  expect(await picture()).not.toBe(turned);
+  await expect(page.locator('#power')).toHaveText('0%');
+
+  const dot = (await page.locator('.dot').boundingBox())!;
+  await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(dot.x + 20, dot.y, { steps: 3 });
+  await page.mouse.up();
+  await expect(page.locator('.dot')).not.toHaveAttribute('style', /left: 50%/);
+
+  await page.getByRole('button', { name: 'Controls' }).click();
+  await expect(page.locator('body')).toContainText('Reset spin and elevation');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
+});
