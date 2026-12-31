@@ -5,6 +5,9 @@ import type { View } from '../render/view';
 import { Playback } from './playback';
 import { PULL_TIME, PUSH_TIME, STRIKE_TIME } from './timing';
 
+/** Metres per second from which a ball counts as rolling. */
+const MOVING = 0.02;
+
 export interface Point {
   x: number;
   y: number;
@@ -72,7 +75,9 @@ export class ShotPlayer {
     const play = new Playback(outcome.frames, outcome.duration);
     play.time = late;
     this.phase = { name: 'roll', play, m, heard: 0, last: undefined };
-    this.sound.play(outcome.miscue ? 'miscue' : 'strike', 0.25 + 0.75 * m.shot.power);
+    const { power, side, top } = m.shot;
+    if (outcome.miscue) this.sound.play('miscue', 0.4 + 0.6 * power);
+    else this.sound.strike(power, Math.hypot(side, top));
     this.on.struck(m);
   }
 
@@ -92,17 +97,18 @@ export class ShotPlayer {
   /** Plays what happened since the last picture. */
   private hear(p: Phase & { name: 'roll' }, data: Float64Array, dt: number): void {
     const { events } = p.m.outcome;
-    for (let n = 0; p.heard < events.length && events[p.heard]!.t <= p.play.time; p.heard++) {
-      if (n++ < 10) this.sound.event(events[p.heard]!);
+    for (; p.heard < events.length && events[p.heard]!.t <= p.play.time; p.heard++) {
+      this.sound.event(events[p.heard]!);
     }
-    let fastest = 0;
+    let [fastest, moving] = [0, 0];
     if (p.last && dt > 0) {
       for (let i = 0; i < data.length; i += 6) {
-        const d = Math.hypot(data[i]! - p.last[i]!, data[i + 1]! - p.last[i + 1]!);
-        fastest = Math.max(fastest, d / dt);
+        const v = Math.hypot(data[i]! - p.last[i]!, data[i + 1]! - p.last[i + 1]!) / dt;
+        fastest = Math.max(fastest, v);
+        if (v > MOVING) moving++;
       }
     }
     p.last = data;
-    this.sound.roll(p.play.done ? 0 : fastest);
+    this.sound.roll(p.play.done ? 0 : fastest, moving);
   }
 }

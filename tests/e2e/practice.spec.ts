@@ -132,7 +132,7 @@ test('orbits, zooms, drags the tip, lists the keys and opens the menu', async ({
 
   await expect(page.locator('.hints')).toContainText('Shoot');
   await page.keyboard.press('h');
-  await expect(page.locator('.hints')).not.toContainText('Shoot');
+  await expect(page.locator('.hints')).toBeHidden();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'How to play' }).click();
   await expect(page.locator('.key-list')).toContainText('Reset spin and elevation');

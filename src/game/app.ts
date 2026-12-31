@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import type { AimPose } from '../net/protocol';
 import { practiceFouls } from '../rules/practiceFouls';
 import { isDoubleHit, reportShot, touchingBalls } from '../rules/report';
@@ -61,6 +62,8 @@ const CHALK_TIME = 0.7;
 const LONGEST_STEP = 0.1;
 const LONGEST_SKIP = 0.5;
 
+const LOOK = new Vector3();
+
 /** What arrives from the host while the balls may still be rolling. */
 type News = { play: Play } | { snap: Snapshot };
 
@@ -111,6 +114,7 @@ export class App {
   /** Seconds since somebody started chalking. */
   private chalking: number | undefined;
   private last = 0;
+  private lastSound = 0;
   private appliedQuality: Settings['quality'] | undefined;
   private fingerprint: { of: MatchState; text: string } | undefined;
 
@@ -354,7 +358,8 @@ export class App {
     const { canvas, ui } = this;
     ui.addEventListener('click', (e) => {
       const button = (e.target as HTMLElement).closest('button, label');
-      if (button && !button.matches('.card')) this.play('select');
+      // Whatever has a sound of its own has already made it.
+      if (button && this.lastSound < e.timeStamp) this.play('select');
       // Keys go back to the table once a button there has done its work.
       if (this.playing && !this.screens.screen) {
         const now = document.activeElement as HTMLElement | null;
@@ -411,6 +416,7 @@ export class App {
   }
 
   private play(what: UiSound): void {
+    this.lastSound = performance.now();
     uiSound(this.sound, what);
   }
 
@@ -680,7 +686,6 @@ export class App {
     this.messages.foul(title, text, () => this.openRules(v.rule));
     if (!v.fouls.length || m.state.frame.phase === 'over') return;
     const team = (s: number): number => m.state.config.teams.findIndex((t) => t.includes(s));
-    this.play(m.mine.includes(seat) ? 'aww' : 'cheer');
     this.react((s) => (team(s) === team(seat) ? 'sad' : 'happy'));
   }
 
@@ -698,7 +703,7 @@ export class App {
     if (frame.phase === 'over' && before.frame.phase !== 'over') {
       this.sound.play('applause', winner === undefined ? 0.5 : 0.9);
       const won = config.teams[frame.winner ?? winner ?? 0]!;
-      if (won.some((s) => m.mine.includes(s))) this.play('cheer');
+      if (winner !== undefined) this.sound.play('cheer');
       this.react((s) => (won.includes(s) ? 'happy' : 'sad'));
     }
     const now = new Date().toISOString();
@@ -850,7 +855,7 @@ export class App {
 
   private showChalking(): void {
     this.chalking = 0;
-    this.sound.play('chalk', 0.5);
+    this.play('chalk');
   }
 
   private shoot(): void {
@@ -936,8 +941,18 @@ export class App {
     }
     this.poseCue(other);
     this.view.rig.update(dt, cue, from, angle);
+    this.listenFromCamera();
     this.view.render();
   };
+
+  /** The ears are where the eyes are. On the table y points the other way than in the room. */
+  private listenFromCamera(): void {
+    const { position, quaternion } = this.view.rig.camera;
+    // Looking straight down, the top of the picture counts as ahead.
+    LOOK.set(0, 0, -1).applyQuaternion(quaternion);
+    if (Math.hypot(LOOK.x, LOOK.z) < 0.05) LOOK.set(0, 1, 0).applyQuaternion(quaternion);
+    this.sound.setListener(position.x, -position.z, Math.atan2(-LOOK.z, LOOK.x));
+  }
 
   /** What the player at the table is lining up, when it is not us. */
   private otherAim(dt: number): AimPose | undefined {
