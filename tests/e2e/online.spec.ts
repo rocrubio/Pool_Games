@@ -5,7 +5,11 @@ const LONG = { timeout: 40_000 };
 
 const errors: string[] = [];
 test.beforeEach(() => void (errors.length = 0));
-test.afterEach(() => expect(errors).toEqual([]));
+test.afterEach(async ({ browser }) => {
+  // Tables left open would slow the next test down.
+  await Promise.all(browser.contexts().map((c) => c.close()));
+  expect(errors).toEqual([]);
+});
 
 /** A separate browser profile, like a friend on another computer. */
 async function person(browser: Browser, url = './'): Promise<Page> {
