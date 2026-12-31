@@ -5,8 +5,8 @@ import { makeBall, type Ball } from '../physics/types';
 export type RackKind = '8-ball' | '9-ball' | 'cutthroat' | 'snooker';
 export type Reds = 15 | 10 | 6;
 
-/** Keeps racked balls touching without floating-point overlap. */
-const GAP = 1e-9;
+/** Real racks are never perfect: hair-wide gaps, different every time, never an overlap. */
+const RACK_GAP = 3e-5;
 
 export const tableFor = (rack: RackKind): TableKind => (rack === 'snooker' ? 'snooker' : 'pool');
 
@@ -20,6 +20,11 @@ const RED_ROWS: Record<Reds, number[]> = {
   6: [1, 2, 3],
 };
 
+interface Spot {
+  x: number;
+  y: number;
+}
+
 function shuffle<T>(items: T[], rng: () => number): T[] {
   for (let i = items.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
@@ -28,13 +33,20 @@ function shuffle<T>(items: T[], rng: () => number): T[] {
   return items;
 }
 
-/** Ball centres row by row; rows sizes such as [1, 2, 3]. */
-function rows(sizes: number[], apexX: number, r: number): { x: number; y: number }[] {
-  const d = 2 * r + GAP;
+/** Ball centres row by row; rows sizes such as [1, 2, 3]. The apex ball sits exactly on its spot. */
+function rows(sizes: number[], apexX: number, r: number, rng: () => number): Spot[] {
+  // Each ball strays at most a quarter of the gap from an evenly spread rack, so the gaps
+  // between neighbours stay between 0 and RACK_GAP.
+  const d = 2 * r + RACK_GAP / 2;
   const step = (d * Math.sqrt(3)) / 2;
-  return sizes.flatMap((n, row) =>
-    Array.from({ length: n }, (_, i) => ({ x: apexX + row * step, y: (i - (n - 1) / 2) * d })),
-  );
+  const stray = (): number => (rng() - 0.5) * (RACK_GAP / 2) * Math.SQRT1_2;
+  return sizes.flatMap((n, row) => {
+    const x = apexX + row * step + (row ? stray() : 0);
+    return Array.from({ length: n }, (_, i) => ({
+      x,
+      y: (i - (n - 1) / 2) * d + (row ? stray() : 0),
+    }));
+  });
 }
 
 function rack8(rng: () => number): number[] {
@@ -86,7 +98,7 @@ export function rackBalls(kind: RackKind, seed: number, redCount: Reds = 15): Ba
   const foot = spec.length / 4;
   if (kind === 'snooker') {
     const spots = snookerSpots();
-    const reds = rows(RED_ROWS[redCount], spots.pink.x + 2 * r + 0.001, r);
+    const reds = rows(RED_ROWS[redCount], spots.pink.x + 2 * r + 0.001, r, rng);
     return [
       makeBall(0, spots.brown.x - 0.1, -SNOOKER_MARKS.dRadius / 2),
       ...reds.map((p, i) => makeBall(i + 1, p.x, p.y)),
@@ -98,8 +110,9 @@ export function rackBalls(kind: RackKind, seed: number, redCount: Reds = 15): Ba
   }
   const nine = kind === '9-ball';
   const order = kind === 'cutthroat' ? rackCutthroat(rng) : nine ? rack9(rng) : rack8(rng);
-  const apex = nine ? foot - (2 * r + GAP) * Math.sqrt(3) : foot;
-  const spots = rows(nine ? [1, 2, 3, 2, 1] : [1, 2, 3, 4, 5], apex, r);
+  const apex = nine ? foot - (2 * r + RACK_GAP / 2) * Math.sqrt(3) : foot;
+  const spots = rows(nine ? [1, 2, 3, 2, 1] : [1, 2, 3, 4, 5], apex, r, rng);
+  if (nine) spots[4] = { x: foot, y: 0 };
   const balls = order.map((id, i) => makeBall(id, spots[i]!.x, spots[i]!.y));
   return [makeBall(0, -foot, 0), ...balls].sort((a, b) => a.id - b.id);
 }

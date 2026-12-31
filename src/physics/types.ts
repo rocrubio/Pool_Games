@@ -38,6 +38,8 @@ export type SimEvent = { t: number; x: number; y: number; speed: number } & (
 export interface Frame {
   t: number;
   data: Float64Array;
+  /** Velocity right after this moment, three numbers per ball. */
+  vel: Float64Array;
 }
 
 export interface SimResult {
