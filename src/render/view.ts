@@ -105,6 +105,12 @@ export class View {
     return hit?.object.userData.id as number | undefined;
   }
 
+  pocketAt(clientX: number, clientY: number): number | undefined {
+    const p = this.pointOnTable(clientX, clientY);
+    if (!p) return undefined;
+    return this.table.table.pockets.find((k) => Math.hypot(k.x - p.x, k.y - p.y) < k.r * 1.35)?.id;
+  }
+
   private aimRay(clientX: number, clientY: number): void {
     const r = this.renderer.domElement.getBoundingClientRect();
     const x = ((clientX - r.left) / r.width) * 2 - 1;

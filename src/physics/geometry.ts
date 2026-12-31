@@ -63,3 +63,29 @@ export function nearestPlace(
   }
   return undefined;
 }
+
+const SEGMENTS_PER_PIECE = 3;
+const ARCS_PER_PIECE = 4;
+
+/** Distance from the ball surface to one of the six cushions. */
+export function pieceGap(table: Table, b: { x: number; y: number }, piece: number): number {
+  return cushionGap(
+    {
+      ...table,
+      segments: table.segments.slice(piece * SEGMENTS_PER_PIECE, (piece + 1) * SEGMENTS_PER_PIECE),
+      arcs: table.arcs.slice(piece * ARCS_PER_PIECE, (piece + 1) * ARCS_PER_PIECE),
+    },
+    b,
+  );
+}
+
+/** Which cushion a ball at this point is touching. */
+export function pieceAt(table: Table, b: { x: number; y: number }): number {
+  let best = 0;
+  let gap = Infinity;
+  table.pieces.forEach((_, k) => {
+    const g = pieceGap(table, b, k);
+    if (g < gap) [best, gap] = [k, g];
+  });
+  return best;
+}

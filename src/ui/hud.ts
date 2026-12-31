@@ -28,6 +28,7 @@ export class ShotHud {
   private readonly dot = h('div', { class: 'dot' });
   private readonly safe = h('div', { class: 'safe' });
   private readonly elevation = h('output', { id: 'elevation' });
+  readonly hintEl = h('div', { class: 'hint', id: 'hint', hidden: true });
   private timer = 0;
 
   constructor(onTip: (side: number, top: number) => void, onChalk: () => void) {
@@ -72,8 +73,18 @@ export class ShotHud {
     this.safe.style.width = this.safe.style.height = size;
   }
 
-  say(text: string, ms = 2600): void {
-    this.toast.textContent = text;
+  /** A line that stays until it no longer applies. */
+  hint(text: string | undefined, warning = false): void {
+    this.hintEl.hidden = !text;
+    this.hintEl.textContent = text ?? '';
+    this.hintEl.classList.toggle('warning', warning);
+  }
+
+  say(text: string, ms = 2600, why?: () => void): void {
+    this.toast.replaceChildren(
+      h('span', {}, text),
+      ...(why ? [h('button', { class: 'link', click: why }, 'Why?')] : []),
+    );
     this.toast.hidden = false;
     window.clearTimeout(this.timer);
     this.timer = window.setTimeout(() => (this.toast.hidden = true), ms);

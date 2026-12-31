@@ -1,3 +1,10 @@
+import { isDoubleHit, reportShot } from '../rules/report';
+import { practiceFouls } from '../rules/practiceFouls';
+import type { ChoiceId, RuleId } from '../rules/types';
+import { ChoiceBar, MatchPanel } from '../ui/matchPanel';
+import { DEFAULT_SETUP, toConfig, type SetupChoice } from '../ui/matchSetup';
+import type { RulesTab } from '../ui/rulesContent';
+import { MatchSession } from './matchSession';
 import { AimState } from '../input/aim';
 import { Controls } from '../input/controls';
 import { aimRay } from '../physics/predict';
@@ -27,6 +34,7 @@ type Phase =
       name: 'roll';
       before: Ball[];
       outcome: ShotOutcome;
+      shot: Shot;
       play: Playback;
       from: { x: number; y: number };
     };
@@ -35,12 +43,18 @@ const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]!;
 
 export class App {
   private settings: Settings = loadSettings();
-  private readonly session = new PracticeSession('8-ball', newSeed());
+  private readonly practice = new PracticeSession('8-ball', newSeed());
+  private match: MatchSession | undefined;
+  private setup: SetupChoice = DEFAULT_SETUP;
+  private asking: 'rerack' | 'concede' | undefined;
+  private pots: number[] = [];
   private readonly aim = new AimState();
   private readonly view: View;
   private readonly controls: Controls;
   private readonly hud: ShotHud;
   private readonly panel: PracticePanel;
+  private readonly matchPanel: MatchPanel;
+  private readonly choices: ChoiceBar;
   private readonly menus: Menus;
   private readonly corner: HTMLElement;
   private readonly predictor: Predictor;
@@ -63,7 +77,8 @@ export class App {
         id === 0 ? '#fff6df' : id === 8 && kind === 'pool' ? '#8d8d8d' : ballColour(kind, id),
       );
       const pots = paths.flatMap((p) => (p.pocket === undefined ? [] : [p.pocket]));
-      this.view.table.highlight(this.settings.aimHelp === 5 ? pots : []);
+      this.pots = this.settings.aimHelp === 5 ? pots : [];
+      this.highlight();
     });
     this.hud = new ShotHud(
       (side, top) => this.edit(() => this.aim.setTip(side, top)),
@@ -72,25 +87,56 @@ export class App {
     this.panel = new PracticePanel('8-ball', this.settings.aimHelp, {
       rack: (kind) => this.rack(kind),
       aimHelp: (aimHelp) => this.change({ aimHelp }),
-      undo: () => this.travel(() => this.session.undo()),
-      redo: () => this.travel(() => this.session.redo()),
+      undo: () => this.edit(() => this.practice.undo()),
+      redo: () => this.edit(() => this.practice.redo()),
       toggleEdit: () => this.toggleEdit(),
       add: (id) => this.addBall(id),
     });
-    this.menus = new Menus(() => this.settings, {
-      practice: () => this.start(),
-      close: () => this.menus.show(undefined),
-      leave: () => this.leave(),
-      change: (s) => this.change(s),
+    this.matchPanel = new MatchPanel({
+      safety: () => this.edit(() => this.match?.toggleSafety()),
+      pushOut: () => this.edit(() => this.match?.togglePushOut()),
+      spotNearest: () => this.edit(() => this.match?.spotNearest()),
+      ask: (what) => this.act(() => (this.asking = what)),
+      rules: (rule) => this.openRules(rule),
     });
+    this.choices = new ChoiceBar({
+      choose: (id) => this.choose(id),
+      nextFrame: () => this.newRack((m) => m.nextFrame(newSeed())),
+      swap: (t) => this.act((m) => m.swapOrder(t)),
+      rematch: () => this.startMatch(this.setup),
+      setup: () => this.menus.show('setup'),
+      leave: () => this.leave(),
+      answer: (yes) => this.answer(yes),
+    });
+    this.menus = new Menus(
+      () => this.settings,
+      () => this.setup,
+      {
+        practice: () => this.startPractice(),
+        match: (c) => this.startMatch(c),
+        close: () => this.menus.show(undefined),
+        leave: () => this.leave(),
+        change: (s) => this.change(s),
+      },
+    );
     this.corner = h(
       'nav',
       { class: 'corner' },
       h('button', { click: () => this.nextView(), title: 'V' }, 'View'),
+      h('button', { click: () => this.openRules() }, 'Rules'),
       h('button', { click: () => this.menus.show('keys') }, 'Controls'),
       h('button', { click: () => this.menus.show('settings'), title: 'Esc' }, 'Menu'),
     );
-    ui.append(this.panel.el, this.corner, this.hud.el, this.hud.toast, this.menus.el);
+    ui.append(
+      this.panel.el,
+      this.matchPanel.el,
+      this.corner,
+      this.hud.el,
+      this.hud.hintEl,
+      this.choices.el,
+      this.hud.toast,
+      this.menus.el,
+    );
 
     this.controls = new Controls(canvas, {
       enabled: () => this.playing && !this.menus.screen,
@@ -105,6 +151,7 @@ export class App {
       zoom: (n) => this.view.rig.zoom(n),
       orbit: (dx, dy) => this.view.rig.orbit(dx, dy),
       shoot: () => this.shoot(),
+      pick: (x, y) => this.pick(x, y),
       grab: (x, y) => this.grab(x, y),
       drag: (x, y) => this.drag(x, y),
       drop: (x, y) => this.drop(x, y),
@@ -119,21 +166,54 @@ export class App {
     requestAnimationFrame(this.frame);
   }
 
+  private get session(): PracticeSession | MatchSession {
+    return this.match ?? this.practice;
+  }
+
   // --- screens ------------------------------------------------------------------------
 
   private showGame(on: boolean): void {
     this.playing = on;
-    this.panel.el.hidden = this.hud.el.hidden = this.corner.hidden = !on;
+    this.hud.el.hidden = this.corner.hidden = !on;
+    this.panel.el.hidden = !on || !!this.match;
+    this.matchPanel.el.hidden = !on || !this.match;
     this.dirty = true;
   }
 
-  private start(): void {
+  private startPractice(): void {
+    if (this.match) {
+      this.match = undefined;
+      this.layTable();
+    }
+    this.enterGame();
+  }
+
+  private startMatch(c: SetupChoice): void {
+    this.setup = c;
+    this.editing = false;
+    this.asking = undefined;
+    const seats = c.doubles ? 4 : 2;
+    this.match = new MatchSession(toConfig(c), c.names.slice(0, seats), newSeed());
+    this.layTable();
+    this.enterGame();
+    this.hud.say(`${this.match.names[this.match.seat]} breaks`);
+  }
+
+  private enterGame(): void {
     this.menus.show(undefined);
     this.view.rig.mode = 'aim';
     this.showGame(true);
   }
 
+  private openRules(rule?: RuleId): void {
+    const kind = this.match?.state.config.game ?? this.practice.rack;
+    const tab: RulesTab = kind === 'snooker' ? 'basics' : kind;
+    this.menus.showRules(tab, rule);
+  }
+
   private leave(): void {
+    this.phase = { name: 'aim' };
+    this.view.rig.follow(false);
     this.showGame(false);
     this.hud.toast.hidden = true;
     this.menus.show('main');
@@ -169,6 +249,9 @@ export class App {
       case 'KeyR':
         this.edit(() => this.aim.reset());
         return true;
+      case 'KeyS':
+        this.edit(() => this.match?.toggleSafety());
+        return true;
       case 'KeyV':
         this.nextView();
         return true;
@@ -185,18 +268,15 @@ export class App {
 
   /** Runs a change that is only allowed while lining up. */
   private edit(f: () => void): void {
-    if (this.phase.name !== 'aim') return;
+    if (this.phase.name !== 'aim' || (this.match && !this.match.canPlay)) return;
     f();
     this.dirty = true;
   }
 
   private rack(kind: RackKind): void {
     this.edit(() => {
-      this.session.reset(kind, newSeed());
-      const ids = this.session.balls.map((b) => b.id);
-      this.view.setTable(this.session.table, ids, CLOTHS[this.settings.cloth]);
-      this.aim.angle = 0;
-      this.aim.reset();
+      this.practice.reset(kind, newSeed());
+      this.layTable();
       if (kind === 'snooker') {
         const cue = this.session.ball(0)!;
         this.aim.angle = Math.atan2(-cue.y, this.session.table.halfL / 2 - cue.x);
@@ -204,8 +284,62 @@ export class App {
     });
   }
 
-  private travel(f: () => boolean): void {
-    this.edit(f);
+  /** Shows the balls of a new rack and squares up the aim. */
+  private layTable(): void {
+    const ids = this.session.balls.map((b) => b.id);
+    this.view.setTable(this.session.table, ids, CLOTHS[this.settings.cloth]);
+    this.aim.angle = 0;
+    this.aim.reset();
+    this.dirty = true;
+  }
+
+  // --- match decisions ----------------------------------------------------------------
+
+  /** Runs a match action that is allowed whenever the balls are at rest. */
+  private act(f: (m: MatchSession) => void): void {
+    if (this.phase.name !== 'aim' || !this.match) return;
+    f(this.match);
+    this.dirty = true;
+  }
+
+  private newRack(f: (m: MatchSession) => void): void {
+    this.act((m) => {
+      f(m);
+      this.layTable();
+      this.hud.say(`${m.names[m.seat]} breaks`);
+    });
+  }
+
+  private choose(id: ChoiceId): void {
+    if (id === 'break-self' || id === 'break-again') this.newRack((m) => m.choose(id, newSeed()));
+    else this.act((m) => m.choose(id, newSeed()));
+  }
+
+  private answer(yes: boolean): void {
+    const what = this.asking;
+    this.act(() => (this.asking = undefined));
+    if (!yes) return;
+    if (what === 'rerack') this.newRack((m) => m.rerack(newSeed()));
+    if (what === 'concede') this.act((m) => m.concede());
+  }
+
+  /** 8-ball calls: a click on a ball or pocket. */
+  private pick(x: number, y: number): boolean {
+    const m = this.match;
+    if (!m?.needsCall || this.phase.name !== 'aim') return false;
+    const id = this.view.ballAt(x, y);
+    const pocket = id === undefined ? this.view.pocketAt(x, y) : undefined;
+    let used = false;
+    this.edit(() => {
+      if (id !== undefined) used = m.callBall(id);
+      else if (pocket !== undefined) used = m.callPocket(pocket);
+    });
+    return used;
+  }
+
+  private highlight(): void {
+    const called = this.match?.call.safety ? undefined : this.match?.call.pocket;
+    this.view.table.highlight(called === undefined ? this.pots : [...this.pots, called]);
   }
 
   private toggleEdit(): void {
@@ -214,7 +348,7 @@ export class App {
 
   private addBall(id: number): void {
     this.edit(() => {
-      if (!this.session.add(id, 0, 0)) this.hud.say('No room for that ball');
+      if (!this.practice.add(id, 0, 0)) this.hud.say('No room for that ball');
     });
   }
 
@@ -224,12 +358,20 @@ export class App {
 
   private grabbable(x: number, y: number): number | undefined {
     if (this.phase.name !== 'aim') return undefined;
+    if (this.match && !this.match.inHand) return undefined;
     const id = this.view.ballAt(x, y);
     return id === 0 || this.editing ? id : undefined;
   }
 
   private hover(x: number, y: number): void {
-    this.canvas.style.cursor = this.grabbable(x, y) === undefined ? '' : 'grab';
+    let cursor = this.grabbable(x, y) === undefined ? '' : 'grab';
+    if (!cursor && this.match?.needsCall && this.phase.name === 'aim') {
+      const id = this.view.ballAt(x, y);
+      const hit =
+        id === undefined ? this.view.pocketAt(x, y) !== undefined : this.match.callable(id);
+      if (hit) cursor = 'pointer';
+    }
+    this.canvas.style.cursor = cursor;
   }
 
   private grab(x: number, y: number): boolean {
@@ -258,7 +400,7 @@ export class App {
     if (!d) return;
     this.edit(() => {
       const p = this.view.pointOnTable(clientX, clientY);
-      if (this.editing && d.id !== 0 && (!p || !this.onTable(p))) this.session.remove(d.id);
+      if (this.editing && d.id !== 0 && (!p || !this.onTable(p))) this.practice.remove(d.id);
       else {
         const b = this.session.ball(d.id);
         if (b && (b.x !== d.x || b.y !== d.y)) this.session.move(d.id, d.x, d.y);
@@ -279,6 +421,14 @@ export class App {
       this.hud.say('Turn off "Move balls" to shoot');
       return;
     }
+    if (this.match) {
+      if (!this.match.canPlay || this.asking) return;
+      const missing = this.match.missing();
+      if (missing) {
+        this.hud.say(missing);
+        return;
+      }
+    }
     if (this.aim.power <= 0) {
       this.hud.say('Scroll up to add power');
       return;
@@ -288,7 +438,8 @@ export class App {
     this.phase = { name: 'strike', t: 0, shot, pull: 0, from: { x, y } };
     this.predictor.cancel();
     this.view.lines.clear();
-    this.view.table.highlight([]);
+    this.pots = [];
+    this.highlight();
     this.view.rig.follow(true);
     this.dirty = true;
   }
@@ -297,28 +448,27 @@ export class App {
     const before = this.session.balls;
     const outcome = this.session.shoot(shot, newSeed());
     const play = new Playback(outcome.frames, outcome.duration);
-    this.phase = { name: 'roll', before, outcome, play, from };
+    this.phase = { name: 'roll', before, outcome, shot, play, from };
     if (outcome.miscue) this.hud.say('Miscue');
     this.dirty = true;
   }
 
-  private finish(outcome: ShotOutcome): void {
+  private finish(before: Ball[], shot: Shot, outcome: ShotOutcome): void {
     this.phase = { name: 'aim' };
     this.view.rig.follow(false);
     this.dirty = true;
-    const cue = outcome.balls.find((b) => b.id === 0)!;
-    if (cue.state === 'pocketed') this.hud.say('Cue ball potted. It is back on its spot.');
-    else if (cue.state === 'off') {
-      this.hud.say('Cue ball left the table. It is back on its spot.');
-    } else if (outcome.balls.some((b) => b.state === 'off' && this.leftNow(outcome, b.id))) {
-      this.hud.say('A ball left the table');
-    } else if (!outcome.events.some((e) => e.type === 'ball')) {
-      this.hud.say('No ball hit');
+    if (this.match) {
+      const v = this.match.settle(shot, outcome);
+      this.aim.reset();
+      this.hud.say(v.message, 5000, () => this.openRules(v.rule));
+      return;
     }
-  }
-
-  private leftNow(o: ShotOutcome, id: number): boolean {
-    return o.events.some((e) => e.type === 'off' && e.a === id);
+    const { rack, table } = this.practice;
+    const fouls = practiceFouls(rack, before, reportShot(table, before, shot, outcome));
+    if (!fouls.length) return;
+    const text = `Foul: ${fouls.map((f) => f.text).join(' ')}`;
+    // The snooker rules arrive with the snooker referee.
+    this.hud.say(text, 4000, rack === 'snooker' ? undefined : () => this.openRules(fouls[0]!.rule));
   }
 
   // --- frame --------------------------------------------------------------------------
@@ -347,7 +497,7 @@ export class App {
       const i = p.before.findIndex((b) => b.id === 0);
       cue = { x: data[i * 6]!, y: data[i * 6 + 1]! };
       from = p.from;
-      if (p.play.done) this.finish(p.outcome);
+      if (p.play.done) this.finish(p.before, p.shot, p.outcome);
     }
     if (this.dirty) this.refresh();
     this.poseCue();
@@ -361,7 +511,11 @@ export class App {
     const aiming = this.phase.name === 'aim';
     this.hud.update(aim, session.chalk);
     view.cue.setChalk(session.chalk);
-    this.panel.update(session, this.editing, !aiming, (id) => this.addBall(id));
+    if (this.match && aiming) this.match.suggest(aim.angle);
+    if (this.match) this.matchPanel.update(this.match, !aiming);
+    else this.panel.update(this.practice, this.editing, !aiming, (id) => this.addBall(id));
+    this.choices.update(this.playing ? this.match : undefined, !aiming, this.asking);
+    this.updateHint(aiming);
     Object.assign(document.body.dataset, {
       phase: this.phase.name,
       aim: aim.angle.toFixed(6),
@@ -370,7 +524,13 @@ export class App {
     if (!aiming) return;
     if (!this.dragged) view.balls.show(session.balls);
     const level = this.settings.aimHelp;
-    const show = this.playing && !this.editing;
+    const canPlay = !this.match || this.match.canPlay;
+    const show = this.playing && !this.editing && canPlay;
+    const called = this.match?.call.safety ? undefined : this.match?.call.ball;
+    view.lines.mark(
+      show && called !== undefined ? session.ball(called) : undefined,
+      session.table.spec.ballRadius,
+    );
     const predicted = show && level >= 4 && aim.power > 0;
     const ray =
       show && level > 1 && !predicted ? aimRay(session.table, session.balls, aim.angle) : undefined;
@@ -385,14 +545,38 @@ export class App {
     } else {
       this.predictor.cancel();
       view.lines.showPaths([], () => '');
-      view.table.highlight([]);
+      this.pots = [];
     }
+    this.highlight();
+  }
+
+  private updateHint(aiming: boolean): void {
+    const m = this.match;
+    if (!aiming || !this.playing || (m && (!m.canPlay || this.asking)))
+      return this.hud.hint(undefined);
+    if (!this.editing && isDoubleHit(this.session.table, this.session.balls, this.aim)) {
+      return this.hud.hint('Too close: straight into that ball is a double hit, a foul', true);
+    }
+    if (!m) return this.hud.hint(undefined);
+    const f = m.state.frame;
+    const warn = f.game === '9-ball' && f.fouls[f.team] === 2;
+    const parts = [
+      ...(warn ? ['Two fouls in a row: a third loses the frame.'] : []),
+      ...(f.placement === 'anywhere' ? ['Ball in hand: drag the cue ball.'] : []),
+      ...(f.placement === 'kitchen' ? ['Drag the cue ball anywhere behind the head string.'] : []),
+    ];
+    this.hud.hint(parts.join(' ') || undefined, warn);
   }
 
   private poseCue(): void {
     const p = this.phase;
     const cue = this.view.cue;
-    cue.group.visible = this.playing && p.name !== 'roll' && !this.editing && !this.dragged;
+    cue.group.visible =
+      this.playing &&
+      p.name !== 'roll' &&
+      !this.editing &&
+      !this.dragged &&
+      (!this.match || this.match.canPlay || p.name === 'strike');
     if (!cue.group.visible) return;
     const shot = p.name === 'strike' ? p.shot : this.aim;
     const from = p.name === 'strike' ? p.from : this.session.ball(0)!;

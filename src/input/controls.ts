@@ -6,6 +6,8 @@ export interface ControlHandlers {
   tip(dx: number, dy: number): void;
   orbit(dx: number, dy: number): void;
   shoot(): void;
+  /** Click on a ball or pocket to call it. Returns true if the click was used. */
+  pick(x: number, y: number): boolean;
   /** Returns true if a ball under the pointer starts being dragged. */
   grab(x: number, y: number): boolean;
   drag(x: number, y: number): void;
@@ -96,7 +98,9 @@ export class Controls {
     const mode = this.mode;
     this.mode = 'none';
     if (mode === 'ball') this.on.drop(e.clientX, e.clientY);
-    if (mode === 'click' && this.travel < 6 && this.on.enabled()) this.on.shoot();
+    if (mode === 'click' && this.travel < 6 && this.on.enabled()) {
+      if (!this.on.pick(e.clientX, e.clientY)) this.on.shoot();
+    }
   };
 
   private readonly cancel = (): void => {

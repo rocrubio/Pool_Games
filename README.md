@@ -4,8 +4,8 @@
 
 ## Status
 
-Stage 1 of 6 is done: physics, pool and snooker tables, controls and solo practice.
-Still to come: referees and the rules panel, online rooms, computer players, sound and final polish.
+Stages 1 and 2 of 6 are done: physics, pool and snooker tables, controls, solo practice, the 8-ball and 9-ball referees, their rules panel, and matches for 2 or 4 players on one screen.
+Still to come: cutthroat and snooker referees, online rooms, computer players, sound and final polish.
 
 ## Controls
 
@@ -21,6 +21,8 @@ Still to come: referees and the rules panel, online rooms, computer players, sou
 | Reset spin and cue     | R                                    |
 | Look around, zoom      | Right-drag, Ctrl + wheel             |
 | Aim, top and free view | V                                    |
+| Call a shot (8-ball)   | Click a ball, then a pocket          |
+| Call a safety (8-ball) | S                                    |
 | Menu                   | Esc                                  |
 
 ## Run it locally

@@ -37,10 +37,14 @@ export class AimLines {
   readonly group = new Group();
   private readonly ray = new Group();
   private readonly paths = new Group();
+  private readonly marker = new Mesh(new RingGeometry(1.25, 1.42, 48), undefined);
   private readonly materials = new Map<string, MeshBasicMaterial>();
 
   constructor() {
-    this.group.add(this.ray, this.paths);
+    this.marker.material = this.material('#ffc46b', 0.95);
+    this.marker.rotation.x = -Math.PI / 2;
+    this.marker.visible = false;
+    this.group.add(this.ray, this.paths, this.marker);
   }
 
   /** `stubs` adds the short direction marks of level 3. */
@@ -68,7 +72,16 @@ export class AimLines {
     for (const p of paths) this.add(this.paths, p.points, colour(p.ball), 0.75);
   }
 
+  /** Ring around the called ball. */
+  mark(ball: { x: number; y: number } | undefined, R: number): void {
+    this.marker.visible = !!ball;
+    if (!ball) return;
+    this.marker.position.copy(v3(ball.x, ball.y, HEIGHT));
+    this.marker.scale.setScalar(R);
+  }
+
   clear(): void {
+    this.marker.visible = false;
     this.empty(this.ray);
     this.empty(this.paths);
   }

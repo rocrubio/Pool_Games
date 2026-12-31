@@ -1,4 +1,5 @@
 import {
+  type AimHelp,
   CLOTHS,
   CUES,
   LIMITS,
@@ -7,7 +8,11 @@ import {
   type Quality,
   type Settings,
 } from '../game/settings';
+import type { RuleId } from '../rules/types';
 import { h, select } from './dom';
+import { matchSetup, type SetupChoice } from './matchSetup';
+import type { RulesTab } from './rulesContent';
+import { rulesPanel } from './rulesPanel';
 
 const KEYS: [string, string][] = [
   ['Move the mouse', 'Aim'],
@@ -22,6 +27,8 @@ const KEYS: [string, string][] = [
   ['Ctrl + wheel', 'Zoom'],
   ['V', 'Change view: aim, top, free'],
   ['Drag the cue ball', 'Move it, when you have it in hand'],
+  ['Click a ball, then a pocket', 'Call your shot in 8-ball'],
+  ['S', 'Call a safety in 8-ball'],
   ['Esc', 'Menu and settings'],
 ];
 
@@ -29,20 +36,23 @@ const cap = (s: string): string => s[0]!.toUpperCase() + s.slice(1);
 
 export interface MenuActions {
   practice(): void;
+  match(c: SetupChoice): void;
   close(): void;
   leave(): void;
   change(s: Partial<Settings>): void;
 }
 
-type Screen = 'main' | 'settings' | 'keys' | undefined;
+type Screen = 'main' | 'settings' | 'keys' | 'setup' | 'rules' | undefined;
 
 export class Menus {
   readonly el = h('div', { class: 'cover', hidden: true });
   screen: Screen;
   private back: Screen;
+  private page: { tab: RulesTab; rule: RuleId | undefined } = { tab: 'basics', rule: undefined };
 
   constructor(
     private readonly settings: () => Settings,
+    private readonly setup: () => SetupChoice,
     private readonly on: MenuActions,
   ) {}
 
@@ -51,10 +61,21 @@ export class Menus {
     this.back = back;
     this.el.hidden = !screen;
     if (screen) {
-      const panel = { main: this.main, settings: this.options, keys: this.keys }[screen]();
+      const panel = {
+        main: this.main,
+        settings: this.options,
+        keys: this.keys,
+        setup: this.newMatch,
+        rules: this.rules,
+      }[screen]();
       this.el.replaceChildren(panel);
       panel.querySelector('button')?.focus({ preventScroll: true });
     }
+  }
+
+  showRules(tab: RulesTab, rule?: RuleId, back?: Screen): void {
+    this.page = { tab, rule };
+    this.show('rules', back);
   }
 
   /** Esc or a Back button. */
@@ -70,9 +91,21 @@ export class Menus {
       h('h1', {}, 'Last Frame'),
       h('p', { class: 'note' }, 'Pool and snooker, late at night.'),
       h('button', { class: 'primary', click: () => this.on.practice() }, 'Practice'),
+      h('button', { click: () => this.show('setup', 'main') }, 'Match on this screen'),
+      h('button', { click: () => this.showRules('basics', undefined, 'main') }, 'Rules'),
       h('button', { click: () => this.show('settings', 'main') }, 'Settings'),
       h('button', { click: () => this.show('keys', 'main') }, 'Controls'),
     );
+
+  private readonly rules = (): HTMLElement =>
+    rulesPanel(this.page.tab, this.page.rule, () => this.dismiss());
+
+  private readonly newMatch = (): HTMLElement =>
+    matchSetup(this.setup(), this.settings().aimHelp, {
+      start: (c) => this.on.match(c),
+      aimHelp: (aimHelp: AimHelp) => this.on.change({ aimHelp }),
+      back: () => this.dismiss(),
+    });
 
   private readonly keys = (): HTMLElement =>
     h(

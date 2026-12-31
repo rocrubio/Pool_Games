@@ -293,3 +293,159 @@ button.primary:hover:not(:disabled) {
     translate: 0 -8px;
   }
 }
+
+.toast {
+  pointer-events: auto;
+  max-width: 560px;
+}
+button.link {
+  padding: 0;
+  margin-left: 8px;
+  border: 0;
+  background: none;
+  color: var(--amber);
+  text-decoration: underline;
+}
+button.link:hover {
+  background: none;
+  color: #ffd08a;
+}
+.practice .link {
+  margin: 0;
+}
+.hint {
+  position: absolute;
+  bottom: 128px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: var(--panel);
+  white-space: nowrap;
+}
+.hint.warning {
+  color: #ffd9c7;
+  border: 1px solid var(--neon);
+}
+.teams {
+  display: grid;
+  gap: 8px;
+}
+.team {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 10px;
+}
+.team b {
+  font-size: 18px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dim);
+}
+.name.turn {
+  color: var(--amber);
+  font-weight: 600;
+}
+.name.turn::before {
+  content: '● ';
+}
+.chips {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 3px;
+}
+.chip {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font:
+    700 10px/1 Georgia,
+    serif;
+  color: #141414;
+  background: radial-gradient(circle, #f4efe2 47%, transparent 50%), var(--ball);
+}
+.chip.stripe {
+  background:
+    radial-gradient(circle, #f4efe2 47%, transparent 50%),
+    linear-gradient(#f4efe2 22%, var(--ball) 22% 78%, #f4efe2 78%);
+}
+.warn {
+  grid-column: 1 / -1;
+  color: var(--neon);
+}
+.call {
+  margin: 0;
+  color: var(--amber);
+}
+.choice {
+  bottom: 128px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  max-width: calc(100vw - 32px);
+}
+.choice p {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+.choice .row {
+  justify-content: center;
+}
+.menu input[type='text'] {
+  font: inherit;
+  width: 170px;
+  padding: 6px 9px;
+  color: var(--ink);
+  background: rgb(0 0 0 / 35%);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.menu.rules {
+  width: 760px;
+  height: min(640px, 92vh);
+  grid-template-rows: auto auto 1fr;
+}
+.rules header {
+  align-items: center;
+}
+.rules header h2 {
+  flex: 1;
+}
+.rules .close {
+  flex: none;
+}
+.rules-body {
+  overflow: auto;
+  position: relative;
+  padding-right: 12px;
+}
+.rules article {
+  padding: 12px;
+  border-radius: 8px;
+}
+.rules article.target {
+  background: rgb(255 182 72 / 13%);
+}
+.rules h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.rules article p {
+  margin: 0 0 6px;
+  max-width: 68ch;
+}
+.rules .example {
+  color: var(--dim);
+}
+.diagram {
+  display: block;
+  width: 340px;
+  margin-top: 8px;
+}
