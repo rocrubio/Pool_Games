@@ -1,0 +1,131 @@
+import {
+  CLOTHS,
+  CUES,
+  LIMITS,
+  type Cloth,
+  type CueStyle,
+  type Quality,
+  type Settings,
+} from '../game/settings';
+import { h, select } from './dom';
+
+const KEYS: [string, string][] = [
+  ['Move the mouse', 'Aim'],
+  ['Hold Shift', 'Fine aim, for precise shots'],
+  ['Mouse wheel', 'Power, up is harder'],
+  ['Space or left click', 'Shoot'],
+  ['Drag the dot, or Alt + drag', 'Where the tip hits the cue ball (spin)'],
+  ['Alt + wheel', 'Raise the cue, for jump and massé shots'],
+  ['C', 'Chalk the tip'],
+  ['R', 'Reset spin and elevation'],
+  ['Right-drag', 'Look around'],
+  ['Ctrl + wheel', 'Zoom'],
+  ['V', 'Change view: aim, top, free'],
+  ['Drag the cue ball', 'Move it, when you have it in hand'],
+  ['Esc', 'Menu and settings'],
+];
+
+const cap = (s: string): string => s[0]!.toUpperCase() + s.slice(1);
+
+export interface MenuActions {
+  practice(): void;
+  close(): void;
+  leave(): void;
+  change(s: Partial<Settings>): void;
+}
+
+type Screen = 'main' | 'settings' | 'keys' | undefined;
+
+export class Menus {
+  readonly el = h('div', { class: 'cover', hidden: true });
+  screen: Screen;
+  private back: Screen;
+
+  constructor(
+    private readonly settings: () => Settings,
+    private readonly on: MenuActions,
+  ) {}
+
+  show(screen: Screen, back?: Screen): void {
+    this.screen = screen;
+    this.back = back;
+    this.el.hidden = !screen;
+    if (screen) {
+      const panel = { main: this.main, settings: this.options, keys: this.keys }[screen]();
+      this.el.replaceChildren(panel);
+      panel.querySelector('button')?.focus({ preventScroll: true });
+    }
+  }
+
+  /** Esc or a Back button. */
+  dismiss(): void {
+    if (this.back) this.show(this.back);
+    else if (this.screen !== 'main') this.on.close();
+  }
+
+  private readonly main = (): HTMLElement =>
+    h(
+      'section',
+      { class: 'panel menu', 'aria-label': 'Main menu' },
+      h('h1', {}, 'Last Frame'),
+      h('p', { class: 'note' }, 'Pool and snooker, late at night.'),
+      h('button', { class: 'primary', click: () => this.on.practice() }, 'Practice'),
+      h('button', { click: () => this.show('settings', 'main') }, 'Settings'),
+      h('button', { click: () => this.show('keys', 'main') }, 'Controls'),
+    );
+
+  private readonly keys = (): HTMLElement =>
+    h(
+      'section',
+      { class: 'panel menu keys scroll', 'aria-label': 'Controls' },
+      h('h2', {}, 'Controls'),
+      h('dl', {}, ...KEYS.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+      h('button', { click: () => this.dismiss() }, 'Back'),
+    );
+
+  private readonly options = (): HTMLElement => {
+    const s = this.settings();
+    const slider = (
+      label: string,
+      key: 'sensitivity' | 'fineFactor',
+      step: number,
+      show: (v: number) => string,
+    ) => {
+      const out = h('output', {}, show(s[key]));
+      const [min, max] = LIMITS[key];
+      const input = h('input', { type: 'range', min, max, step, value: s[key] });
+      input.addEventListener('input', () => {
+        out.textContent = show(input.valueAsNumber);
+        this.on.change({ [key]: input.valueAsNumber });
+      });
+      return h('label', { class: 'field' }, h('span', {}, label), input, out);
+    };
+    const motion = h('input', { type: 'checkbox', checked: s.reducedMotion });
+    motion.addEventListener('change', () => this.on.change({ reducedMotion: motion.checked }));
+    const names = <T extends string>(o: Record<T, unknown>) =>
+      (Object.keys(o) as T[]).map((k) => [k, cap(k)] as const);
+    const inGame = !this.back;
+    return h(
+      'section',
+      { class: 'panel menu', 'aria-label': 'Settings' },
+      h('h2', {}, 'Settings'),
+      slider('Aim speed', 'sensitivity', 0.01, (v) => `${v.toFixed(2)}°`),
+      slider('Shift slows by', 'fineFactor', 1, (v) => `${v}×`),
+      select<Quality>(
+        'Graphics',
+        [
+          ['low', 'Low'],
+          ['medium', 'Medium'],
+          ['high', 'High'],
+        ],
+        s.quality,
+        (quality) => this.on.change({ quality }),
+      ),
+      select<Cloth>('Cloth', names(CLOTHS), s.cloth, (cloth) => this.on.change({ cloth })),
+      select<CueStyle>('Cue', names(CUES), s.cue, (cue) => this.on.change({ cue })),
+      h('label', { class: 'field' }, h('span', {}, 'Less camera movement'), motion),
+      h('button', { class: 'primary', click: () => this.dismiss() }, inGame ? 'Resume' : 'Back'),
+      ...(inGame ? [h('button', { click: () => this.on.leave() }, 'Main menu')] : []),
+    );
+  };
+}
