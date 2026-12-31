@@ -10,9 +10,11 @@ export function face(level: Level): HTMLElement {
   const { name, tint } = character(level);
   const el = h('span', { class: 'face', 'aria-hidden': 'true' }, h('span', {}, name[0]!));
   el.style.setProperty('--tint', tint);
-  void portrait(level).then((src) => {
-    if (src) el.replaceChildren(h('img', { src, alt: '', draggable: 'false' }));
-  });
+  void portrait(level)
+    .then((src) => {
+      if (src) el.replaceChildren(h('img', { src, alt: '', draggable: 'false' }));
+    })
+    .catch(() => undefined);
   return el;
 }
 

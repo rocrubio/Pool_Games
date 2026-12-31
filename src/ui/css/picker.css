@@ -11,7 +11,7 @@
 }
 .picker-sheet {
   width: 69em;
-  margin-top: -1em;
+  margin-top: -0.6em;
   transform: rotateX(31deg);
   transform-style: preserve-3d;
 }
@@ -54,7 +54,7 @@
 .cards,
 .plates {
   position: relative;
-  height: 18.6em;
+  height: 20.4em;
   transform-style: preserve-3d;
 }
 .cards {
@@ -117,13 +117,16 @@
 }
 .card .face {
   position: absolute;
-  inset: 0 0 32%;
+  inset: 0 0 30%;
   font-size: 6.4em;
+}
+.card .face img {
+  object-position: 50% 3%;
 }
 .card .face::after {
   content: '';
   position: absolute;
-  inset: 45% 0 -1px;
+  inset: 62% 0 -1px;
   background: linear-gradient(transparent, #16070b);
 }
 .card .face > span {
@@ -136,12 +139,12 @@
 }
 .card .stars {
   position: relative;
-  margin: 0.5em 0 0.55em 0.1em;
+  margin: 0.4em 0 0.45em 0.1em;
 }
 .card p {
   position: relative;
-  height: 4.2em;
-  font-size: 0.93em;
+  height: 4.1em;
+  font-size: 0.9em;
   font-weight: 450;
   line-height: 1.38;
   color: #ecd6bb;
