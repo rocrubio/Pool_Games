@@ -115,8 +115,6 @@ export class App {
   private chalking: number | undefined;
   private last = 0;
   private lastSound = 0;
-  /** Upright beside the table, watching the balls roll. */
-  private standing = false;
   private appliedQuality: Settings['quality'] | undefined;
   private fingerprint: { of: MatchState; text: string } | undefined;
 
@@ -943,7 +941,6 @@ export class App {
     }
     this.poseCue(other);
     this.view.rig.update(dt, cue, from, angle);
-    if (this.standing) this.view.cue.stand(this.view.rig.camera);
     this.listenFromCamera();
     this.view.render();
   };
@@ -1120,11 +1117,11 @@ export class App {
         (p.name === 'aim' && !busy && (!this.match || this.match.canPlay || !!other)));
     // Our own hands, and nobody else's: the regulars bring theirs.
     cue.setHands(this.playing && (!this.match || this.match.isMine));
-    // In the other views we are not standing at the table.
-    const standing = this.playing && p.name === 'roll' && this.view.rig.mode === 'aim';
-    if (!cue.group.visible && !(standing && this.standing)) cue.letGo();
-    this.standing = standing;
-    if (!cue.group.visible) return;
+    if (!cue.group.visible) {
+      // While the balls roll the view decides how we stand there.
+      if (p.name !== 'roll') cue.letGo();
+      return;
+    }
     const shot = p.name === 'strike' ? p.m.shot : (other?.shot ?? this.aim);
     const from = p.name === 'strike' ? p.m.from : (other?.cue ?? this.cueSpot);
     const { halfL, halfW, spec } = this.session.table;
