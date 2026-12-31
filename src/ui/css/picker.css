@@ -143,6 +143,7 @@
 .card p {
   position: relative;
   height: 4.1em;
+  text-wrap: balance;
   font-size: 0.9em;
   font-weight: 450;
   line-height: 1.38;

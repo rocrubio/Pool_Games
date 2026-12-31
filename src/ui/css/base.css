@@ -12,8 +12,8 @@
   --ease: cubic-bezier(0.2, 0.75, 0.25, 1);
   --house-cloths: conic-gradient(#0b5a78 25%, #4a2247 0 50%, #6a1626 0 75%, #0b5f38 0);
   color-scheme: dark;
-  /* 16 px at 1280×720, 20 px at 1920×1080, 25 px at 2560×1440. */
-  font-size: clamp(12.5px, calc(7px + min(0.7vw, 1.25vh)), 26px);
+  /* 16 px at 1280×720, 22 px at 1920×1080, 28 px at 2560×1440. */
+  font-size: clamp(12.5px, calc(4px + min(0.9375vw, 1.6667vh)), 30px);
 }
 * {
   box-sizing: border-box;

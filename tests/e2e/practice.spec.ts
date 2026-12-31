@@ -78,12 +78,12 @@ test('removes a ball, puts it back, and keeps settings after a reload', async ({
   // Sweep a row of the rack until a ball is under the pointer.
   const canvas = page.locator('#view');
   let found = 0;
-  for (let x = 850; x < 1100 && !found; x += 8) {
-    await page.mouse.move(x, 328);
+  for (let x = 820; x < 940 && !found; x += 8) {
+    await page.mouse.move(x, 350);
     if ((await canvas.getAttribute('style'))?.includes('grab')) found = x;
   }
   expect(found).toBeGreaterThan(0);
-  await page.mouse.move(found + 4, 328);
+  await page.mouse.move(found + 4, 350);
   await page.mouse.down();
   await page.mouse.move(found, 100);
   await page.mouse.move(found, 12);

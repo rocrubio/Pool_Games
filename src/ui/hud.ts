@@ -195,7 +195,8 @@ export class KeyHints {
     all.push([['V'], 'View']);
     if (s.now !== 'shot') all.push([['Right-drag'], 'Look around']);
     if (s.online) all.push([['Enter'], 'Chat']);
-    if (s.now === 'shot') all.push([['H'], 'Hide keys']);
+    // With the chat the row is long enough.
+    if (s.now === 'shot' && !s.online) all.push([['H'], 'Hide keys']);
     this.el.hidden = !shown;
     this.el.replaceChildren(...all.map(([k, text]) => h('span', {}, keys(...k), text)));
   }

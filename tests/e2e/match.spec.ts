@@ -68,14 +68,14 @@ test('8-ball: break options, calling a ball and pocket, safety, concede', async 
   };
   const range = (from: number, to: number) =>
     Array.from({ length: (to - from) / 6 }, (_, i) => from + i * 6);
-  const x = await sweep(range(850, 1150), 328);
-  await page.mouse.click(x + 3, 328);
+  const x = await sweep(range(820, 940), 350);
+  await page.mouse.click(x + 3, 350);
   await expect(page.locator('#call')).toHaveText(/Call: the \d+, click a pocket/);
   await page.keyboard.press('Space');
   await expect(page.locator('.toast')).toHaveText('Click a pocket');
   let pocket = 0;
   for (let y = 60; y < 200 && !pocket; y += 8) {
-    pocket = await sweep(range(270, 340), y).catch(() => 0);
+    pocket = await sweep(range(190, 240), y).catch(() => 0);
     if (pocket) await page.mouse.click(pocket, y);
   }
   await expect(page.locator('#call')).toHaveText(/in the top left pocket/);
