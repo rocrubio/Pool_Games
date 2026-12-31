@@ -109,6 +109,7 @@ test('two browsers play every game in step, by code and by link', async ({ brows
   }
 
   await host.getByRole('button', { name: 'Close the room' }).click();
+  await host.getByRole('button', { name: /^Really\?/ }).click();
   await expect(guest.locator('#online-message')).toHaveText('The host closed the room.', LONG);
 });
 
