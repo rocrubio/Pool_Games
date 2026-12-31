@@ -48,10 +48,11 @@ export interface MenuActions {
   close(): void;
   leave(): void;
   change(s: Partial<Settings>): void;
+  stats(): HTMLElement;
 }
 
 export type Screen =
-  'main' | 'online' | 'lobby' | 'settings' | 'keys' | 'setup' | 'rules' | undefined;
+  'main' | 'online' | 'lobby' | 'settings' | 'keys' | 'setup' | 'rules' | 'stats' | undefined;
 
 export class Menus {
   readonly el = h('div', { class: 'cover', hidden: true });
@@ -78,6 +79,7 @@ export class Menus {
         rules: this.rules,
         online: () => this.on.online(),
         lobby: () => this.on.lobby(),
+        stats: () => this.on.stats(),
       }[screen]();
       this.el.replaceChildren(panel);
       panel.querySelector('button')?.focus({ preventScroll: true });
@@ -123,6 +125,7 @@ export class Menus {
       h('button', { click: () => this.newGame(false) }, 'Match on this screen'),
       h('button', { click: () => this.on.practice() }, 'Practice'),
       h('button', { click: () => this.showRules('basics', undefined, 'main') }, 'Rules'),
+      h('button', { click: () => this.show('stats', 'main') }, 'Statistics'),
       h('button', { click: () => this.show('settings', 'main') }, 'Settings'),
       h('button', { click: () => this.show('keys', 'main') }, 'Controls'),
     );
@@ -155,7 +158,7 @@ export class Menus {
     const s = this.settings();
     const slider = (
       label: string,
-      key: 'sensitivity' | 'fineFactor',
+      key: 'sensitivity' | 'fineFactor' | 'music' | 'effects',
       step: number,
       show: (v: number) => string,
     ) => {
@@ -168,14 +171,21 @@ export class Menus {
       });
       return h('label', { class: 'field' }, h('span', {}, label), input, out);
     };
-    const motion = h('input', { type: 'checkbox', checked: s.reducedMotion });
-    motion.addEventListener('change', () => this.on.change({ reducedMotion: motion.checked }));
+    const check = (
+      label: string,
+      key: 'reducedMotion' | 'ballLabels' | 'musicMuted' | 'effectsMuted',
+    ) => {
+      const box = h('input', { type: 'checkbox', checked: s[key] });
+      box.addEventListener('change', () => this.on.change({ [key]: box.checked }));
+      return h('label', { class: 'field' }, h('span', {}, label), box);
+    };
+    const percent = (v: number) => `${Math.round(v * 100)}%`;
     const names = <T extends string>(o: Record<T, unknown>) =>
       (Object.keys(o) as T[]).map((k) => [k, cap(k)] as const);
     const inGame = !this.back;
     return h(
       'section',
-      { class: 'panel menu', 'aria-label': 'Settings' },
+      { class: 'panel menu options scroll', 'aria-label': 'Settings' },
       h('h2', {}, 'Settings'),
       slider('Aim speed', 'sensitivity', 0.01, (v) => `${v.toFixed(2)}°`),
       slider('Shift slows by', 'fineFactor', 1, (v) => `${v}×`),
@@ -191,7 +201,12 @@ export class Menus {
       ),
       select<Cloth>('Cloth', names(CLOTHS), s.cloth, (cloth) => this.on.change({ cloth })),
       select<CueStyle>('Cue', names(CUES), s.cue, (cue) => this.on.change({ cue })),
-      h('label', { class: 'field' }, h('span', {}, 'Less camera movement'), motion),
+      check('Less camera movement', 'reducedMotion'),
+      check('Numbers on snooker balls', 'ballLabels'),
+      slider('Music', 'music', 0.05, percent),
+      check('Mute music', 'musicMuted'),
+      slider('Sound effects', 'effects', 0.05, percent),
+      check('Mute effects', 'effectsMuted'),
       h('button', { class: 'primary', click: () => this.dismiss() }, inGame ? 'Resume' : 'Back'),
       ...(inGame ? [this.leaveButton()] : []),
     );

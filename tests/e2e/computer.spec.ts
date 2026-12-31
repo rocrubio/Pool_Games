@@ -34,3 +34,31 @@ test('plays the computer with the network switched off', async ({ page, context 
   }
   expect(errors).toEqual([]);
 });
+
+test('keeps statistics and sound settings, and clears everything', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByLabel('Mute music').check();
+  await page.getByLabel('Graphics').selectOption('low');
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Play the computer' }).click();
+  await page.getByRole('button', { name: 'Start match' }).click();
+  await page.getByRole('button', { name: 'Concede', exact: true }).click();
+  await page.getByRole('button', { name: 'Yes, concede' }).click();
+  await expect(page.locator('.choice')).toContainText('Computer (Medium) won the match');
+  await page.getByRole('button', { name: 'Main menu' }).click();
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Statistics' }).click();
+  await expect(page.getByRole('row', { name: /^8-ball/ })).toContainText('0–1');
+  await expect(page.getByRole('row', { name: /^Computer \(Medium\)/ })).toContainText('0%');
+  await expect(page.locator('.past li')).toContainText('Lost');
+  await page.getByRole('button', { name: 'Clear all saved data' }).click();
+  await page.getByRole('button', { name: /^Really\?/ }).click();
+  await page.waitForLoadState();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByLabel('Mute music')).not.toBeChecked();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Statistics' }).click();
+  await expect(page.locator('.stats')).toContainText('it will show up here');
+});

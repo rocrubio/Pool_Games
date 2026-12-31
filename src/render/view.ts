@@ -18,6 +18,7 @@ import { CameraRig } from './cameras';
 import { CueView } from './cue';
 import { environment, Lounge } from './lounge';
 import { TableView } from './table';
+import { BoardTexture, type Board } from './textures';
 
 const QUALITY = {
   low: { ratio: 0.75, shadow: 0 },
@@ -34,6 +35,10 @@ export class View {
   table!: TableView;
   balls!: BallsView;
   private lounge!: Lounge;
+  private readonly board = new BoardTexture();
+  private labels = false;
+  /** Set once the large textures and the room are there. */
+  private dressed = false;
   private quality: Quality = 'medium';
   private readonly ray = new Raycaster();
   private readonly plane = new Plane(new Vector3(0, 1, 0));
@@ -46,8 +51,6 @@ export class View {
     });
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.scene.environment = environment(this.renderer);
-    this.scene.environmentIntensity = 0.55;
     this.scene.add(this.cue.group, this.lines.group);
     this.rig = new CameraRig(table);
     this.setTable(table, [], cloth);
@@ -60,16 +63,46 @@ export class View {
       if (this.table) this.discard(this.table.group, this.lounge.group);
       this.table = new TableView(table, cloth);
       this.lounge = new Lounge(table);
+      if (this.dressed) this.furnish();
       this.scene.add(this.table.group, this.lounge.group);
       this.rig.setTable(table);
       this.setQuality(this.quality);
     }
     if (this.balls) {
-      this.scene.remove(this.balls.group);
+      this.scene.remove(this.balls.group, this.balls.shades);
       this.balls.dispose();
     }
-    this.balls = new BallsView(table.spec.kind, table.spec.ballRadius, ids);
-    this.scene.add(this.balls.group);
+    this.balls = new BallsView(table.spec.kind, table.spec.ballRadius, ids, this.labels);
+    this.scene.add(this.balls.group, this.balls.shades);
+    this.ids = ids;
+  }
+  private ids: number[] = [];
+
+  /** Adds the room and the fine textures. They take a moment, so the menu comes first. */
+  dress(): void {
+    if (this.dressed) return;
+    this.dressed = true;
+    this.scene.environment = environment(this.renderer);
+    this.scene.environmentIntensity = 0.55;
+    this.furnish();
+    this.setQuality(this.quality);
+  }
+
+  private furnish(): void {
+    this.table.dress();
+    this.lounge.furnish(this.board.texture);
+  }
+
+  setBoard(b: Board): void {
+    this.board.draw(b);
+  }
+
+  setLabels(on: boolean): void {
+    if (on === this.labels) return;
+    this.labels = on;
+    if (this.table.table.spec.kind === 'snooker') {
+      this.setTable(this.table.table, this.ids, this.table.colour);
+    }
   }
 
   setQuality(q: Quality): void {
@@ -85,6 +118,8 @@ export class View {
   }
 
   render(): void {
+    if (!this.dressed) return;
+    this.balls.settle();
     this.lounge.setLampsVisible(this.rig.camera.position.y < 1.1);
     this.renderer.render(this.scene, this.rig.camera);
   }
@@ -131,9 +166,8 @@ export class View {
       g.traverse((o) => {
         const m = o as Mesh;
         m.geometry?.dispose();
-        const mat = m.material as (Material & { map?: { dispose(): void } | null }) | undefined;
-        mat?.map?.dispose();
-        mat?.dispose();
+        // Textures are shared between tables, so only the rest goes.
+        (m.material as Material | undefined)?.dispose();
       });
     }
   }

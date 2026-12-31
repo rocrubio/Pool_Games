@@ -26,6 +26,12 @@ export interface Settings {
   cloth: Cloth;
   cue: CueStyle;
   reducedMotion: boolean;
+  /** Point values printed on the snooker balls. */
+  ballLabels: boolean;
+  music: number;
+  effects: number;
+  musicMuted: boolean;
+  effectsMuted: boolean;
 }
 
 export const DEFAULTS: Settings = {
@@ -36,9 +42,19 @@ export const DEFAULTS: Settings = {
   cloth: 'green',
   cue: 'maple',
   reducedMotion: false,
+  ballLabels: false,
+  music: 0.4,
+  effects: 0.8,
+  musicMuted: false,
+  effectsMuted: false,
 };
 
-export const LIMITS = { sensitivity: [0.03, 0.4], fineFactor: [2, 20] } as const;
+export const LIMITS = {
+  sensitivity: [0.03, 0.4],
+  fineFactor: [2, 20],
+  music: [0, 1],
+  effects: [0, 1],
+} as const;
 const KEY = 'last-frame.settings';
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
@@ -61,13 +77,21 @@ export function parseSettings(text: string | null): Settings {
   if (['low', 'medium', 'high'].includes(r.quality as string)) s.quality = r.quality as Quality;
   if (typeof r.cloth === 'string' && Object.hasOwn(CLOTHS, r.cloth)) s.cloth = r.cloth as Cloth;
   if (typeof r.cue === 'string' && Object.hasOwn(CUES, r.cue)) s.cue = r.cue as CueStyle;
-  if (typeof r.reducedMotion === 'boolean') s.reducedMotion = r.reducedMotion;
+  if (inRange(r.music, LIMITS.music)) s.music = r.music;
+  if (inRange(r.effects, LIMITS.effects)) s.effects = r.effects;
+  for (const k of ['reducedMotion', 'ballLabels', 'musicMuted', 'effectsMuted'] as const) {
+    if (typeof r[k] === 'boolean') s[k] = r[k];
+  }
   return s;
 }
 
 export function loadSettings(): Settings {
   try {
-    return parseSettings(localStorage.getItem(KEY));
+    const text = localStorage.getItem(KEY);
+    const s = parseSettings(text);
+    // The first time, follow what the system asks for.
+    if (!text) s.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return s;
   } catch {
     return { ...DEFAULTS };
   }

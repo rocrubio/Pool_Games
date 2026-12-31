@@ -3,6 +3,7 @@ import type { MatchSession } from '../game/matchSession';
 import { ballColour } from '../render/textures';
 import { ballsOf, groupName } from '../rules/cutthroat';
 import { groupOf } from '../rules/eightBall';
+import { lowestBall } from '../rules/nineBall';
 import { colourName, pointsLeft } from '../rules/snooker';
 import type { ChoiceId, On, RuleId, Team } from '../rules/types';
 import { LEVEL_NAMES, LEVELS, type Level } from '../bots/level';
@@ -94,7 +95,12 @@ export class MatchPanel {
     this.teams.replaceChildren(...config.teams.map((_, t) => this.team(m, t)));
 
     const k = frame.snooker;
-    this.info.hidden = !k || frame.phase === 'over';
+    const nine = frame.game === '9-ball' && frame.phase === 'play';
+    this.info.hidden = !(k || nine) || frame.phase === 'over';
+    if (nine) {
+      const left = state.balls.filter((b) => b.state === 'on' && b.id > 0).length;
+      this.info.textContent = `On: the ${lowestBall(state.balls)} · ${left} balls left`;
+    }
     if (k) {
       const parts = [`Break ${k.visit}`, `${pointsLeft(k.on, state.balls)} left`];
       this.info.textContent = `${parts.join(' · ')} · On: ${onText(k.on)}`;

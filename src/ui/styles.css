@@ -627,3 +627,55 @@ button.link:hover {
 .choice .row > button {
   flex: 0 1 auto;
 }
+.menu.stats {
+  width: 560px;
+  max-height: 92vh;
+  overflow: auto;
+}
+.stats table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.stats th,
+.stats td {
+  padding: 5px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+.stats th {
+  color: var(--dim);
+  font-weight: 400;
+}
+.stats th:first-child {
+  text-align: left;
+}
+.stats tbody th {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.stats h3,
+.stats p {
+  margin: 0;
+}
+.past {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.past li {
+  display: flex;
+  gap: 12px;
+  padding: 4px 0;
+}
+.past span {
+  color: var(--dim);
+  min-width: 56px;
+}
+.past b {
+  margin-left: auto;
+}
+.menu.options {
+  max-height: 94vh;
+  overflow: auto;
+  width: 440px;
+}

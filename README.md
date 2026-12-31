@@ -2,16 +2,18 @@
 
 3D pool and snooker in the browser. Play with friends over peer-to-peer; the full plan is in [SPEC.md](SPEC.md).
 
-## Status
+## What is in it
 
-Stages 1 to 4 of 6 are done: physics, controls, practice, referees and rules for 8-ball, 9-ball, cutthroat and snooker, matches on one screen, and online rooms.
-Still to come: computer players, sound, statistics and final polish.
+- 8-ball, 9-ball, cutthroat and snooker, each with a referee that knows the rules and says why something is a foul.
+- Play the computer at three levels, with no network needed once the page has loaded. Practice alone, share one screen, or play online with friends.
+- The table, the room, the sounds and the music are all made in code.
+- Statistics, settings and your name stay in your browser. "Statistics" in the main menu has a button that clears everything.
 
 ## Play with friends
 
 1. Choose "Play with friends online", type your name and create a room.
 2. Send the link or the 6-character code. Up to 4 people fit in a room, players and watchers together.
-3. Pick the game and the seats, then start. Seats 1 and 3 play against 2 and 4; cutthroat needs exactly 3 players.
+3. Pick the game and the seats, then start. The host can also give a seat to a computer player, now or when someone drops out. Seats 1 and 3 play against 2 and 4; cutthroat needs exactly 3 players.
 
 The room lives in the host's browser, so the host keeps the page open. After a reload, host and guests come back to the same match.
 Browsers connect directly to each other. The public PeerJS server only introduces them, and a public STUN server helps them find each other. Some strict networks block direct links, and there is no relay server.
@@ -35,6 +37,10 @@ Browsers connect directly to each other. The public PeerJS server only introduce
 | Name a colour (snooker) | Click a ball                         |
 | Chat (online)           | Enter opens and sends, Esc closes    |
 | Menu                    | Esc                                  |
+
+## Publishing
+
+`.github/workflows/deploy.yml` checks, builds and publishes the site to GitHub Pages on every push to `master`. It needs "GitHub Actions" as the source under Settings, Pages in the repository.
 
 ## Run it locally
 

@@ -1,11 +1,22 @@
-import { Group, Mesh, MeshPhysicalMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
+import {
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  MeshPhysicalMaterial,
+  PlaneGeometry,
+  Quaternion,
+  SphereGeometry,
+  Vector3,
+} from 'three';
 import type { TableKind } from '../physics/table';
 import type { Ball } from '../physics/types';
 import { v3 } from './space';
-import { ballTexture } from './textures';
+import { ballTexture, contactTexture } from './textures';
 
 export class BallsView {
   readonly group = new Group();
+  /** Flat shading where each ball meets the cloth. */
+  readonly shades = new Group();
   private readonly meshes = new Map<number, Mesh>();
   private readonly q = new Quaternion();
   private readonly axis = new Vector3();
@@ -14,11 +25,18 @@ export class BallsView {
     readonly kind: TableKind,
     private readonly radius: number,
     ids: number[],
+    labels: boolean,
   ) {
+    const spot = new PlaneGeometry(radius * 3.1, radius * 3.1).rotateX(-Math.PI / 2);
+    const shade = new MeshBasicMaterial({
+      map: contactTexture(),
+      transparent: true,
+      depthWrite: false,
+    });
     const geometry = new SphereGeometry(radius, 48, 32);
     for (const id of ids) {
       const material = new MeshPhysicalMaterial({
-        map: ballTexture(kind, id),
+        map: ballTexture(kind, id, labels),
         roughness: 0.12,
         clearcoat: 1,
         clearcoatRoughness: 0.04,
@@ -34,6 +52,18 @@ export class BallsView {
       );
       this.meshes.set(id, m);
       this.group.add(m);
+      const under = new Mesh(spot, shade);
+      under.userData.id = id;
+      this.shades.add(under);
+    }
+  }
+
+  /** Keeps the shading under the balls. Call before drawing. */
+  settle(): void {
+    for (const s of this.shades.children) {
+      const m = this.meshes.get(s.userData.id as number)!;
+      s.visible = m.visible && Math.abs(m.position.y - this.radius) < 0.004;
+      s.position.set(m.position.x, 0.0009, m.position.z);
     }
   }
 
@@ -73,6 +103,9 @@ export class BallsView {
   }
 
   dispose(): void {
+    const under = this.shades.children[0] as Mesh | undefined;
+    under?.geometry.dispose();
+    (under?.material as MeshBasicMaterial | undefined)?.dispose();
     for (const m of this.meshes.values()) {
       const mat = m.material as MeshPhysicalMaterial;
       mat.map?.dispose();

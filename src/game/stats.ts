@@ -1,0 +1,169 @@
+import type { MatchState } from '../rules/match';
+import type { Game, Team } from '../rules/types';
+
+/** Won and lost. */
+export type Tally = [won: number, lost: number];
+
+export interface WinLoss {
+  frames: Tally;
+  matches: Tally;
+}
+
+export interface PastMatch {
+  /** ISO date and time. */
+  at: string;
+  game: Game;
+  /** Each side with its frames, winner first. */
+  sides: { names: string; score: number }[];
+  /** Missing when several people shared this screen on both sides. */
+  won?: boolean;
+}
+
+export interface Stats {
+  games: Partial<Record<Game, WinLoss>>;
+  opponents: Record<string, WinLoss>;
+  highBreak: number;
+  history: PastMatch[];
+}
+
+const KEY = 'last-frame.stats';
+const PREFIX = 'last-frame.';
+const HISTORY = 100;
+const OPPONENTS = 200;
+export const GAME_IDS = ['8-ball', '9-ball', 'cutthroat', 'snooker'] as const satisfies Game[];
+
+export const noStats = (): Stats => ({ games: {}, opponents: {}, highBreak: 0, history: [] });
+const empty = (): WinLoss => ({ frames: [0, 0], matches: [0, 0] });
+
+const count = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+const isTally = (v: unknown): v is Tally => Array.isArray(v) && v.length === 2 && v.every(count);
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown): v is WinLoss =>
+  isObject(v) && isTally(v.frames) && isTally(v.matches);
+
+function isPast(v: unknown): v is PastMatch {
+  return (
+    isObject(v) &&
+    typeof v.at === 'string' &&
+    !Number.isNaN(Date.parse(v.at)) &&
+    GAME_IDS.includes(v.game as Game) &&
+    Array.isArray(v.sides) &&
+    v.sides.every((s) => isObject(s) && typeof s.names === 'string' && count(s.score)) &&
+    (v.won === undefined || typeof v.won === 'boolean')
+  );
+}
+
+/** Accepts anything; keeps only what makes sense. */
+export function parseStats(text: string | null): Stats {
+  const s = noStats();
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text ?? 'null');
+  } catch {
+    return s;
+  }
+  if (!isObject(raw)) return s;
+  if (isObject(raw.games)) {
+    for (const g of GAME_IDS) if (isRecord(raw.games[g])) s.games[g] = raw.games[g];
+  }
+  if (isObject(raw.opponents)) {
+    s.opponents = Object.fromEntries(
+      Object.entries(raw.opponents).filter((e): e is [string, WinLoss] => isRecord(e[1])),
+    );
+  }
+  if (count(raw.highBreak) && raw.highBreak <= 155) s.highBreak = raw.highBreak;
+  if (Array.isArray(raw.history)) s.history = raw.history.filter(isPast).slice(0, HISTORY);
+  return s;
+}
+
+/** The one side played from this computer, if there is exactly one. */
+export function mySide(m: MatchState, mine: readonly number[]): Team | undefined {
+  const sides = m.config.teams.flatMap((t, i) => (t.some((s) => mine.includes(s)) ? [i] : []));
+  return sides.length === 1 ? sides[0] : undefined;
+}
+
+/** Adds what changed between two states of a match. Returns the same object if nothing did. */
+export function record(
+  s: Stats,
+  before: MatchState,
+  after: MatchState,
+  mine: readonly number[],
+  names: readonly string[],
+  now: string,
+): Stats {
+  const frame = after.score.findIndex((n, t) => n > before.score[t]!);
+  const ended = after.winner !== undefined && before.winner === undefined;
+  if (frame < 0 && !ended) return s;
+  const me = mySide(after, mine);
+  const { game, teams } = after.config;
+  const out: Stats = { ...s, games: { ...s.games }, opponents: { ...s.opponents } };
+  const name = (t: Team): string => teams[t]!.map((seat) => names[seat]).join(' & ');
+
+  if (me !== undefined) {
+    const add = (r: WinLoss | undefined): WinLoss => {
+      const next = r ? { frames: [...r.frames], matches: [...r.matches] } : empty();
+      if (frame >= 0) next.frames[frame === me ? 0 : 1]!++;
+      if (ended) next.matches[after.winner === me ? 0 : 1]!++;
+      return next as WinLoss;
+    };
+    out.games[game] = add(out.games[game]);
+    for (const t of teams.keys()) {
+      if (t === me) continue;
+      for (const seat of teams[t]!) {
+        const rival = names[seat] ?? '';
+        const known = Object.hasOwn(out.opponents, rival);
+        if (known || Object.keys(out.opponents).length < OPPONENTS) {
+          out.opponents[rival] = add(known ? out.opponents[rival] : undefined);
+        }
+      }
+    }
+  }
+  if (ended) {
+    const order = [...teams.keys()].sort(
+      (a, b) => Number(b === after.winner) - Number(a === after.winner),
+    );
+    const past: PastMatch = {
+      at: now,
+      game,
+      sides: order.map((t) => ({ names: name(t), score: after.score[t]! })),
+      ...(me === undefined ? {} : { won: after.winner === me }),
+    };
+    out.history = [past, ...s.history].slice(0, HISTORY);
+  }
+  return out;
+}
+
+/** The break after a shot, counting the points of the visit it belongs to. */
+export function breakAfter(before: MatchState, after: MatchState): number {
+  const [a, b] = [before.frame.snooker, after.frame.snooker];
+  if (!a || !b) return 0;
+  const { team } = before.frame;
+  const gained = b.points[team]! - a.points[team]!;
+  return gained > 0 ? a.visit + gained : 0;
+}
+
+export function loadStats(): Stats {
+  try {
+    return parseStats(localStorage.getItem(KEY));
+  } catch {
+    return noStats();
+  }
+}
+
+export function saveStats(s: Stats): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    // Storage can be full or blocked; the game works without it.
+  }
+}
+
+/** Removes everything the game ever stored in this browser. */
+export function clearAll(): void {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX)) localStorage.removeItem(k);
+  } catch {
+    // Nothing is stored when storage is blocked.
+  }
+}

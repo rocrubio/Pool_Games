@@ -20,6 +20,7 @@ import { lobbyPanel, onlinePanel, type OnlineState } from '../ui/lobby';
 import { ChoiceBar, MatchPanel, type RoomContext } from '../ui/matchPanel';
 import {
   DEFAULT_SETUP,
+  GAMES,
   playersIn,
   seatNames,
   toConfig,
@@ -29,12 +30,16 @@ import {
 import type { Action, Ask, Play, Snapshot } from './matchCore';
 import { localMatch, MatchSession } from './matchSession';
 import { AimSender, RemoteAim } from './remoteAim';
+import { Sound } from '../audio/sound';
+import { statsPanel } from '../ui/statsPanel';
+import { breakAfter, clearAll, loadStats, noStats, record, saveStats, type Stats } from './stats';
+import type { MatchState } from '../rules/match';
 import { AimState } from '../input/aim';
 import { Controls } from '../input/controls';
 import { aimRay } from '../physics/predict';
 import { playShot, type ShotOutcome } from '../physics/shot';
 import type { Ball, Shot } from '../physics/types';
-import { ballColour } from '../render/textures';
+import { ballColour, type Board } from '../render/textures';
 import { View } from '../render/view';
 import type { RackKind } from '../rules/racks';
 import { h } from '../ui/dom';
@@ -65,7 +70,7 @@ interface Motion {
 type Phase =
   | { name: 'aim' }
   | { name: 'strike'; t: number; pull: number; m: Motion }
-  | { name: 'roll'; play: Playback; m: Motion };
+  | { name: 'roll'; play: Playback; m: Motion; heard: number; last: Float64Array | undefined };
 
 /** What arrives from the host while the balls may still be rolling. */
 type News = { play: Play } | { snap: Snapshot };
@@ -81,6 +86,8 @@ const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]!;
 
 export class App {
   private settings: Settings = loadSettings();
+  private readonly sound = new Sound();
+  private stats: Stats = loadStats();
   private readonly practice = new PracticeSession('8-ball', newSeed());
   private match: MatchSession | undefined;
   private stopBots: (() => void) | undefined;
@@ -183,6 +190,7 @@ export class App {
         close: () => this.menus.show(undefined),
         leave: () => this.leave(),
         change: (s) => this.change(s),
+        stats: () => this.statsScreen(),
       },
     );
     this.chat = new ChatBox({
@@ -197,6 +205,9 @@ export class App {
       h('button', { click: () => this.menus.show('keys') }, 'Controls'),
       h('button', { click: () => this.menus.show('settings'), title: 'Esc' }, 'Menu'),
     );
+    ui.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('button')) this.sound.play('tick', 0.3);
+    });
     ui.append(
       this.panel.el,
       this.matchPanel.el,
@@ -241,7 +252,13 @@ export class App {
       if (e.persisted && this.online) location.reload();
     });
     requestAnimationFrame(this.frame);
-    wakeBrain();
+    // The slow part waits until the menu has been painted.
+    requestAnimationFrame(() =>
+      window.setTimeout(() => {
+        this.view.dress();
+        wakeBrain();
+      }),
+    );
   }
 
   private get session(): PracticeSession | MatchSession {
@@ -321,6 +338,7 @@ export class App {
   }
 
   private stopGame(): void {
+    this.sound.roll(0);
     this.phase = { name: 'aim' };
     this.inbox = [];
     this.view.rig.follow(false);
@@ -542,7 +560,9 @@ export class App {
     }
     const m = this.match;
     if (!m) return;
+    const before = m.state;
     if (m.load(snap)) {
+      this.settle(before);
       this.asking = undefined;
       this.sender.reset();
       this.announceOpening();
@@ -564,13 +584,52 @@ export class App {
       from: { x, y },
       done: () => {
         if (m.seat === p.seat && !m.isMine) this.aim.angle = p.shot.angle;
+        const before = m.state;
         m.load(p.after);
+        this.settle(before);
+        if (m.mine.includes(p.seat)) this.noteBreak(breakAfter(before, m.state));
         this.sender.reset();
         this.aim.reset();
         if (m.opening) this.squareUp();
         const v = m.verdict!;
         this.hud.say(v.message, 5000, () => this.openRules(v.rule));
       },
+    });
+  }
+
+  /** Counts finished frames and matches, and claps for them. */
+  private settle(before: MatchState): void {
+    const m = this.match!;
+    if (m.state.frame.phase === 'over' && before.frame.phase !== 'over') {
+      this.sound.play('applause', m.state.winner === undefined ? 0.5 : 0.9);
+    }
+    const now = new Date().toISOString();
+    this.keep(record(this.stats, before, m.state, m.mine, m.names, now));
+  }
+
+  private noteBreak(points: number): void {
+    if (points > this.stats.highBreak) this.keep({ ...this.stats, highBreak: points });
+  }
+
+  private keep(s: Stats): void {
+    if (s === this.stats) return;
+    this.stats = s;
+    saveStats(s);
+  }
+
+  private statsScreen(): HTMLElement {
+    // Another tab may have added something.
+    this.stats = loadStats();
+    return statsPanel(this.stats, {
+      clearStats: () => {
+        this.keep(noStats());
+        this.menus.redraw('stats');
+      },
+      clearAll: () => {
+        clearAll();
+        location.reload();
+      },
+      back: () => this.menus.dismiss(),
     });
   }
 
@@ -596,6 +655,8 @@ export class App {
     this.view.table.setCloth(this.cloth);
     this.view.cue.setStyle(CUES[s.cue]);
     this.view.rig.reducedMotion = s.reducedMotion;
+    this.view.setLabels(s.ballLabels);
+    this.sound.setVolumes(s);
     if (this.appliedQuality !== s.quality) this.view.setQuality(s.quality);
     this.appliedQuality = s.quality;
   }
@@ -710,7 +771,10 @@ export class App {
   }
 
   private applyChalk(): void {
-    this.edit(() => this.session.applyChalk());
+    this.edit(() => {
+      this.session.applyChalk();
+      this.sound.play('chalk', 0.5);
+    });
   }
 
   private grabbable(x: number, y: number): number | undefined {
@@ -831,6 +895,23 @@ export class App {
 
   // --- frame --------------------------------------------------------------------------
 
+  /** Plays what happened since the last picture. */
+  private hear(p: Phase & { name: 'roll' }, data: Float64Array, dt: number): void {
+    const { events } = p.m.outcome;
+    for (let n = 0; p.heard < events.length && events[p.heard]!.t <= p.play.time; p.heard++) {
+      if (n++ < 10) this.sound.event(events[p.heard]!);
+    }
+    let fastest = 0;
+    if (p.last && dt > 0) {
+      for (let i = 0; i < data.length; i += 6) {
+        const d = Math.hypot(data[i]! - p.last[i]!, data[i + 1]! - p.last[i + 1]!);
+        fastest = Math.max(fastest, d / dt);
+      }
+    }
+    p.last = data;
+    this.sound.roll(p.play.done ? 0 : fastest);
+  }
+
   private readonly frame = (now: number): void => {
     requestAnimationFrame(this.frame);
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
@@ -858,12 +939,20 @@ export class App {
           : reach * Math.max(0, 1 - (p.t - PULL_TIME) / PUSH_TIME);
       if (p.t >= STRIKE_TIME) {
         const { outcome } = p.m;
-        this.phase = { name: 'roll', play: new Playback(outcome.frames, outcome.duration), m: p.m };
+        this.phase = {
+          name: 'roll',
+          play: new Playback(outcome.frames, outcome.duration),
+          m: p.m,
+          heard: 0,
+          last: undefined,
+        };
+        this.sound.play(outcome.miscue ? 'miscue' : 'strike', 0.25 + 0.75 * p.m.shot.power);
         if (outcome.miscue) this.hud.say('Miscue');
         this.dirty = true;
       }
     } else if (p.name === 'roll') {
       const data = p.play.advance(dt);
+      this.hear(p, data, dt);
       this.view.balls.animate(p.m.before, data, dt);
       const i = p.m.before.findIndex((b) => b.id === 0);
       cue = { x: data[i * 6]!, y: data[i * 6 + 1]! };
@@ -911,6 +1000,7 @@ export class App {
     if (this.match && aiming) this.match.suggest(aim.angle);
     if (this.match) this.matchPanel.update(this.match, !aiming);
     else this.panel.update(this.practice, this.editing, !aiming, (id) => this.addBall(id));
+    this.view.setBoard(this.board);
     this.choices.update(
       this.playing ? this.match : undefined,
       !aiming,
@@ -954,6 +1044,22 @@ export class App {
     this.highlight();
   }
 
+  /** What the scoreboard on the wall shows. */
+  private get board(): Board {
+    const m = this.match;
+    if (!m) return { title: this.playing ? 'Practice' : 'Last Frame', rows: [] };
+    const { config, score, frame } = m.state;
+    const { snooker } = frame;
+    return {
+      title: GAMES.find(([g]) => g === config.game)![1].replace(' (3 players)', ''),
+      rows: config.teams.map((_, t) => ({
+        name: m.teamName(t),
+        score: snooker ? `${snooker.points[t]} (${score[t]})` : String(score[t]),
+        turn: m.aiming && frame.team === t,
+      })),
+    };
+  }
+
   private updateHint(aiming: boolean): void {
     const m = this.match;
     if (!aiming || !this.playing || (m && (!m.canPlay || this.asking)))
@@ -994,8 +1100,8 @@ export class App {
     const from = p.name === 'strike' ? p.m.from : (other?.cue ?? this.cueSpot);
     const { halfL, halfW, spec } = this.session.table;
     const [dx, dy] = [-Math.cos(shot.angle), -Math.sin(shot.angle)];
-    const toX = (Math.sign(dx) * halfL - from.x) / (dx || 1e-9);
-    const toY = (Math.sign(dy) * halfW - from.y) / (dy || 1e-9);
+    const toX = Math.abs(dx) < 1e-6 ? Infinity : (Math.sign(dx) * halfL - from.x) / dx;
+    const toY = Math.abs(dy) < 1e-6 ? Infinity : (Math.sign(dy) * halfW - from.y) / dy;
     const pull = p.name === 'strike' ? p.pull : 0.012 + 0.12 * shot.power;
     cue.pose(from, shot, spec.ballRadius, pull, {
       distance: Math.min(toX, toY),

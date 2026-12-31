@@ -1,5 +1,6 @@
 import {
   BackSide,
+  BoxGeometry,
   BufferGeometry,
   CircleGeometry,
   CylinderGeometry,
@@ -19,7 +20,7 @@ import {
 } from 'three';
 import { SNOOKER_MARKS, type Pocket, type Table } from '../physics/table';
 import { v3 } from './space';
-import { clothTexture, woodTexture } from './textures';
+import { clothBump, clothTexture, woodTexture } from './textures';
 
 interface Cut {
   p: Pocket;
@@ -92,6 +93,7 @@ export class TableView {
   readonly group = new Group();
   readonly railTop: number;
   private readonly cloth: MeshStandardMaterial;
+  private readonly wood: MeshPhysicalMaterial;
   private readonly rings: Mesh[] = [];
 
   constructor(
@@ -103,7 +105,6 @@ export class TableView {
     this.railTop = t.noseZ + 0.006;
     this.cloth = new MeshStandardMaterial({
       color: clothColour,
-      map: clothTexture(),
       roughness: 0.95,
       side: DoubleSide,
     });
@@ -112,13 +113,12 @@ export class TableView {
     const cushions = new Mesh(cushionGeometry(t, this.railTop), this.cloth);
     cushions.receiveShadow = true;
 
-    const wood = new MeshPhysicalMaterial({
-      map: woodTexture('#57291a', '#1d0a05', 5),
-      roughness: 0.5,
-      clearcoat: 0.35,
-      clearcoatRoughness: 0.4,
-    });
-    wood.map!.repeat.set(2, 2);
+    const wood = (this.wood = new MeshPhysicalMaterial({
+      color: '#5b2b1b',
+      roughness: 0.42,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.38,
+    }));
     const ox = t.halfL + spec.cushionDepth + spec.railWidth;
     const oy = t.halfW + spec.cushionDepth + spec.railWidth;
     const frame = new Shape();
@@ -145,9 +145,9 @@ export class TableView {
     rail.castShadow = true;
     this.group.add(bed, cushions, rail);
 
-    const leather = new MeshStandardMaterial({ color: '#120d0b', roughness: 0.9, side: BackSide });
+    const leather = new MeshStandardMaterial({ color: '#241812', roughness: 0.75, side: BackSide });
     const dark = new MeshBasicMaterial({ color: '#020202' });
-    const trim = new MeshStandardMaterial({ color: '#8a6a3c', metalness: 0.8, roughness: 0.35 });
+    const trim = new MeshStandardMaterial({ color: '#b08a4c', metalness: 0.9, roughness: 0.28 });
     const glow = new MeshBasicMaterial({ color: '#ffc46b', transparent: true, opacity: 0.85 });
     for (const { p, a0, a1 } of cuts(t)) {
       const well = new Mesh(new CylinderGeometry(p.r, p.r, 0.14, 36, 1, true), leather);
@@ -155,7 +155,7 @@ export class TableView {
       const bottom = flat(new CircleGeometry(p.r, 36), dark, -0.14);
       bottom.position.copy(v3(p.x, p.y, -0.14));
       const sweep = (((a0 - a1) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-      const lip = flat(new RingGeometry(p.r, p.r + 0.009, 40, 1, a1, sweep), trim, 0);
+      const lip = flat(new RingGeometry(p.r, p.r + 0.011, 40, 1, a1, sweep), trim, 0);
       lip.position.copy(v3(p.x, p.y, this.railTop + 0.001));
       const ring = flat(new RingGeometry(p.r - 0.012, p.r - 0.004, 40), glow, 0);
       ring.position.copy(v3(p.x, p.y, 0.003));
@@ -175,6 +175,38 @@ export class TableView {
     }
     this.addMarkings();
     this.addSights();
+  }
+
+  get colour(): string {
+    return `#${this.cloth.color.getHexString()}`;
+  }
+
+  /** Cloth weave, wood grain and the chalk on the rail. */
+  dress(): void {
+    this.cloth.map = clothTexture();
+    this.cloth.bumpMap = clothBump();
+    this.cloth.bumpScale = 0.35;
+    this.wood.color.set('#ffffff');
+    this.wood.map = woodTexture('#6b3420', '#1d0a05', 5, [1.4, 1.4]);
+    this.cloth.needsUpdate = this.wood.needsUpdate = true;
+
+    const { halfL, halfW, spec } = this.table;
+    const paper = new MeshStandardMaterial({ color: '#23508a', roughness: 0.8 });
+    const chalk = new MeshStandardMaterial({ color: '#5f97cf', roughness: 1 });
+    const rail = halfW + spec.cushionDepth + spec.railWidth * 0.68;
+    for (const [x, y, turn] of [
+      [-halfL * 0.62, -rail, 0.4],
+      [halfL * 0.38, rail, -0.3],
+    ] as const) {
+      const cube = new Mesh(new BoxGeometry(0.022, 0.02, 0.022), paper);
+      cube.position.copy(v3(x, y, this.railTop + 0.01));
+      cube.rotation.y = turn;
+      cube.castShadow = true;
+      const top = new Mesh(new CylinderGeometry(0.009, 0.0105, 0.003, 20), chalk);
+      top.position.y = 0.0105;
+      cube.add(top);
+      this.group.add(cube);
+    }
   }
 
   setCloth(colour: string): void {
