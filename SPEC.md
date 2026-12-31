@@ -153,10 +153,16 @@ Realism is a main goal. The simulation must be deterministic for the same input 
 | Playing surface | 2.540 × 1.270 m | 3.569 × 1.778 m |
 | Ball diameter | 57.15 mm | 52.5 mm |
 | Ball mass | 170 g | about 142 g |
-| Pockets | corner about 115 mm, side about 128 mm mouth | tighter, rounded jaws, per standard templates |
+| Pockets | corner about 120 mm, side about 133 mm mouth | tighter, rounded jaws, per standard templates |
 | Markings | head string, head spot, foot spot | baulk line 737 mm from baulk cushion; D radius 292 mm; yellow, green, brown on the baulk line; blue centre; pink midway between blue and top cushion; black 324 mm from top cushion |
 
-Starting values for tuning (keep all in one config file): sliding friction 0.2, rolling friction 0.01, ball-ball restitution 0.95, ball-ball friction 0.06, cushion restitution 0.85. Cloth nap is not modelled.
+Values (all in one config file, tuned against published measurements):
+
+- Cloth: sliding friction 0.20 (pool) and 0.212 (snooker), rolling friction 0.010 and 0.0127. Nap is not modelled.
+- Balls: restitution 0.965, falling slightly with speed; friction 0.00995 + 0.108·e^(−1.088·slip speed), so slow cuts throw more than fast ones.
+- Cushions: impulse integration with friction on both cushion and cloth (Mathavan 2010).
+- Cue: full power sends the cue ball off at 9.6 m/s; half power at about 3.5 m/s.
+- Racks have tiny random gaps from the seed, never overlaps, so every break is different.
 
 ### 6.3 Chalk and miscue
 

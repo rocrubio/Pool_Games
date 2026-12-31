@@ -446,7 +446,7 @@ describe('jump shot', () => {
   };
   it('flying over a ball is one; a flat shot past or through balls is not', () => {
     const balls = [makeBall(0, 0, 0), makeBall(1, 0.2, 0), makeBall(2, 1.2, 0)];
-    const over = go(balls, { elevation: 0.9, power: 0.8 });
+    const over = go(balls, { elevation: 0.9, power: 0.7 });
     expect(over.first).not.toEqual([1]);
     expect(over.jumped).toBe(true);
     expect(go(balls, {}).jumped).toBe(false);
