@@ -5,14 +5,13 @@
   display: grid;
   place-items: center;
   font-size: min(1.25vw, 2.222vh);
-  perspective: 68em;
-  perspective-origin: 50% 30%;
+  /* The camera above the tables has a 45° lens and looks down at 52°. */
+  perspective: 120.7vh;
   pointer-events: none;
 }
 .picker-sheet {
   width: 69em;
-  margin-top: -0.6em;
-  transform: rotateX(31deg);
+  transform: translateY(-0.4em) rotateX(38deg) scale(0.95);
   transform-style: preserve-3d;
 }
 .picker-body {
@@ -54,7 +53,7 @@
 .cards,
 .plates {
   position: relative;
-  height: 20.4em;
+  height: 23em;
   transform-style: preserve-3d;
 }
 .cards {
@@ -103,10 +102,10 @@
   background: #16070b;
   border-color: #fff4dc;
   box-shadow: 0 1.7em 2em rgb(0 0 0 / 60%);
-  transform: translateY(0.4em) translateZ(1.7em);
+  transform: translateY(0.95em) translateZ(1.5em);
 }
 .card:active:not(:disabled) {
-  transform: translateY(0.2em) translateZ(0.9em);
+  transform: translateY(0.5em) translateZ(0.8em);
 }
 .card[aria-checked='true'] {
   border-color: #ffc66e;
@@ -117,7 +116,7 @@
 }
 .card .face {
   position: absolute;
-  inset: 0 0 30%;
+  inset: 0 0 27%;
   font-size: 6.4em;
 }
 .card .face img {

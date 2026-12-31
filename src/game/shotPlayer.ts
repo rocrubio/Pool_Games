@@ -3,7 +3,7 @@ import type { ShotOutcome } from '../physics/shot';
 import type { Ball, Shot } from '../physics/types';
 import type { View } from '../render/view';
 import { Playback } from './playback';
-import { PULL_TIME, PUSH_TIME, STRIKE_TIME } from './timing';
+import { FOLLOW_TIME, PULL_TIME, STRIKE_TIME, strokePull } from './timing';
 
 /** Metres per second from which a ball counts as rolling. */
 const MOVING = 0.02;
@@ -22,18 +22,22 @@ export interface Motion {
   done(): void;
 }
 
-type Phase =
-  | { name: 'aim' }
-  | { name: 'strike'; t: number; pull: number; m: Motion }
-  | { name: 'roll'; play: Playback; m: Motion; heard: number; last: Float64Array | undefined };
-
-/** How far the cue is behind the ball `t` seconds into the stroke. */
-function pullAt(t: number, power: number): number {
-  const reach = 0.05 + 0.22 * power;
-  return t < PULL_TIME
-    ? reach * Math.sin((t / PULL_TIME) * (Math.PI / 2))
-    : reach * Math.max(0, 1 - (t - PULL_TIME) / PUSH_TIME);
+interface Rolling {
+  name: 'roll';
+  play: Playback;
+  m: Motion;
+  /** Events already played. */
+  heard: number;
+  last: Float64Array | undefined;
 }
+type Phase = { name: 'aim' } | { name: 'strike'; t: number; m: Motion } | Rolling;
+
+/** How far the tip is behind the ball while lining up. */
+export const restPull = (power: number): number => 0.012 + 0.12 * power;
+
+/** The same during the stroke, which starts from where the cue was at rest. */
+const pullAt = (t: number, power: number): number =>
+  strokePull(t, power) + restPull(power) * Math.max(0, 1 - t / PULL_TIME) ** 2;
 
 /** Plays a shot: the stroke of the cue, then the balls with everything there is to hear. */
 export class ShotPlayer {
@@ -49,8 +53,16 @@ export class ShotPlayer {
     return this.phase.name === 'aim';
   }
 
+  /** Where the cue is during the stroke and just after it; undefined when it is out of the way. */
+  get pull(): number | undefined {
+    const p = this.phase;
+    if (p.name === 'aim') return undefined;
+    const t = p.name === 'strike' ? p.t : STRIKE_TIME + p.play.time;
+    return t < STRIKE_TIME + FOLLOW_TIME ? pullAt(t, p.m.shot.power) : undefined;
+  }
+
   start(m: Motion): void {
-    this.phase = { name: 'strike', t: 0, pull: 0, m };
+    this.phase = { name: 'strike', t: 0, m };
   }
 
   stop(): void {
@@ -64,24 +76,23 @@ export class ShotPlayer {
     if (p.name === 'aim') return undefined;
     if (p.name === 'roll') return this.roll(p, dt);
     p.t += dt;
-    p.pull = pullAt(p.t, p.m.shot.power);
-    if (p.t >= STRIKE_TIME) this.strike(p.m, p.t - STRIKE_TIME);
-    return p.m.from;
+    return p.t < STRIKE_TIME ? p.m.from : this.strike(p.m, p.t - STRIKE_TIME);
   }
 
   /** `late` is how much of this picture's time already belongs to the rolling balls. */
-  private strike(m: Motion, late: number): void {
+  private strike(m: Motion, late: number): Point {
     const { outcome } = m;
     const play = new Playback(outcome.frames, outcome.duration);
-    play.time = late;
-    this.phase = { name: 'roll', play, m, heard: 0, last: undefined };
+    const phase: Rolling = { name: 'roll', play, m, heard: 0, last: undefined };
+    this.phase = phase;
     const { power, side, top } = m.shot;
     if (outcome.miscue) this.sound.play('miscue', 0.4 + 0.6 * power);
     else this.sound.strike(power, Math.hypot(side, top));
     this.on.struck(m);
+    return this.roll(phase, late);
   }
 
-  private roll(p: Phase & { name: 'roll' }, dt: number): Point {
+  private roll(p: Rolling, dt: number): Point {
     const data = p.play.advance(dt);
     this.hear(p, data, dt);
     this.view.balls.animate(p.m.before, data, dt);
@@ -95,7 +106,7 @@ export class ShotPlayer {
   }
 
   /** Plays what happened since the last picture. */
-  private hear(p: Phase & { name: 'roll' }, data: Float64Array, dt: number): void {
+  private hear(p: Rolling, data: Float64Array, dt: number): void {
     const { events } = p.m.outcome;
     for (; p.heard < events.length && events[p.heard]!.t <= p.play.time; p.heard++) {
       this.sound.event(events[p.heard]!);

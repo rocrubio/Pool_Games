@@ -50,7 +50,7 @@ import { PracticeSession } from './practice';
 import { AimSender, RemoteAim } from './remoteAim';
 import { RoomClient } from './roomClient';
 import { clothFor, loadSettings, saveSettings, type Settings } from './settings';
-import { ShotPlayer, type Motion, type Point } from './shotPlayer';
+import { restPull, ShotPlayer, type Motion, type Point } from './shotPlayer';
 import { breakAfter, clearAll, loadStats, noStats, record, saveStats, type Stats } from './stats';
 import { TablePointer } from './tablePointer';
 import { uiSound, type UiSound } from './uiSounds';
@@ -1109,11 +1109,12 @@ export class App {
 
   private poseCue(other: AimPose | undefined): void {
     const p = this.player.phase;
+    const { pull } = this.player;
     const { cue } = this.view;
     const busy = !!this.pointer.held || this.editing;
     cue.group.visible =
       this.playing &&
-      (p.name === 'strike' ||
+      (pull !== undefined ||
         (p.name === 'aim' && !busy && (!this.match || this.match.canPlay || !!other)));
     // Our own hands, and nobody else's: the regulars bring theirs.
     cue.setHands(this.playing && (!this.match || this.match.isMine));
@@ -1122,8 +1123,8 @@ export class App {
       if (p.name !== 'roll') cue.letGo();
       return;
     }
-    const shot = p.name === 'strike' ? p.m.shot : (other?.shot ?? this.aim);
-    const from = p.name === 'strike' ? p.m.from : (other?.cue ?? this.cueSpot);
+    const shot = p.name === 'aim' ? (other?.shot ?? this.aim) : p.m.shot;
+    const from = p.name === 'aim' ? (other?.cue ?? this.cueSpot) : p.m.from;
     const { halfL, halfW, spec } = this.session.table;
     const [dx, dy] = [-Math.cos(shot.angle), -Math.sin(shot.angle)];
     const toX = Math.abs(dx) < 1e-6 ? Infinity : (Math.sign(dx) * halfL - from.x) / dx;
@@ -1132,8 +1133,7 @@ export class App {
     cue.showChalking(chalk);
     // The cue comes back from the ball while the tip is chalked.
     const away = chalk === undefined ? 0 : 0.09 * Math.sin(Math.PI * chalk) ** 0.5;
-    const pull = p.name === 'strike' ? p.pull : 0.012 + 0.12 * shot.power + away;
-    cue.pose(from, shot, spec.ballRadius, pull, {
+    cue.pose(from, shot, spec.ballRadius, pull ?? restPull(shot.power) + away, {
       distance: Math.min(toX, toY),
       height: this.view.table.railTop,
     });
