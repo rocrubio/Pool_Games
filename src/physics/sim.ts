@@ -1,10 +1,12 @@
 import { PHYSICS as P, SOLVER as S } from './config';
+import { bounceOffCushion, type CushionBody } from './cushion';
+import { dexpNeg } from './dmath';
 import type { Pocket, Table } from './table';
 import type { Ball, Frame, SimEvent, SimResult } from './types';
 
 type Contact =
   | { kind: 'ball'; a: Ball; b: Ball; approach: number }
-  | { kind: 'cushion'; a: Ball; nx: number; ny: number; nz: number; approach: number };
+  | { kind: 'cushion'; a: Ball; nx: number; ny: number; approach: number };
 
 /**
  * Small time steps, cut short at the exact moment of the next contact, so nothing can
@@ -22,6 +24,11 @@ export class Simulation {
   private readonly moving: boolean[];
   private readonly leaving: boolean[];
   private stalls = 0;
+  /** Indices of balls close enough to meet soon, two by two, and how far they may still travel. */
+  private near: number[] = [];
+  private reach = 0;
+  /** Something changed a ball's course suddenly: playback needs a frame right here. */
+  private jolt = false;
 
   constructor(
     private readonly table: Table,
@@ -31,6 +38,7 @@ export class Simulation {
     this.R = table.spec.ballRadius;
     this.moving = this.balls.map(() => false);
     this.leaving = this.balls.map(() => false);
+    this.track(0);
     this.record();
   }
 
@@ -53,7 +61,10 @@ export class Simulation {
     let active = false;
     for (let i = 0; i < this.balls.length; i++) {
       const b = this.balls[i]!;
-      const m = b.state === 'on' && (hasMotion(b) || !this.supported(b, i));
+      const m =
+        b.state === 'on'
+          ? hasMotion(b) || !this.supported(b, i)
+          : b.state === 'pocketed' && b.vz < 0;
       this.moving[i] = m;
       if (!m) continue;
       active = true;
@@ -84,21 +95,37 @@ export class Simulation {
       if (this.moving[i]) this.advance(this.balls[i]!, i, dt);
     }
     this.time += dt;
-    if (this.resolveContacts() || hit) this.record();
+    this.track(vmax * dt);
+    if (this.resolveContacts() || hit || this.jolt) this.record();
     else if (this.time - this.frames[this.frames.length - 1]!.t >= S.frameInterval) this.record();
     return true;
   }
 
   private record(): void {
-    const data = new Float64Array(this.balls.length * 6);
-    this.balls.forEach((b, i) => data.set([b.x, b.y, b.z, b.wx, b.wy, b.wz], i * 6));
+    const n = this.balls.length;
+    const data = new Float64Array(n * 6);
+    const vel = new Float64Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const b = this.balls[i]!;
+      data[i * 6] = b.x;
+      data[i * 6 + 1] = b.y;
+      data[i * 6 + 2] = b.z;
+      data[i * 6 + 3] = b.wx;
+      data[i * 6 + 4] = b.wy;
+      data[i * 6 + 5] = b.wz;
+      vel[i * 3] = b.vx;
+      vel[i * 3 + 1] = b.vy;
+      vel[i * 3 + 2] = b.vz;
+    }
+    this.jolt = false;
     const last = this.frames[this.frames.length - 1];
-    if (last && last.t === this.time) last.data = data;
-    else this.frames.push({ t: this.time, data });
+    if (last && last.t === this.time) Object.assign(last, { data, vel });
+    else this.frames.push({ t: this.time, data, vel });
   }
 
   private emit(e: SimEvent): void {
     this.events.push(e);
+    this.jolt = true;
   }
 
   // --- motion -------------------------------------------------------------------------
@@ -131,7 +158,45 @@ export class Simulation {
     return b.z === 0 && b.vz === 0;
   }
 
+  /** Down the pocket after it counts as pocketed. */
+  private fall(b: Ball, dt: number): void {
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.z += b.vz * dt;
+    b.vz -= P.gravity * dt;
+    const p = this.nearestPocket(b);
+    const dx = b.x - p.x;
+    const dy = b.y - p.y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d > p.r - this.R) this.hitLiner(b, p, dx / d, dy / d);
+    if (b.z <= -P.pocketDepth) {
+      b.z = -P.pocketDepth;
+      stop(b);
+    }
+  }
+
+  private nearestPocket(b: Ball): Pocket {
+    const d2 = (p: Pocket): number => (b.x - p.x) ** 2 + (b.y - p.y) ** 2;
+    return this.table.pockets.reduce((a, p) => (d2(p) < d2(a) ? p : a));
+  }
+
+  /** Leather wall of the pocket; (ux, uy) points from its middle to the ball. */
+  private hitLiner(b: Ball, p: Pocket, ux: number, uy: number): void {
+    const vn = b.vx * ux + b.vy * uy;
+    b.x = p.x + ux * (p.r - this.R);
+    b.y = p.y + uy * (p.r - this.R);
+    if (vn <= 0) return;
+    b.vx -= (1 + P.pocketRestitution) * vn * ux;
+    b.vy -= (1 + P.pocketRestitution) * vn * uy;
+    b.vz -= P.pocketDeflection * vn;
+    this.jolt = true;
+  }
+
   private advance(b: Ball, i: number, dt: number): void {
+    if (b.state === 'pocketed') {
+      this.fall(b, dt);
+      return;
+    }
     const onCloth = this.supported(b, i);
     b.x += b.vx * dt;
     b.y += b.vy * dt;
@@ -173,9 +238,10 @@ export class Simulation {
     const ux = b.vx - R * b.wy;
     const uy = b.vy + R * b.wx;
     const u = Math.sqrt(ux * ux + uy * uy);
-    const du = 3.5 * P.slidingFriction * P.gravity * dt;
+    const { slidingFriction, rollingFriction } = this.table.surface;
+    const du = 3.5 * slidingFriction * P.gravity * dt;
     if (u > du) {
-      const dv = (P.slidingFriction * P.gravity * dt) / u;
+      const dv = (slidingFriction * P.gravity * dt) / u;
       b.vx -= dv * ux;
       b.vy -= dv * uy;
       b.wx -= ((2.5 * dv) / R) * uy;
@@ -184,14 +250,15 @@ export class Simulation {
       b.vx -= (2 / 7) * ux;
       b.vy -= (2 / 7) * uy;
       const v = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
-      const loss = P.rollingFriction * P.gravity * dt;
+      const loss = rollingFriction * P.gravity * dt;
       const k = v > loss ? 1 - loss / v : 0;
       b.vx *= k;
       b.vy *= k;
       b.wx = -b.vy / R;
       b.wy = b.vx / R;
     }
-    const dw = P.spinDecay * dt;
+    const still = b.vx === 0 && b.vy === 0;
+    const dw = (still ? P.spinDecayInPlace : P.spinDecay) * dt;
     b.wz = Math.abs(b.wz) <= dw ? 0 : b.wz - Math.sign(b.wz) * dw;
   }
 
@@ -203,7 +270,11 @@ export class Simulation {
     const uy = b.vy + R * b.wx;
     const u = Math.sqrt(ux * ux + uy * uy);
     if (u > 1e-9) {
-      const dv = Math.min(P.slidingFriction * (1 + P.slateRestitution) * impact, (2 / 7) * u) / u;
+      const dv =
+        Math.min(
+          this.table.surface.slidingFriction * (1 + P.slateRestitution) * impact,
+          (2 / 7) * u,
+        ) / u;
       b.vx -= dv * ux;
       b.vy -= dv * uy;
       b.wx -= ((2.5 * dv) / R) * uy;
@@ -245,51 +316,62 @@ export class Simulation {
       }
       // The liner at the back.
       if (d > p.r - R && ux * p.ox + uy * p.oy > 0 && h < this.table.noseZ + R) {
-        const vn = b.vx * ux + b.vy * uy;
-        b.x = p.x + ux * (p.r - R);
-        b.y = p.y + uy * (p.r - R);
-        if (vn > 0) {
-          b.vx -= (1 + P.pocketRestitution) * vn * ux;
-          b.vy -= (1 + P.pocketRestitution) * vn * uy;
-          b.vz -= P.pocketDeflection * vn;
-        }
+        this.hitLiner(b, p, ux, uy);
       }
     }
     if (b.z < -1.5 * R) {
       const speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
       b.state = 'pocketed';
-      stop(b);
       this.emit({ type: 'pocket', t: this.time, x: b.x, y: b.y, speed, a: b.id, pocket: p.id });
     }
   }
 
   // --- contact detection --------------------------------------------------------------
 
-  private timeOfImpact(limit: number): number {
-    const { balls, moving, leaving } = this;
-    const D = 2 * this.R;
-    let best = limit;
+  /** Keeps the list of close pairs valid while the fastest ball travels `way`. */
+  private track(way: number): void {
+    this.reach -= 2 * way;
+    if (this.reach > 0) return;
+    this.reach = S.nearMargin;
+    const far = 2 * this.R + S.nearMargin + 2 * S.maxTravel + 2e-3;
+    const { balls, near } = this;
+    near.length = 0;
     for (let i = 0; i < balls.length; i++) {
       const a = balls[i]!;
       if (a.state !== 'on') continue;
       for (let j = i + 1; j < balls.length; j++) {
-        if (!moving[i] && !moving[j]) continue;
         const b = balls[j]!;
         if (b.state !== 'on') continue;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const reach = D + 2 * S.maxTravel + 1e-3;
-        if (dx > reach || dx < -reach || dy > reach || dy < -reach) continue;
-        const dz = b.z - a.z;
-        const wx = b.vx - a.vx;
-        const wy = b.vy - a.vy;
-        const wz = b.vz - a.vz;
-        const dot = dx * wx + dy * wy + dz * wz;
-        if (dot > -S.minApproach * D) continue;
-        const c = dx * dx + dy * dy + dz * dz - D * D;
-        best = Math.min(best, firstRoot(wx * wx + wy * wy + wz * wz, dot, c));
+        if (Math.abs(b.x - a.x) < far && Math.abs(b.y - a.y) < far) near.push(i, j);
       }
-      if (moving[i] && !leaving[i]) best = this.cushionImpact(a, best);
+    }
+  }
+
+  private timeOfImpact(limit: number): number {
+    const { balls, moving, leaving, near } = this;
+    const D = 2 * this.R;
+    let best = limit;
+    for (let k = 0; k < near.length; k += 2) {
+      if (!moving[near[k]!] && !moving[near[k + 1]!]) continue;
+      const a = balls[near[k]!]!;
+      const b = balls[near[k + 1]!]!;
+      if (a.state !== 'on' || b.state !== 'on') continue;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const reach = D + 2 * S.maxTravel + 1e-3;
+      if (dx > reach || dx < -reach || dy > reach || dy < -reach) continue;
+      const dz = b.z - a.z;
+      const wx = b.vx - a.vx;
+      const wy = b.vy - a.vy;
+      const wz = b.vz - a.vz;
+      const dot = dx * wx + dy * wy + dz * wz;
+      if (dot > -S.minApproach * D) continue;
+      const c = dx * dx + dy * dy + dz * dz - D * D;
+      best = Math.min(best, firstRoot(wx * wx + wy * wy + wz * wz, dot, c));
+    }
+    for (let i = 0; i < balls.length; i++) {
+      const a = balls[i]!;
+      if (moving[i] && a.state === 'on' && !leaving[i]) best = this.cushionImpact(a, best);
     }
     return best;
   }
@@ -393,35 +475,36 @@ export class Simulation {
   }
 
   private hardestContact(): Contact | undefined {
-    const { balls, leaving } = this;
+    const { balls, leaving, near } = this;
     const D = 2 * this.R;
     let best: Contact | undefined;
     let top: number = S.minApproach;
+    for (let k = 0; k < near.length; k += 2) {
+      const a = balls[near[k]!]!;
+      const b = balls[near[k + 1]!]!;
+      if (a.state !== 'on' || b.state !== 'on') continue;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      if (dx > D + 1e-4 || dx < -D - 1e-4 || dy > D + 1e-4 || dy < -D - 1e-4) continue;
+      const dz = b.z - a.z;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (d > D + S.contactEps || d < 1e-9) continue;
+      if (d < D) {
+        const half = (D - d) / 2 / d;
+        a.x -= dx * half;
+        a.y -= dy * half;
+        b.x += dx * half;
+        b.y += dy * half;
+      }
+      const approach = -((b.vx - a.vx) * dx + (b.vy - a.vy) * dy + (b.vz - a.vz) * dz) / d;
+      if (approach > top) {
+        top = approach;
+        best = { kind: 'ball', a, b, approach };
+      }
+    }
     for (let i = 0; i < balls.length; i++) {
       const a = balls[i]!;
       if (a.state !== 'on') continue;
-      for (let j = i + 1; j < balls.length; j++) {
-        const b = balls[j]!;
-        if (b.state !== 'on') continue;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        if (dx > D + 1e-4 || dx < -D - 1e-4 || dy > D + 1e-4 || dy < -D - 1e-4) continue;
-        const dz = b.z - a.z;
-        const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (d > D + S.contactEps || d < 1e-9) continue;
-        if (d < D) {
-          const k = (D - d) / 2 / d;
-          a.x -= dx * k;
-          a.y -= dy * k;
-          b.x += dx * k;
-          b.y += dy * k;
-        }
-        const approach = -((b.vx - a.vx) * dx + (b.vy - a.vy) * dy + (b.vz - a.vz) * dz) / d;
-        if (approach > top) {
-          top = approach;
-          best = { kind: 'ball', a, b, approach };
-        }
-      }
       if (leaving[i] || !this.nearCushion(a)) continue;
       const reach = this.noseReach(a);
       if (reach === 0) continue;
@@ -433,7 +516,7 @@ export class Simulation {
         const approach = this.cushionApproach(a, nx, ny);
         if (approach > top) {
           top = approach;
-          best = { kind: 'cushion', a, nx, ny, nz: this.noseNormalZ(a), approach };
+          best = { kind: 'cushion', a, nx, ny, approach };
         }
       });
     }
@@ -453,7 +536,7 @@ export class Simulation {
     const ry = a.vy - b.vy;
     const rz = a.vz - b.vz;
     const vn = rx * nx + ry * ny + rz * nz;
-    const e = vn < 0.01 ? 0 : P.ballRestitution * bounce;
+    const e = vn < 0.01 ? 0 : ballBounce(vn) * bounce;
     const jn = ((1 + e) * vn) / 2;
 
     this.pushApart(a, b, nx, ny, nz, jn, flat);
@@ -487,7 +570,7 @@ export class Simulation {
     let fy = 0;
     let fz = 0;
     if (slip > 1e-9) {
-      const jt = Math.min(P.ballFriction * jn, slip / 7) / slip;
+      const jt = Math.min(ballGrip(slip) * jn, slip / 7) / slip;
       fx = jt * tx;
       fy = jt * ty;
       fz = jt * tz;
@@ -512,10 +595,10 @@ export class Simulation {
     b.wz -= mz;
   }
 
-  private emitHit(a: Ball, b: Ball, speed: number): void {
+  private emitHit(a: Ball, b: Ball, speed: number, t = this.time): void {
     this.emit({
       type: 'ball',
-      t: this.time,
+      t,
       x: (a.x + b.x) / 2,
       y: (a.y + b.y) / 2,
       speed,
@@ -546,13 +629,13 @@ export class Simulation {
     const D = 2 * this.R;
     const h = S.clusterDt;
     const k = P.ballStiffness / this.table.spec.ballMass;
-    const damping = (1.5 * (1 - P.ballRestitution)) / Math.max(approach, 0.05);
-    const pairs: { a: Ball; b: Ball; flat: boolean; speed: number }[] = [];
+    const damping = (1.5 * (1 - ballBounce(approach))) / Math.max(approach, 0.05);
+    const pairs: { a: Ball; b: Ball; flat: boolean; speed: number; at: number }[] = [];
     const reach = D + 0.002;
     cluster.forEach((a, i) => {
       for (const b of cluster.slice(i + 1)) {
         if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2 > reach * reach) continue;
-        pairs.push({ a, b, flat: this.grounded(a) && this.grounded(b), speed: 0 });
+        pairs.push({ a, b, flat: this.grounded(a) && this.grounded(b), speed: 0, at: 0 });
       }
     });
 
@@ -567,10 +650,11 @@ export class Simulation {
         const d2 = dx * dx + dy * dy + dz * dz;
         const vn = ((a.vx - b.vx) * dx + (a.vy - b.vy) * dy + (a.vz - b.vz) * dz) / D;
         if (d2 >= D * D) {
-          if (vn > S.minApproach && d2 < (D + S.clusterEps) ** 2) busy = true;
+          if (vn > S.minApproach && d2 < (D + vn * S.clusterWait) ** 2) busy = true;
           continue;
         }
         busy = true;
+        if (p.speed === 0) p.at = n;
         p.speed = Math.max(p.speed, vn);
         const d = Math.sqrt(d2);
         const depth = D - d;
@@ -583,67 +667,61 @@ export class Simulation {
         b.z += b.vz * h;
       }
     }
+    const start = this.time;
     this.time += n * h;
+    this.track(this.reach);
     for (const b of cluster) {
       if (b.z < 0 && !this.pocketOver(b)) b.z = 0;
       if (b.z === 0 && b.vz < 0) this.bounceOnSlate(b);
     }
-    for (const { a, b, speed } of pairs) {
-      if (speed > S.minApproach) this.emitHit(a, b, speed);
+    pairs.sort((p, q) => p.at - q.at);
+    for (const { a, b, speed, at } of pairs) {
+      if (speed > S.minApproach) this.emitHit(a, b, speed, start + at * h);
     }
   }
 
   private hitCushion(c: Contact & { kind: 'cushion' }, bounce: number): void {
     const R = this.R;
     const b = c.a;
-    const flat = this.grounded(b);
-    const nz = c.nz;
-    const h = Math.sqrt(1 - nz * nz);
-    const nx = c.nx * h;
-    const ny = c.ny * h;
+    const k = this.table.surface;
     const vn = c.approach;
-    const e =
-      vn < 0.01
-        ? 0
-        : bounce *
-          Math.max(P.cushionRestitutionMin, P.cushionRestitution - P.cushionRestitutionLoss * vn);
-    const jn = (1 + e) * vn;
-
-    // Velocity of the ball's surface where it touches the nose, at -R·n from the centre.
-    const sx = b.vx - R * (b.wy * nz - b.wz * ny);
-    const sy = b.vy - R * (b.wz * nx - b.wx * nz);
-    const sz = b.vz - R * (b.wx * ny - b.wy * nx);
-    const sn = sx * nx + sy * ny + sz * nz;
-    const tx = sx - sn * nx;
-    const ty = sy - sn * ny;
-    const tz = sz - sn * nz;
-    const slip = Math.sqrt(tx * tx + ty * ty + tz * tz);
-
-    if (flat) {
-      b.vx += jn * c.nx;
-      b.vy += jn * c.ny;
-    } else {
-      b.vx += jn * nx;
-      b.vy += jn * ny;
-      b.vz += jn * nz;
-    }
-    if (slip > 1e-9) {
-      const f = Math.min(P.cushionFriction * jn, (2 / 7) * slip) / slip;
-      const fx = -f * tx;
-      const fy = -f * ty;
-      const fz = -f * tz;
-      b.vx += fx;
-      b.vy += fy;
-      if (!flat) b.vz += fz;
-      const k = -2.5 / R;
-      b.wx += k * (ny * fz - nz * fy);
-      b.wy += k * (nz * fx - nx * fz);
-      b.wz += k * (nx * fy - ny * fx);
-    }
+    const e = Math.max(
+      k.cushionRestitutionMin,
+      k.cushionRestitution - k.cushionRestitutionLoss * vn,
+    );
+    // Towards the cushion is y, along it is x.
+    const { nx, ny } = c;
+    const body: CushionBody = {
+      x: b.vy * nx - b.vx * ny,
+      y: -b.vx * nx - b.vy * ny,
+      z: b.vz,
+      wx: R * (b.wy * nx - b.wx * ny),
+      wy: R * (-b.wx * nx - b.wy * ny),
+      wz: R * b.wz,
+    };
+    bounceOffCushion(body, {
+      restitution: vn < 0.01 ? 0 : bounce * e,
+      cushionFriction: k.cushionFriction,
+      clothFriction: k.slidingFriction,
+      sin: Math.max(-0.95, Math.min(0.95, (this.table.noseZ - b.z - R) / R)),
+      grounded: this.grounded(b),
+    });
+    b.vx = -body.x * ny - body.y * nx;
+    b.vy = body.x * nx - body.y * ny;
+    b.vz = body.z;
+    b.wx = (-body.wx * ny - body.wy * nx) / R;
+    b.wy = (body.wx * nx - body.wy * ny) / R;
+    b.wz = body.wz / R;
     if (b.z === 0 && b.vz < 0) this.bounceOnSlate(b);
     this.emit({ type: 'cushion', t: this.time, x: b.x, y: b.y, speed: vn, a: b.id });
   }
 }
+
+const ballBounce = (vn: number): number =>
+  Math.max(P.ballRestitutionMin, P.ballRestitution - P.ballRestitutionLoss * vn);
+
+const ballGrip = (slip: number): number =>
+  P.ballFriction + P.ballFrictionExtra * dexpNeg(P.ballFrictionFade * slip);
 
 /** Smallest t ≥ 0 with a·t² + 2·half·t + c = 0, given half < 0. Infinity if none. */
 function firstRoot(a: number, half: number, c: number): number {

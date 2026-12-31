@@ -1,4 +1,4 @@
-import { PHYSICS } from './config';
+import { SURFACES, type Surface } from './config';
 import { dcos, dsin } from './dmath';
 
 // Axes: x runs along the table (head/baulk at -x, foot/top at +x), y across it, z up.
@@ -66,6 +66,7 @@ export interface CushionPiece {
 
 export interface Table {
   spec: TableSpec;
+  surface: Surface;
   halfL: number;
   halfW: number;
   noseZ: number;
@@ -86,8 +87,8 @@ export const TABLE_SPECS: Record<TableKind, TableSpec> = {
     ballMass: 0.17,
     cushionDepth: 0.05,
     railWidth: 0.15,
-    corner: { mouth: 0.115, turn: 38 * deg, round: 0.004, shelf: 0.038, hole: 0.062 },
-    side: { mouth: 0.128, turn: 76 * deg, round: 0.004, shelf: 0.006, hole: 0.0635 },
+    corner: { mouth: 0.12, turn: 38 * deg, round: 0.004, shelf: 0.038, hole: 0.062 },
+    side: { mouth: 0.133, turn: 76 * deg, round: 0.004, shelf: 0.006, hole: 0.0635 },
   },
   snooker: {
     kind: 'snooker',
@@ -97,8 +98,8 @@ export const TABLE_SPECS: Record<TableKind, TableSpec> = {
     ballMass: 0.142,
     cushionDepth: 0.045,
     railWidth: 0.15,
-    corner: { mouth: 0.096, turn: 42 * deg, round: 0.06, shelf: 0.03, hole: 0.052 },
-    side: { mouth: 0.106, turn: 80 * deg, round: 0.03, shelf: 0.008, hole: 0.054 },
+    corner: { mouth: 0.09, turn: 42 * deg, round: 0.06, shelf: 0.03, hole: 0.052 },
+    side: { mouth: 0.097, turn: 80 * deg, round: 0.03, shelf: 0.008, hole: 0.054 },
   },
 };
 
@@ -159,11 +160,13 @@ function addPiece(t: Table, p0: Pt, p1: Pt, c0: PocketSpec, c1: PocketSpec): voi
 export function buildTable(spec: TableSpec): Table {
   const X = spec.length / 2;
   const Y = spec.width / 2;
+  const surface = SURFACES[spec.kind];
   const t: Table = {
     spec,
+    surface,
     halfL: X,
     halfW: Y,
-    noseZ: PHYSICS.noseHeight * 2 * spec.ballRadius,
+    noseZ: surface.noseHeight * 2 * spec.ballRadius,
     segments: [],
     arcs: [],
     pockets: [],
