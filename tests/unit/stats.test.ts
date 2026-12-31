@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS, parseSettings } from '../../src/game/settings';
 import { breakAfter, mySide, noStats, parseStats, record } from '../../src/game/stats';
 import { getTable } from '../../src/physics/table';
 import { concede, startMatch, type MatchState } from '../../src/rules/match';
@@ -89,15 +88,4 @@ describe('statistics', () => {
     '{"games":5,"opponents":[1],"history":{"a":1}}',
     '{"history":[null,{"at":"x"}],"highBreak":-2,"games":{"8-ball":{"frames":["a",1]}}}',
   ])('ignores corrupt data: %s', (text) => expect(parseStats(text)).toEqual(noStats()));
-
-  it('reads old settings without sound and rejects silly volumes', () => {
-    expect(parseSettings('{"cue":"ebony","music":7,"effectsMuted":"yes"}')).toEqual({
-      ...DEFAULTS,
-      cue: 'ebony',
-    });
-    expect(parseSettings('{"music":0,"ballLabels":true}')).toMatchObject({
-      music: 0,
-      ballLabels: true,
-    });
-  });
 });

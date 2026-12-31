@@ -9,16 +9,12 @@ export function rulesPanel(
   rule: RuleId | undefined,
   close: () => void,
 ): HTMLElement {
-  const body = h('div', { class: 'rules-body scroll', tabindex: 0 });
+  const body = h('div', { class: 'sheet-body rules-body scroll', tabindex: 0 });
   const tabs = TABS.map(([id, name]) =>
     h('button', { role: 'tab', click: () => open(id), 'data-tab': id }, name),
   );
   const open = (id: RulesTab, target?: RuleId): void => {
-    for (const t of tabs) {
-      const on = t.dataset.tab === id;
-      t.setAttribute('aria-selected', String(on));
-      t.setAttribute('aria-pressed', String(on));
-    }
+    for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.tab === id));
     let focus: HTMLElement | undefined;
     body.replaceChildren(
       ...RULES[id].map((r) => {
@@ -46,14 +42,10 @@ export function rulesPanel(
   open(tab, rule);
   return h(
     'section',
-    { class: 'panel menu rules', 'aria-label': 'Rules' },
-    h(
-      'header',
-      { class: 'row' },
-      h('h2', {}, 'Rules'),
-      h('button', { click: close, class: 'close' }, 'Close'),
-    ),
-    h('div', { class: 'row', role: 'tablist' }, ...tabs),
+    { class: 'sheet wide rules', 'aria-label': 'Rules' },
+    h('h2', {}, 'Rules'),
+    h('div', { class: 'tabs', role: 'tablist' }, ...tabs),
     body,
+    h('footer', {}, h('button', { class: 'gold', click: close, 'data-focus': true }, 'Done')),
   );
 }

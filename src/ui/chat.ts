@@ -43,7 +43,7 @@ export class ChatBox {
       e.stopPropagation();
       this.fold();
     });
-    this.opener = h('button', { click: () => this.open(), title: 'Enter' }, 'Chat');
+    this.opener = h('button', { class: 'opener', click: () => this.open() }, 'Chat');
     this.el = h('section', { class: 'chat', hidden: true }, this.log, this.form, this.opener);
     window.addEventListener('keydown', (e) => {
       const t = e.target as HTMLElement;

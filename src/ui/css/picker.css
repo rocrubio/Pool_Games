@@ -1,0 +1,308 @@
+/* Everything here is in em of one unit, so the sheet scales as a whole: 16 px at 1280×720. */
+.picker {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: min(1.25vw, 2.222vh);
+  /* The camera above the tables has a 45° lens and looks down at 52°. */
+  perspective: 120.7vh;
+  pointer-events: none;
+}
+.picker-sheet {
+  width: 69em;
+  transform: translateY(-0.4em) rotateX(38deg) scale(0.95);
+  transform-style: preserve-3d;
+}
+.picker-body {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85em;
+  padding: 1.1em 1.2em 1.2em;
+  transform-style: preserve-3d;
+}
+/* The shadow that the sheet leaves on the cloth. */
+.picker-body::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: linear-gradient(rgb(10 4 8 / 88%), rgb(10 4 8 / 74%) 45%, rgb(10 4 8 / 42%));
+  box-shadow:
+    0 1.6em 3em rgb(0 0 0 / 45%),
+    0 0 0 1px rgb(201 151 78 / 16%);
+}
+.picker header {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 1.2em;
+  min-height: 3.4em;
+}
+.picker h1 {
+  font-size: 2.7em;
+  line-height: 1.15;
+}
+.picker header em {
+  flex: 1;
+  font-size: 1.12em;
+  color: #e7cdb2;
+}
+
+.cards,
+.plates {
+  position: relative;
+  height: 23em;
+  transform-style: preserve-3d;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.95em;
+}
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  overflow: hidden;
+  padding: 0 0.95em 0.95em;
+  text-align: left;
+  background: #16070b;
+  border: 0.26em solid #f3e2c4;
+  border-radius: 0.3em;
+  box-shadow:
+    0 0.5em 1em rgb(0 0 0 / 55%),
+    inset 0 0 0 1px rgb(0 0 0 / 60%);
+  transform: rotate(var(--lean));
+  transition:
+    transform 0.28s var(--ease),
+    border-color 0.2s,
+    box-shadow 0.28s;
+}
+.card:nth-child(1) {
+  --lean: -1.3deg;
+}
+.card:nth-child(2) {
+  --lean: 0.8deg;
+}
+.card:nth-child(3) {
+  --lean: -0.4deg;
+}
+.card:nth-child(4) {
+  --lean: 1.2deg;
+}
+.card:nth-child(5) {
+  --lean: -0.9deg;
+}
+.card:hover:not(:disabled),
+.card:focus-visible {
+  background: #16070b;
+  border-color: #fff4dc;
+  box-shadow: 0 1.7em 2em rgb(0 0 0 / 60%);
+  transform: translateY(0.95em) translateZ(1.5em);
+}
+.card:active:not(:disabled) {
+  transform: translateY(0.5em) translateZ(0.8em);
+}
+.card[aria-checked='true'] {
+  border-color: #ffc66e;
+  box-shadow:
+    0 0 0 1px #fff0cc,
+    0 0 1.5em rgb(255 180 80 / 65%),
+    0 1.2em 1.6em rgb(0 0 0 / 55%);
+}
+.card .face {
+  position: absolute;
+  inset: 0 0 27%;
+  font-size: 6.4em;
+}
+.card .face img {
+  object-position: 50% 3%;
+}
+.card .face::after {
+  content: '';
+  position: absolute;
+  inset: 62% 0 -1px;
+  background: linear-gradient(transparent, #16070b);
+}
+.card .face > span {
+  margin-bottom: 0.3em;
+}
+.card b {
+  position: relative;
+  font: 400 1.55em/1.1 var(--display);
+  text-shadow: 0 1px 4px #000;
+}
+.card .stars {
+  position: relative;
+  margin: 0.4em 0 0.45em 0.1em;
+}
+.card p {
+  position: relative;
+  height: 4.1em;
+  text-wrap: balance;
+  font-size: 0.9em;
+  font-weight: 450;
+  line-height: 1.38;
+  color: #ecd6bb;
+}
+.seat-mark {
+  position: absolute;
+  top: 0.6em;
+  left: 0.6em;
+  padding: 0.12em 0.6em;
+  font-size: 0.86em;
+  font-weight: 700;
+  color: #2a0f0c;
+  background: var(--gold);
+  border-radius: 2px;
+}
+
+.seat-chips {
+  display: flex;
+  align-self: center;
+  gap: 0.5em;
+}
+.seat-chips button {
+  min-width: 7.2em;
+  padding: 0.3em 0.8em 0.35em;
+  text-align: left;
+  line-height: 1.2;
+}
+.seat-chips small {
+  display: block;
+  font-size: 0.82em;
+  opacity: 0.85;
+}
+.seat-chips b {
+  font: 400 1.12em/1.15 var(--display);
+}
+.seat-chips .person {
+  min-width: 0;
+  text-align: center;
+}
+
+/* Name plates in brass, when everyone sits at the same screen. */
+.plates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.1em;
+  align-content: center;
+  padding: 0 5em;
+}
+.plates[data-count='3'] {
+  grid-template-columns: repeat(3, 1fr);
+  padding: 0;
+}
+.plate {
+  position: relative;
+  display: grid;
+  gap: 0.3em;
+  padding: 1.15em 2.2em 1.3em;
+  color: #2c170a;
+  background: linear-gradient(168deg, #f3d08c, #c08d42 42%, #e2b66c 62%, #a6742f);
+  border: 1px solid #ffe6b0;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 1px 0 #fff3cf,
+    inset 0 -2px 3px rgb(80 40 5 / 60%),
+    0 0.6em 1.2em rgb(0 0 0 / 55%);
+}
+/* Two screws. */
+.plate::before,
+.plate::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 0.35em);
+  left: 0.75em;
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 50%;
+  background: linear-gradient(130deg, transparent 44%, #5b3910 44% 56%, transparent 56%), #d9ab5c;
+  box-shadow: 0 0 0 1px #7b5120;
+}
+.plate::after {
+  left: auto;
+  right: 0.75em;
+}
+.plate small {
+  font-weight: 700;
+  font-size: 0.92em;
+}
+.plate input[type='text'] {
+  width: 100%;
+  padding: 0.1em 0.3em;
+  font: 400 1.9em/1.25 var(--display);
+  color: #22100a;
+  background: rgb(255 240 200 / 22%);
+  border: 0;
+  border-bottom: 1px solid rgb(60 30 5 / 60%);
+  border-radius: 2px 2px 0 0;
+}
+.plate input::placeholder {
+  color: #4a2a10;
+}
+.plate input:focus-visible {
+  outline-color: #2c170a;
+  outline-offset: 0;
+}
+
+.ways {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.7em;
+}
+.ways button {
+  padding: 0.55em 1.15em 0.65em;
+  text-align: left;
+}
+.ways b {
+  display: block;
+  font: 400 1.22em/1.2 var(--display);
+}
+.ways em {
+  font-size: 0.95em;
+  font-weight: 450;
+  color: #dcc0ab;
+}
+
+.bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.75em 0.9em;
+  background: linear-gradient(#481822, #22090e);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.bar .quiet {
+  padding: 0.4em 0.3em;
+  font-style: italic;
+  white-space: nowrap;
+}
+.bar .options {
+  display: flex;
+  flex: 1;
+  justify-content: space-evenly;
+  gap: 0.6em;
+}
+.bar .option {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-size: 0.93em;
+  white-space: nowrap;
+}
+.bar .segments span {
+  padding: 0.5em 0.48em;
+}
+.bar .gold {
+  padding: 0.65em 1.2em;
+  font-size: 1.08em;
+  white-space: nowrap;
+}

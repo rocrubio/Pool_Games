@@ -4,15 +4,168 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="3D pool and snooker in the browser." />
+    <meta name="theme-color" content="#12070a" />
     <title>Last Frame</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23151515'/%3E%3Ccircle cx='16' cy='14' r='7' fill='%23f4efe2'/%3E%3C/svg%3E"
     />
+    <style>
+      /* The sign is there from the first picture on, before anything else has loaded. */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0b0406;
+      }
+      #opening {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: grid;
+        place-items: center;
+        pointer-events: none;
+        background: radial-gradient(ellipse at 50% 46%, #2a0b10d9, #0b0406e6 46%, #060203f2);
+        transition: opacity 0.9s ease;
+      }
+      #opening.over {
+        opacity: 0;
+      }
+      #opening svg {
+        width: min(62vw, 1040px);
+        overflow: visible;
+        fill: none;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      #opening .tube-back {
+        stroke: #3a1216;
+        stroke-width: 3;
+      }
+      #opening .glow {
+        stroke: #ff4a3a;
+        stroke-width: 5;
+        filter: blur(7px);
+        opacity: 0.85;
+      }
+      #opening .wide {
+        stroke-width: 16;
+        filter: blur(26px);
+        opacity: 0.5;
+      }
+      #opening .tube {
+        stroke: #ff6a55;
+        stroke-width: 3.4;
+      }
+      #opening .core {
+        stroke: #ffe3d4;
+        stroke-width: 1.3;
+      }
+      #opening .teal .glow {
+        stroke: #35d0c8;
+      }
+      #opening .teal .tube {
+        stroke: #4fded6;
+      }
+      #opening .amber .glow {
+        stroke: #ffb347;
+      }
+      #opening .amber .tube {
+        stroke: #ffc168;
+      }
+      #opening .on {
+        animation: strike-up 1.1s linear both;
+      }
+      #opening .on.second {
+        animation-delay: 0.35s;
+      }
+      #opening .on.third {
+        animation-delay: 0.7s;
+      }
+      @keyframes strike-up {
+        0%,
+        9%,
+        14%,
+        31%,
+        36%,
+        58% {
+          opacity: 0;
+        }
+        10%,
+        13%,
+        32%,
+        35% {
+          opacity: 0.7;
+        }
+        59%,
+        70% {
+          opacity: 1;
+        }
+        76% {
+          opacity: 0.55;
+        }
+        82%,
+        100% {
+          opacity: 1;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #opening .on {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
     <canvas id="view" aria-label="Table view"></canvas>
     <div id="ui"></div>
+    <div id="opening" role="img" aria-label="Last Frame">
+      <svg viewBox="-20 -170 1170 270" aria-hidden="true">
+        <defs>
+          <path
+            id="word-1"
+            d="M4 -140H76V-136H55V-4H62Q79 -4 89 -15Q99 -25 110 -47H114L110 0H4V-4H16V-136H4ZM180 -47H186V-62Q186 -81 184 -88Q182 -94 176 -94Q172 -94 169 -92Q166 -91 166 -87Q166 -84 168 -81H173Q174 -76 174 -70Q174 -65 169 -60Q164 -56 157 -56Q139 -56 139 -73Q139 -97 181 -97Q205 -97 214 -89Q223 -81 223 -59V-19Q223 -8 229 -8Q236 -8 237 -29L240 -29Q239 -11 233 -5Q228 2 214 2Q190 2 187 -13Q184 -5 179 -2Q174 2 164 2Q134 2 134 -22Q134 -36 146 -42Q157 -47 180 -47ZM186 -25V-44H185Q172 -44 172 -26V-22Q172 -12 173 -9Q174 -6 178 -6Q181 -6 183 -11Q186 -16 186 -25ZM258 2V-34H260Q265 -16 274 -9Q283 -2 296 -2Q316 -2 316 -15Q316 -21 311 -24Q304 -28 291 -31Q278 -34 269 -40Q258 -47 258 -63Q258 -79 267 -88Q277 -97 293 -97Q303 -97 313 -93Q317 -91 319 -91Q321 -91 322 -92Q324 -94 326 -98H328V-67H325Q315 -93 294 -93Q284 -93 280 -90Q275 -86 275 -81Q275 -78 277 -77Q278 -75 279 -74Q280 -73 281 -72Q283 -72 284 -71Q286 -71 288 -70Q291 -69 292 -69Q305 -65 311 -63Q317 -60 323 -57Q334 -49 334 -32Q334 -15 324 -7Q314 2 296 2Q284 2 272 -4Q270 -5 269 -5Q264 -5 260 2ZM361 -29V-92H350V-95H361V-121L398 -130V-95H424V-92H398V-24Q398 -15 400 -10Q402 -6 408 -6Q414 -6 418 -12Q423 -18 424 -28L428 -28Q426 -14 419 -6Q412 2 395 2Q378 2 370 -5Q361 -11 361 -29Z"
+          />
+          <path
+            id="word-2"
+            d="M475 -140H579L581 -98H577Q570 -120 560 -128Q550 -136 531 -136H526V-71H535Q544 -71 551 -78Q557 -85 559 -97H562V-38H559Q556 -53 550 -59Q544 -65 535 -65H526V-4H550V0H475V-4H487V-136H475ZM669 -90Q661 -90 656 -80Q650 -70 650 -57V-4H664V0H602V-4H613V-92H602V-95H650V-76Q653 -86 660 -92Q668 -97 677 -97Q686 -97 692 -92Q698 -87 698 -77Q698 -67 694 -62Q689 -57 680 -57Q671 -57 667 -63Q663 -69 666 -79H673Q678 -90 669 -90ZM760 -47H766V-62Q766 -81 764 -88Q762 -94 756 -94Q752 -94 749 -92Q746 -91 746 -87Q746 -84 747 -81H752Q754 -76 754 -70Q754 -65 749 -60Q744 -56 736 -56Q719 -56 719 -73Q719 -97 761 -97Q785 -97 794 -89Q803 -81 803 -59V-19Q803 -8 809 -8Q816 -8 817 -29L820 -29Q819 -11 813 -5Q807 2 794 2Q770 2 767 -13Q764 -5 759 -2Q754 2 744 2Q714 2 714 -22Q714 -36 725 -42Q737 -47 760 -47ZM766 -25V-44H764Q752 -44 752 -26V-22Q752 -12 753 -9Q754 -6 757 -6Q760 -6 763 -11Q766 -16 766 -25ZM833 -95H881V-77Q888 -97 910 -97Q933 -97 937 -76Q944 -97 967 -97Q996 -97 996 -64V-4H1007V0H952V-4H959V-69Q959 -84 956 -86Q955 -88 953 -88Q947 -88 943 -80Q939 -72 939 -60V-4H946V0H894V-4H901V-69Q901 -84 899 -86Q898 -88 896 -88Q890 -88 886 -79Q881 -71 881 -59V-4H888V0H833V-4H844V-92H833ZM1074 -97Q1119 -97 1117 -52H1061V-44Q1061 -24 1066 -14Q1071 -4 1083 -4Q1107 -4 1114 -29L1117 -28Q1114 -14 1104 -6Q1094 2 1074 2Q1048 2 1035 -11Q1022 -25 1022 -48Q1022 -72 1037 -85Q1051 -97 1074 -97ZM1061 -56H1082V-65Q1082 -82 1080 -88Q1078 -93 1072 -93Q1067 -93 1064 -87Q1061 -81 1061 -65Z"
+          />
+          <path id="cue" d="M250 52H842M250 46V58M292 44V60" />
+          <path
+            id="ball"
+            d="M912 52a17 17 0 1 0-34 0a17 17 0 1 0 34 0M930 44h44M936 52h70M930 60h30"
+          />
+        </defs>
+        <g class="tube-back">
+          <use href="#word-1" />
+          <use href="#word-2" />
+          <use href="#cue" />
+          <use href="#ball" />
+        </g>
+        <g class="on">
+          <use href="#word-1" class="glow wide" />
+          <use href="#word-1" class="glow" />
+          <use href="#word-1" class="tube" />
+          <use href="#word-1" class="core" />
+        </g>
+        <g class="on second">
+          <use href="#word-2" class="glow wide" />
+          <use href="#word-2" class="glow" />
+          <use href="#word-2" class="tube" />
+          <use href="#word-2" class="core" />
+        </g>
+        <g class="on third teal">
+          <use href="#cue" class="glow" />
+          <use href="#cue" class="tube" />
+          <use href="#cue" class="core" />
+        </g>
+        <g class="on third amber">
+          <use href="#ball" class="glow" />
+          <use href="#ball" class="tube" />
+          <use href="#ball" class="core" />
+        </g>
+      </svg>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
