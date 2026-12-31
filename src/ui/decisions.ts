@@ -268,8 +268,11 @@ export class Decisions {
   }
 }
 
+/** "2–1", or nothing to boast about when a match was given away before its first frame ended. */
 const standing = (score: number[], winner: Team): string =>
-  [score[winner], ...score.filter((_, t) => t !== winner)].join('–');
+  score.some(Boolean)
+    ? [score[winner], ...score.filter((_, t) => t !== winner)].join('–')
+    : 'By concession';
 
 function victor(m: MatchSession, t: Team, levels: readonly (Level | undefined)[]): HTMLElement {
   return h(

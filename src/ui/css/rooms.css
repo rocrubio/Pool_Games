@@ -150,10 +150,10 @@
   padding: 0.38rem 0.8rem;
 }
 .chooser {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0.8rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.4rem, 1fr));
+  gap: 0.4rem;
+  padding: 0.7rem;
   background: rgb(10 3 5 / 45%);
   border: 1px solid var(--line);
   border-radius: 3px;
@@ -162,8 +162,8 @@
   display: grid;
   justify-items: center;
   gap: 0.35rem;
-  min-width: 5.6rem;
-  padding: 0.65rem 0.6rem 0.5rem;
+  padding: 0.65rem 0.2rem 0.5rem;
+  font-size: 0.92rem;
 }
 .chooser b {
   font-weight: 600;

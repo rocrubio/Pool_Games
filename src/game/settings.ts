@@ -25,10 +25,10 @@ export const CLOTHS = {
 export type Cloth = keyof typeof CLOTHS;
 
 export const HOUSE_CLOTHS: Record<Game, string> = {
-  '8-ball': '#0f6f8c',
-  '9-ball': '#4f2d70',
-  cutthroat: '#7a2034',
-  snooker: '#17693f',
+  '8-ball': '#0b5a78',
+  '9-ball': '#4a2247',
+  cutthroat: '#6a1626',
+  snooker: '#0b5f38',
 };
 export const clothFor = (cloth: Cloth, game: Game): string => CLOTHS[cloth] || HOUSE_CLOTHS[game];
 

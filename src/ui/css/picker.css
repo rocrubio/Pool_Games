@@ -18,6 +18,7 @@
 .picker-body {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.85em;
   padding: 1.1em 1.2em 1.2em;
   transform-style: preserve-3d;
@@ -270,7 +271,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.8em;
+  gap: 0.6em;
   padding: 0.75em 0.9em;
   background: linear-gradient(#481822, #22090e);
   border: 1px solid var(--line);
@@ -284,8 +285,8 @@
 .bar .options {
   display: flex;
   flex: 1;
-  justify-content: center;
-  gap: 1em;
+  justify-content: space-evenly;
+  gap: 0.6em;
 }
 .bar .option {
   display: flex;
@@ -295,7 +296,7 @@
   white-space: nowrap;
 }
 .bar .segments span {
-  padding: 0.5em 0.54em;
+  padding: 0.5em 0.48em;
 }
 .bar .gold {
   padding: 0.65em 1.2em;

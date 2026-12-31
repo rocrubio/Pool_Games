@@ -688,8 +688,10 @@ body[data-view='top'] .hints {
   font: 400 1.6rem/1.2 var(--display);
   color: var(--gold);
 }
-.choice.end > p:has(+ :not(*)) {
-  margin: 0;
+.choice.end .first {
+  color: #2a0f0c;
+  background: linear-gradient(#fff3dc, #ffd08a);
+  border-color: #fff6e4;
 }
 .victor {
   display: flex;
