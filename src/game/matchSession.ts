@@ -17,6 +17,10 @@ import {
   type MatchState,
 } from '../rules/match';
 import { tableFor } from '../rules/racks';
+import type { Brain } from '../bots/brain';
+import { BotDriver } from '../bots/driver';
+import type { Level } from '../bots/level';
+import type { AimPose } from '../net/protocol';
 import type { Call, Team } from '../rules/types';
 import {
   MatchCore,
@@ -255,29 +259,61 @@ export class MatchSession {
   }
 }
 
-/** A match where everyone plays on this computer. */
+export interface LocalEvents {
+  play(p: Play): void;
+  snap(s: Snapshot): void;
+  aim(seat: number, pose: AimPose): void;
+}
+
+/** A match on this computer. `bots` gives the level of the seats the computer plays. */
 export function localMatch(
   config: MatchConfig,
   names: string[],
+  bots: (Level | undefined)[],
   seed: () => number,
-  news: { play(p: Play): void; snap(s: Snapshot): void },
-): MatchSession {
+  news: LocalEvents,
+  brain: Brain,
+): { session: MatchSession; stop(): void } {
   const core = MatchCore.start(config, seed());
-  const session = new MatchSession(core.snapshot, {
-    shoot: (r) => {
-      const play = core.shoot(activeSeat(core.match), r, seed());
-      if (play) news.play(play);
+  const act = (seat: number, a: Action): boolean => {
+    if (!core.act(seat, a, seed())) return false;
+    // The people sit together, so one "yes" speaks for all of them.
+    for (const s of core.snapshot.vote?.waiting ?? []) {
+      if (!bots[s]) core.act(s, { k: 'answer', yes: true }, seed());
+    }
+    news.snap(core.snapshot);
+    driver.update();
+    return true;
+  };
+  const shoot = (seat: number, r: ShotRequest): boolean => {
+    const play = core.shoot(seat, r, seed());
+    if (!play) return false;
+    driver.played(play);
+    news.play(play);
+    driver.update();
+    return true;
+  };
+  const driver = new BotDriver(
+    {
+      snapshot: () => core.snapshot,
+      level: (seat) => bots[seat],
+      paused: () => false,
+      seed,
+      act,
+      shoot,
+      aim: news.aim,
     },
+    brain,
+  );
+  const session = new MatchSession(core.snapshot, {
+    shoot: (r) => void shoot(activeSeat(core.match), r),
     act: (a, team) => {
-      const seat = team === undefined ? activeSeat(core.match) : core.match.config.teams[team]![0]!;
-      core.act(seat, a, seed());
-      // The players sit together, so one "yes" speaks for all of them.
-      for (const s of core.snapshot.vote?.waiting ?? [])
-        core.act(s, { k: 'answer', yes: true }, seed());
-      news.snap(core.snapshot);
+      const seats = team === undefined ? undefined : core.match.config.teams[team]!;
+      act(seats?.find((s) => !bots[s]) ?? activeSeat(core.match), a);
     },
   });
   session.names = names;
-  session.mine = names.map((_, i) => i);
-  return session;
+  session.mine = names.map((_, i) => i).filter((i) => !bots[i]);
+  driver.update();
+  return { session, stop: () => driver.stop() };
 }

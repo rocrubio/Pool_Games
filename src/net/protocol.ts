@@ -1,5 +1,6 @@
 import type { Action, Play, ShotRequest, Snapshot } from '../game/matchCore';
 import { CLOTHS, type AimHelp, type Cloth } from '../game/settings';
+import { LEVELS, type Level } from '../bots/level';
 import { CUE } from '../physics/config';
 import type { Shot } from '../physics/types';
 import { BEST_OF, type BestOf } from '../rules/match';
@@ -7,7 +8,7 @@ import type { Reds } from '../rules/racks';
 import type { Call, Game } from '../rules/types';
 
 /** Raise when messages change in a way older pages cannot read. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const MAX_PEOPLE = 4;
 export const SEATS = 4;
 export const NAME_LENGTH = 16;
@@ -27,6 +28,8 @@ export interface Person {
   name: string;
   connected: boolean;
   host: boolean;
+  /** Set for a computer player. */
+  bot?: Level;
 }
 
 export interface RoomView {
@@ -52,6 +55,7 @@ export type ToHost =
   | { t: 'start' }
   | { t: 'lobby' }
   | { t: 'free'; seat: number }
+  | { t: 'bot'; seat: number; level: Level }
   | { t: 'shot'; r: ShotRequest }
   | { t: 'act'; a: Action }
   | { t: 'aim'; pose: AimPose }
@@ -204,6 +208,10 @@ export function readToHost(raw: unknown): ToHost | undefined {
     }
     case 'free':
       return int(v.seat, 0, SEATS - 1) ? { t: 'free', seat: v.seat } : undefined;
+    case 'bot':
+      return int(v.seat, 0, SEATS - 1) && oneOf(v.level, LEVELS)
+        ? { t: 'bot', seat: v.seat, level: v.level }
+        : undefined;
     case 'start':
     case 'lobby':
     case 'ping':

@@ -43,6 +43,8 @@ export interface MenuActions {
   /** Set while in a room: what leaving means. */
   leaveText(): string | undefined;
   match(c: SetupChoice): void;
+  /** Fills the other seats with computer players, or with people. */
+  opponents(computer: boolean): void;
   close(): void;
   leave(): void;
   change(s: Partial<Settings>): void;
@@ -116,13 +118,19 @@ export class Menus {
       { class: 'panel menu', 'aria-label': 'Main menu' },
       h('h1', {}, 'Last Frame'),
       h('p', { class: 'note' }, 'Pool and snooker, late at night.'),
-      h('button', { class: 'primary', click: () => this.on.practice() }, 'Practice'),
+      h('button', { class: 'primary', click: () => this.newGame(true) }, 'Play the computer'),
       h('button', { click: () => this.show('online', 'main') }, 'Play with friends online'),
-      h('button', { click: () => this.show('setup', 'main') }, 'Match on this screen'),
+      h('button', { click: () => this.newGame(false) }, 'Match on this screen'),
+      h('button', { click: () => this.on.practice() }, 'Practice'),
       h('button', { click: () => this.showRules('basics', undefined, 'main') }, 'Rules'),
       h('button', { click: () => this.show('settings', 'main') }, 'Settings'),
       h('button', { click: () => this.show('keys', 'main') }, 'Controls'),
     );
+
+  private newGame(computer: boolean): void {
+    this.on.opponents(computer);
+    this.show('setup', 'main');
+  }
 
   private readonly rules = (): HTMLElement =>
     rulesPanel(this.page.tab, this.page.rule, () => this.dismiss());

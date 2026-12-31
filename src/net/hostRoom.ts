@@ -1,4 +1,7 @@
-import { MatchCore, type Snapshot } from '../game/matchCore';
+import type { Brain } from '../bots/brain';
+import { BotDriver } from '../bots/driver';
+import { botName, type Level } from '../bots/level';
+import { MatchCore, type Action, type ShotRequest, type Snapshot } from '../game/matchCore';
 import type { MatchConfig } from '../rules/match';
 import type { Game } from '../rules/types';
 import {
@@ -27,12 +30,19 @@ interface Member {
   talk: number[];
 }
 
+interface Bot {
+  id: string;
+  name: string;
+  level: Level;
+}
+
 /** What the host's browser keeps so that a reload does not end the match. */
 export interface SavedRoom {
   v: number;
   code: string;
   setup: RoomSetup;
   members: { id: string; name: string; token: string; host: boolean }[];
+  bots?: Bot[];
   seats: (string | null)[];
   players?: (string | null)[];
   snap?: Snapshot;
@@ -44,6 +54,7 @@ export interface HostTools {
   seed(): number;
   now(): number;
   save(s: SavedRoom | undefined): void;
+  brain?: Brain;
 }
 
 export const DEFAULT_ROOM: RoomSetup = {
@@ -85,6 +96,8 @@ export class HostRoom {
   readonly code: string;
   private setup: RoomSetup;
   private members: Member[] = [];
+  private bots: Bot[] = [];
+  private readonly driver: BotDriver | undefined;
   private seats: (string | null)[] = Array<string | null>(SEATS).fill(null);
   private players: (string | null)[] | undefined;
   private core: MatchCore | undefined;
@@ -95,8 +108,23 @@ export class HostRoom {
   ) {
     this.code = from.code;
     this.setup = from.setup;
+    if (tools.brain) {
+      this.driver = new BotDriver(
+        {
+          snapshot: () => this.core?.snapshot,
+          level: (seat) => this.bot(this.players?.[seat])?.level,
+          paused: () => this.paused,
+          seed: tools.seed,
+          shoot: (seat, r) => this.shoot(seat, r),
+          act: (seat, a) => this.act(seat, a),
+          aim: (seat, pose) => this.broadcast({ t: 'aim', seat, pose }),
+        },
+        tools.brain,
+      );
+    }
     if (!('members' in from)) return;
     this.members = from.members.map((m) => ({ ...m, conn: undefined, talk: [] }));
+    this.bots = from.bots ?? [];
     this.seats = from.seats;
     if (from.players && from.snap) {
       this.players = from.players;
@@ -123,6 +151,7 @@ export class HostRoom {
   }
 
   close(): void {
+    this.driver?.stop();
     for (const m of this.members) {
       m.conn?.send({ t: 'closed' });
       m.conn?.close();
@@ -182,7 +211,7 @@ export class HostRoom {
   }
 
   private uniqueName(name: string, self: Member): string {
-    const taken = this.members.filter((p) => p !== self).map((p) => p.name);
+    const taken = [...this.members.filter((p) => p !== self), ...this.bots].map((p) => p.name);
     let out = name;
     for (let n = 2; taken.includes(out); n++) out = `${name} ${n}`;
     return out;
@@ -210,7 +239,59 @@ export class HostRoom {
   }
 
   get paused(): boolean {
-    return !!this.players?.some((id) => !this.members.find((m) => m.id === id)?.conn);
+    return !!this.players?.some(
+      (id) => !this.bot(id) && !this.members.find((m) => m.id === id)?.conn,
+    );
+  }
+
+  private bot(id: string | null | undefined): Bot | undefined {
+    return this.bots.find((b) => b.id === id);
+  }
+
+  /** Puts a computer player on a seat of the lobby, or on one whose player dropped out. */
+  private addBot(seat: number, level: Level): void {
+    if (this.players) {
+      const id = this.players[seat];
+      if (id === undefined || this.bot(id) || this.members.find((p) => p.id === id)?.conn) return;
+    }
+    const name = botName(
+      level,
+      [...this.members, ...this.bots].map((p) => p.name),
+    );
+    const bot = { id: `bot-${this.tools.token().slice(-8)}`, name, level };
+    this.bots.push(bot);
+    if (this.players) this.players[seat] = bot.id;
+    else this.seats[seat] = bot.id;
+    this.dropBots();
+    this.announce();
+  }
+
+  /** Forgets computer players that no longer sit anywhere. */
+  private dropBots(): void {
+    const used = [...this.seats, ...(this.players ?? [])];
+    this.bots = this.bots.filter((b) => used.includes(b.id));
+  }
+
+  private get betweenFrames(): boolean {
+    return this.core?.match.frame.phase === 'over';
+  }
+
+  private shoot(seat: number, r: ShotRequest): boolean {
+    const play = this.paused ? undefined : this.core?.shoot(seat, r, this.tools.seed());
+    if (!play) return false;
+    this.driver?.played(play);
+    this.broadcast({ t: 'play', play });
+    this.save();
+    this.driver?.update();
+    return true;
+  }
+
+  private act(seat: number, a: Action): boolean {
+    if (this.paused || !this.core?.act(seat, a, this.tools.seed())) return false;
+    this.sendSnap();
+    this.save();
+    this.driver?.update();
+    return true;
   }
 
   // --- requests ---------------------------------------------------------------------------
@@ -234,8 +315,12 @@ export class HostRoom {
         if (!me.host || !this.core) return;
         this.core = undefined;
         this.players = undefined;
-        this.seats = this.seats.map((id) => (this.members.some((p) => p.id === id) ? id : null));
+        this.seats = this.seats.map((id) => (this.isHere(id) ? id : null));
+        this.dropBots();
         return this.announce();
+      case 'bot':
+        if (me.host) this.addBot(m.seat, m.level);
+        return;
       case 'free': {
         // Gives up the seat of a player who dropped out, so that someone else can take it.
         const id = this.players?.[m.seat];
@@ -247,18 +332,16 @@ export class HostRoom {
       case 'shot': {
         const seat = this.seatOf(me);
         if (seat < 0 || !this.core) return;
-        const play = this.paused ? undefined : this.core.shoot(seat, m.r, this.tools.seed());
         // A refused shot is answered with the real state, so the sender is never stuck.
-        if (!play) return me.conn?.send({ t: 'snap', snap: this.core.snapshot });
-        this.broadcast({ t: 'play', play });
-        return this.save();
+        if (!this.shoot(seat, m.r)) me.conn?.send({ t: 'snap', snap: this.core.snapshot });
+        return;
       }
       case 'act': {
         const seat = this.seatOf(me);
-        if (seat < 0 || !this.core || this.paused) return;
-        if (!this.core.act(seat, m.a, this.tools.seed())) return;
-        this.sendSnap();
-        return this.save();
+        // With only computers playing, the host moves the match on.
+        const alone = me.host && m.a.k === 'next' && !!this.players?.every((id) => this.bot(id));
+        if (seat >= 0 || alone) this.act(Math.max(0, seat), m.a);
+        return;
       }
       case 'aim': {
         const seat = this.seatOf(me);
@@ -301,33 +384,48 @@ export class HostRoom {
   /** In the lobby everyone picks a free seat and the host may move people. */
   private sit(me: Member, m: ToHost & { t: 'seat' }): void {
     const who = m.person === undefined ? me : this.members.find((p) => p.id === m.person);
-    if (!who || (who !== me && !me.host)) return;
+    if (!who) {
+      // The host may also clear or move a computer player.
+      if (me.host && !this.players && this.bot(m.person)) this.place(m.person!, m.seat);
+      return;
+    }
+    if (who !== me && !me.host) return;
     if (this.players) {
-      // During a match: only an empty seat, and only for someone who is watching.
-      if (m.seat === null || this.players[m.seat] !== null || this.players.includes(who.id)) return;
+      // During a match a watcher may take an empty seat, or a computer's between frames.
+      if (m.seat === null || this.players.includes(who.id)) return;
+      const now = this.players[m.seat];
+      if (now !== null && !(this.bot(now) && this.betweenFrames)) return;
       this.players[m.seat] = who.id;
       this.seats = this.seats.map((id) => (id === who.id ? null : id));
       const free = this.seats.indexOf(null);
       if (free >= 0) this.seats[free] = who.id;
+      this.dropBots();
       return this.announce();
     }
-    if (m.seat !== null && this.seats[m.seat] !== null) {
-      if (!me.host) return;
-      // The host swaps two people.
-      const from = this.seats.indexOf(who.id);
-      const other = this.seats[m.seat]!;
-      if (from >= 0) this.seats[from] = other;
-      this.seats[m.seat] = who.id;
-      return this.announce();
-    }
-    this.seats = this.seats.map((id) => (id === who.id ? null : id));
-    if (m.seat !== null) this.seats[m.seat] = who.id;
+    const there = m.seat === null ? null : this.seats[m.seat]!;
+    if (there && !this.bot(there) && !me.host) return;
+    this.place(who.id, m.seat);
+  }
+
+  /** Seats someone in the lobby. Whoever sat there takes the seat that becomes free. */
+  private place(id: string, seat: number | null): void {
+    const from = this.seats.indexOf(id);
+    const there = seat === null ? null : this.seats[seat]!;
+    if (from >= 0) this.seats[from] = there;
+    if (seat !== null) this.seats[seat] = id;
+    this.dropBots();
     this.announce();
+  }
+
+  private isHere(id: string | null): boolean {
+    return !!this.bot(id) || this.members.some((p) => p.id === id);
   }
 
   private start(): void {
     if (this.core && this.core.match.winner === undefined) return;
-    const ready = this.seats.filter((id) => this.members.find((p) => p.id === id)?.conn);
+    const ready = this.seats.filter(
+      (id) => this.bot(id) || this.members.find((p) => p.id === id)?.conn,
+    );
     const players = this.core ? this.players! : ready;
     if (!fits(this.setup.game, players.length) || players.includes(null)) return;
     if (!this.core && ready.length !== this.seats.filter(Boolean).length) return;
@@ -335,6 +433,7 @@ export class HostRoom {
     this.core = MatchCore.start(configFor(this.setup, players.length), this.tools.seed());
     this.announce();
     this.sendSnap();
+    this.driver?.update();
   }
 
   // --- output -----------------------------------------------------------------------------
@@ -343,12 +442,21 @@ export class HostRoom {
     return {
       code: this.code,
       setup: this.setup,
-      people: this.members.map((m) => ({
-        id: m.id,
-        name: m.name,
-        connected: !!m.conn,
-        host: m.host,
-      })),
+      people: [
+        ...this.members.map((m) => ({
+          id: m.id,
+          name: m.name,
+          connected: !!m.conn,
+          host: m.host,
+        })),
+        ...this.bots.map((b) => ({
+          id: b.id,
+          name: b.name,
+          connected: true,
+          host: false,
+          bot: b.level,
+        })),
+      ],
       seats: this.seats,
       ...(this.players ? { players: this.players } : {}),
     };
@@ -360,6 +468,7 @@ export class HostRoom {
   private announce(): void {
     this.broadcast({ t: 'room', room: this.view() });
     this.save();
+    this.driver?.update();
   }
   private sendSnap(): void {
     if (this.core) this.broadcast({ t: 'snap', snap: this.core.snapshot });
@@ -371,6 +480,7 @@ export class HostRoom {
       code: this.code,
       setup: this.setup,
       members: this.members.map(({ id, name, token, host }) => ({ id, name, token, host })),
+      bots: this.bots,
       seats: this.seats,
       ...(this.players && this.core ? { players: this.players, snap: this.core.snapshot } : {}),
     });

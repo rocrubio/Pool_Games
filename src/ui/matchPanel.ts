@@ -5,6 +5,7 @@ import { ballsOf, groupName } from '../rules/cutthroat';
 import { groupOf } from '../rules/eightBall';
 import { colourName, pointsLeft } from '../rules/snooker';
 import type { ChoiceId, On, RuleId, Team } from '../rules/types';
+import { LEVEL_NAMES, LEVELS, type Level } from '../bots/level';
 import { h } from './dom';
 
 export interface MatchActions {
@@ -210,6 +211,7 @@ export interface ChoiceActions {
   vote(yes: boolean): void;
   freeSeat(seat: number): void;
   takeSeat(seat: number): void;
+  addBot(seat: number, level: Level): void;
 }
 
 /** What only exists in a room. */
@@ -220,6 +222,8 @@ export interface RoomContext {
   /** First seat without a connected player. */
   missing?: { seat: number; name: string | undefined };
   watching: boolean;
+  /** Seats played by the computer. */
+  bots: { seat: number; name: string }[];
 }
 
 type Content = [string, [string, () => void][]];
@@ -269,17 +273,21 @@ export class ChoiceBar {
     if (!r.missing) return undefined;
     const { seat, name } = r.missing;
     const lobby: [string, () => void] = ['Back to the lobby', on.setup];
+    const bots = LEVELS.map((level): [string, () => void] => [
+      `Computer plays (${LEVEL_NAMES[level]})`,
+      () => on.addBot(seat, level),
+    ]);
     if (name !== undefined) {
       return [
         `${name} lost the connection. The match goes on when they are back.`,
-        r.isHost ? [['Free their seat', () => on.freeSeat(seat)], lobby] : [],
+        r.isHost ? [...bots, ['Free their seat', () => on.freeSeat(seat)], lobby] : [],
       ];
     }
     return [
       'A seat is empty. Someone who is watching can take it.',
       [
         ...(r.watching ? [['Take the seat', () => on.takeSeat(seat)] as [string, () => void]] : []),
-        ...(r.isHost ? [lobby] : []),
+        ...(r.isHost ? [...bots, lobby] : []),
       ],
     ];
   }
@@ -356,7 +364,17 @@ export class ChoiceBar {
     }
     if (frame.phase === 'over') {
       const text = `${m.teamName(frame.winner!)} won the frame.`;
-      if (room?.watching) return [text, []];
+      if (room?.watching) {
+        const take = room.bots.map(({ seat, name }): [string, () => void] => [
+          `Take the seat of ${name}`,
+          () => on.takeSeat(seat),
+        ]);
+        const alone = room.isHost && room.bots.length === m.names.length;
+        return [
+          text,
+          [...(alone ? [['Next frame', on.nextFrame] as [string, () => void]] : []), ...take],
+        ];
+      }
       const swaps = config.teams
         .map((seats, t) => ({ seats, t }))
         .filter(({ seats }) => seats.length > 1 && seats.some((s) => m.mine.includes(s)))

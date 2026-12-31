@@ -1,3 +1,4 @@
+import { workerBrain } from '../bots/brain';
 import type { Action, Play, ShotRequest, Snapshot } from '../game/matchCore';
 import { DEFAULT_ROOM, HostRoom, type SavedRoom } from './hostRoom';
 import { GuestPeer, HostPeer, type LinkState } from './peer';
@@ -60,6 +61,7 @@ export class Online {
       seed: newSeed,
       now: () => Date.now(),
       save: saveHost,
+      brain: workerBrain,
     });
     const line = room.connect(
       { send: (m) => me.receive(JSON.stringify(m)), close: () => undefined },

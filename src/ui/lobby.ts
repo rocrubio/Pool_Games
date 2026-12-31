@@ -2,6 +2,7 @@ import { CLOTHS, type Cloth } from '../game/settings';
 import { fits } from '../net/hostRoom';
 import { NAME_LENGTH, type RoomSetup, type RoomView } from '../net/protocol';
 import { readCode } from '../net/store';
+import { LEVEL_NAMES, LEVELS, type Level } from '../bots/level';
 import { h, select } from './dom';
 import { GAMES, lengths, REDS } from './matchSetup';
 import { AIM_LEVELS } from './practicePanel';
@@ -73,6 +74,7 @@ export function onlinePanel(s: OnlineState, on: OnlineActions): HTMLElement {
 export interface LobbyActions {
   setup(s: Partial<RoomSetup>): void;
   sit(seat: number | null, person?: string): void;
+  addBot(seat: number, level: Level): void;
   start(): void;
   rules(): void;
   settings(): void;
@@ -122,14 +124,17 @@ export function lobbyPanel(
       const options: [string, string][] = [
         ['', 'Empty'],
         ...people.map((q): [string, string] => [q.id, q.name]),
+        ...LEVELS.map((l): [string, string] => [`+${l}`, `Add computer: ${LEVEL_NAMES[l]}`]),
       ];
       const move = select(`Player in seat ${i + 1}`, options, id ?? '', (v) => {
-        if (v) on.sit(i, v);
+        const level = LEVELS.find((l) => v === `+${l}`);
+        if (level) on.addBot(i, level);
+        else if (v) on.sit(i, v);
         else if (id) on.sit(null, id);
       });
       move.classList.add('bare');
       actions.push(move);
-    } else if (!p) actions.push(h('button', { click: () => on.sit(i) }, 'Sit here'));
+    } else if (!p || p.bot) actions.push(h('button', { click: () => on.sit(i) }, 'Sit here'));
     else if (p.id === you) actions.push(h('button', { click: () => on.sit(null) }, 'Watch'));
     return h('li', {}, label, ...(host ? actions : [name, ...actions]));
   };

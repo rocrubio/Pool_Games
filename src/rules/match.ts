@@ -41,6 +41,8 @@ export interface MatchState {
   frame: FrameState;
   balls: Ball[];
   winner?: Team;
+  /** Visits in a row without a pocketed ball. */
+  dry?: number;
 }
 
 /** Rack plus cue ball in hand where the first shot is played from. */
@@ -75,7 +77,7 @@ function newFrame(config: MatchConfig, breaker: Team, gone?: Team[]): FrameState
 
 function setUp(table: Table, m: MatchState, breaker: Team, seed: number): MatchState {
   const frame = newFrame(m.config, breaker, m.frame.gone);
-  return { ...m, frame, balls: newRack(table, m.config, frame, seed) };
+  return { ...m, frame, balls: newRack(table, m.config, frame, seed), dry: 0 };
 }
 
 export function startMatch(table: Table, config: MatchConfig, seed: number): MatchState {
@@ -172,7 +174,8 @@ export function judge(
   const frame = rotate(f, v.state);
   const balls = frame.placement === 'none' ? v.balls : cueInHand(table, v.balls, frame);
   const verdict = { ...v, state: frame, balls };
-  return { match: score({ ...m, frame, balls }), verdict };
+  const dry = report.pocketed.length ? 0 : (m.dry ?? 0) + 1;
+  return { match: score({ ...m, frame, balls, dry }), verdict };
 }
 
 function score(m: MatchState): MatchState {

@@ -614,3 +614,16 @@ button.link:hover {
     padding-right: 16px;
   }
 }
+.player {
+  display: grid;
+  gap: 6px;
+}
+.player select {
+  padding: 4px 9px;
+}
+.choice .row {
+  flex-wrap: wrap;
+}
+.choice .row > button {
+  flex: 0 1 auto;
+}

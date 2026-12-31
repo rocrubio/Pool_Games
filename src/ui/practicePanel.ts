@@ -15,6 +15,7 @@ export const AIM_LEVELS = [
 const RACKS = [
   ['8-ball', '8-ball'],
   ['9-ball', '9-ball'],
+  ['cutthroat', 'Cutthroat'],
   ['snooker', 'Snooker'],
 ] as const satisfies readonly (readonly [RackKind, string])[];
 

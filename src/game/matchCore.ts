@@ -71,6 +71,8 @@ export interface Play {
   shot: Shot;
   chalk: number;
   seed: number;
+  /** Seconds until everything is still. */
+  duration: number;
   before: Ball[];
   after: Snapshot;
 }
@@ -137,7 +139,15 @@ export class MatchCore {
     const { message, rule, fouls } = judged.verdict;
     const tips = this.now.tips.map((t, i) => (i === seat ? wearChalk(t, r.shot) : t));
     this.now = { match: judged.match, tips, verdict: { message, rule, fouls } };
-    return { seat, shot: r.shot, chalk, seed, before: balls, after: this.now };
+    return {
+      seat,
+      shot: r.shot,
+      chalk,
+      seed,
+      duration: sim.duration,
+      before: balls,
+      after: this.now,
+    };
   }
 
   private callIsValid(call: Call): boolean {

@@ -18,7 +18,14 @@ import type { RuleId } from '../rules/types';
 import { ChatBox } from '../ui/chat';
 import { lobbyPanel, onlinePanel, type OnlineState } from '../ui/lobby';
 import { ChoiceBar, MatchPanel, type RoomContext } from '../ui/matchPanel';
-import { DEFAULT_SETUP, playersIn, toConfig, type SetupChoice } from '../ui/matchSetup';
+import {
+  DEFAULT_SETUP,
+  playersIn,
+  seatNames,
+  toConfig,
+  withOpponents,
+  type SetupChoice,
+} from '../ui/matchSetup';
 import type { Action, Ask, Play, Snapshot } from './matchCore';
 import { localMatch, MatchSession } from './matchSession';
 import { AimSender, RemoteAim } from './remoteAim';
@@ -37,12 +44,12 @@ import { PracticePanel } from '../ui/practicePanel';
 import { Playback } from './playback';
 import { PracticeSession } from './practice';
 import { Predictor } from './predictor';
+import { PULL_TIME, STRIKE_TIME, PUSH_TIME } from './timing';
+import { wakeBrain, workerBrain } from '../bots/brain';
 import { CLOTHS, CUES, loadSettings, saveSettings, type Settings } from './settings';
 
 const POWER_PER_NOTCH = 0.04;
 const DEGREES_PER_NOTCH = 3;
-const PULL_TIME = 0.22;
-const PUSH_TIME = 0.07;
 
 type Point = { x: number; y: number };
 
@@ -76,6 +83,7 @@ export class App {
   private settings: Settings = loadSettings();
   private readonly practice = new PracticeSession('8-ball', newSeed());
   private match: MatchSession | undefined;
+  private stopBots: (() => void) | undefined;
   private setup: SetupChoice = DEFAULT_SETUP;
   private asking: Ask | undefined;
   private online: Online | undefined;
@@ -155,6 +163,7 @@ export class App {
       vote: (yes) => this.request({ k: 'answer', yes }),
       freeSeat: (seat) => this.online?.send({ t: 'free', seat }),
       takeSeat: (seat) => this.online?.send({ t: 'seat', seat }),
+      addBot: (seat, level) => this.online?.send({ t: 'bot', seat, level }),
     });
     this.menus = new Menus(
       () => this.settings,
@@ -170,6 +179,7 @@ export class App {
               ? 'Really? This closes the room for everyone'
               : 'Really leave?',
         match: (c) => this.startMatch(c),
+        opponents: (computer) => (this.setup = withOpponents(this.setup, computer)),
         close: () => this.menus.show(undefined),
         leave: () => this.leave(),
         change: (s) => this.change(s),
@@ -231,6 +241,7 @@ export class App {
       if (e.persisted && this.online) location.reload();
     });
     requestAnimationFrame(this.frame);
+    wakeBrain();
   }
 
   private get session(): PracticeSession | MatchSession {
@@ -269,11 +280,23 @@ export class App {
     this.setup = c;
     this.editing = false;
     this.asking = undefined;
-    const names = c.names.slice(0, playersIn(c));
-    this.match = localMatch(toConfig(c), names, newSeed, {
-      play: (play) => this.inbox.push({ play }),
-      snap: (snap) => this.inbox.push({ snap }),
-    });
+    this.stopBots?.();
+    this.inbox = [];
+    this.remote.clear();
+    const { session, stop } = localMatch(
+      toConfig(c),
+      seatNames(c),
+      c.bots.slice(0, playersIn(c)),
+      newSeed,
+      {
+        play: (play) => this.inbox.push({ play }),
+        snap: (snap) => this.inbox.push({ snap }),
+        aim: (seat, pose) => this.remote.set(seat, pose),
+      },
+      workerBrain,
+    );
+    this.match = session;
+    this.stopBots = stop;
     this.layTable();
     this.enterGame();
     this.announceOpening();
@@ -306,6 +329,8 @@ export class App {
   }
 
   private endMatch(): void {
+    this.stopBots?.();
+    this.stopBots = undefined;
     if (!this.match) return;
     this.match = undefined;
     this.layTable();
@@ -414,6 +439,7 @@ export class App {
             : 'Waiting for the host to come back…';
     return lobbyPanel(online.room, online.you, status, {
       setup: (setup) => online.send({ t: 'setup', setup }),
+      addBot: (seat, level) => online.send({ t: 'bot', seat, level }),
       sit: (seat, person) => online.send({ t: 'seat', seat, ...(person ? { person } : {}) }),
       start: () => online.send({ t: 'start' }),
       rules: () => this.menus.showRules(online.room!.setup.game, undefined, 'lobby'),
@@ -478,6 +504,10 @@ export class App {
       isHost: online.isHost,
       hostLost: !online.isHost && this.link.s !== 'open',
       watching: online.seat < 0,
+      bots: players.flatMap((id, seat) => {
+        const p = people.find((q) => q.id === id);
+        return p?.bot ? [{ seat, name: p.name }] : [];
+      }),
       ...(seat < 0
         ? {}
         : { missing: { seat, name: people.find((p) => p.id === players[seat])?.name } }),
@@ -826,7 +856,7 @@ export class App {
         p.t < PULL_TIME
           ? reach * Math.sin((p.t / PULL_TIME) * (Math.PI / 2))
           : reach * Math.max(0, 1 - (p.t - PULL_TIME) / PUSH_TIME);
-      if (p.t >= PULL_TIME + PUSH_TIME) {
+      if (p.t >= STRIKE_TIME) {
         const { outcome } = p.m;
         this.phase = { name: 'roll', play: new Playback(outcome.frames, outcome.duration), m: p.m };
         if (outcome.miscue) this.hud.say('Miscue');

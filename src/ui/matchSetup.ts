@@ -1,3 +1,4 @@
+import { botName, LEVEL_NAMES, LEVELS, type Level } from '../bots/level';
 import type { AimHelp } from '../game/settings';
 import { BEST_OF, type BestOf, type MatchConfig } from '../rules/match';
 import type { Reds } from '../rules/racks';
@@ -12,6 +13,8 @@ export interface SetupChoice {
   reds: Reds;
   doubles: boolean;
   names: string[];
+  /** Level of each seat the computer plays. */
+  bots: (Level | undefined)[];
 }
 
 export const DEFAULT_SETUP: SetupChoice = {
@@ -20,7 +23,24 @@ export const DEFAULT_SETUP: SetupChoice = {
   reds: 15,
   doubles: false,
   names: ['Player 1', 'Player 2', 'Player 3', 'Player 4'],
+  bots: [undefined, undefined, undefined, undefined],
 };
+
+/** Everyone but the first player is the computer, or nobody is. */
+export const withOpponents = (c: SetupChoice, computer: boolean): SetupChoice => ({
+  ...c,
+  bots: c.bots.map((b, i) => (computer && i > 0 ? (b ?? 'medium') : undefined)),
+});
+
+/** What everyone at the table is called. */
+export function seatNames(c: SetupChoice): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < playersIn(c); i++) {
+    const level = c.bots[i];
+    out.push(level ? botName(level, out) : c.names[i]!);
+  }
+  return out;
+}
 
 export const GAMES: readonly (readonly [Game, string])[] = [
   ['8-ball', '8-ball'],
@@ -62,11 +82,23 @@ export function matchSetup(
   aimHelp: AimHelp,
   on: { start(c: SetupChoice): void; aimHelp(l: AimHelp): void; back(): void },
 ): HTMLElement {
-  const c: SetupChoice = { ...last, names: [...last.names] };
+  const c: SetupChoice = { ...last, names: [...last.names], bots: [...last.bots] };
   const inputs = c.names.map((name, i) => {
     const input = h('input', { type: 'text', maxlength: 16, value: name });
     input.addEventListener('input', () => (c.names[i] = input.value.trim() || `Player ${i + 1}`));
-    return h('label', { class: 'field' }, h('span', {}, `Player ${i + 1}`), input);
+    const field = h('label', { class: 'field' }, h('span', {}, `Player ${i + 1}`), input);
+    const who = select<Level | 'person'>(
+      `Seat ${i + 1} is`,
+      [['person', 'A person'], ...LEVELS.map((l) => [l, `Computer: ${LEVEL_NAMES[l]}`] as const)],
+      c.bots[i] ?? 'person',
+      (v) => {
+        c.bots[i] = v === 'person' ? undefined : v;
+        input.disabled = v !== 'person';
+      },
+    );
+    who.classList.add('bare');
+    input.disabled = !!c.bots[i];
+    return h('div', { class: 'player' }, field, who);
   });
   const teams = h('p', { class: 'note' }, 'Players 1 and 3 play against 2 and 4.');
   const length = h('div');
@@ -95,7 +127,7 @@ export function matchSetup(
   return h(
     'section',
     { class: 'panel menu', 'aria-label': 'New match' },
-    h('h2', {}, 'Match on this screen'),
+    h('h2', {}, 'New match'),
     select<Game>('Game', GAMES, c.game, (g) => {
       c.game = g;
       show();
