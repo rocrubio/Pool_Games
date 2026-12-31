@@ -124,7 +124,7 @@ export function lobbyPanel(
       const options: [string, string][] = [
         ['', 'Empty'],
         ...people.map((q): [string, string] => [q.id, q.name]),
-        ...LEVELS.map((l): [string, string] => [`+${l}`, `Add computer: ${LEVEL_NAMES[l]}`]),
+        ...LEVELS.map((l): [string, string] => [`+${l}`, `Computer: ${LEVEL_NAMES[l]}`]),
       ];
       const move = select(`Player in seat ${i + 1}`, options, id ?? '', (v) => {
         const level = LEVELS.find((l) => v === `+${l}`);

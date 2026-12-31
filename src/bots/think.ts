@@ -52,6 +52,20 @@ const SKILLS: Record<Level, Skill> = {
     tricks: false,
     breakPower: 0.8,
   },
+  fair: {
+    aim: 0.0056,
+    power: 0.07,
+    pots: 5,
+    powers: [1.1, 1.8],
+    spins: [
+      [0, 0.1],
+      [0, -0.35],
+    ],
+    samples: 0,
+    safeties: 18,
+    tricks: false,
+    breakPower: 0.9,
+  },
   medium: {
     aim: 0.0034,
     power: 0.07,
@@ -65,6 +79,21 @@ const SKILLS: Record<Level, Skill> = {
     safeties: 18,
     tricks: true,
     breakPower: 0.9,
+  },
+  strong: {
+    aim: 0.0023,
+    power: 0.03,
+    pots: 7,
+    powers: [1.05, 1.5, 2.2],
+    spins: [
+      [0, 0],
+      [0, 0.4],
+      [0, -0.4],
+    ],
+    samples: 3,
+    safeties: 45,
+    tricks: true,
+    breakPower: 0.97,
   },
   hard: {
     aim: 0.0016,

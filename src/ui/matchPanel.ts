@@ -280,7 +280,7 @@ export class ChoiceBar {
     const { seat, name } = r.missing;
     const lobby: [string, () => void] = ['Back to the lobby', on.setup];
     const bots = LEVELS.map((level): [string, () => void] => [
-      `Computer plays (${LEVEL_NAMES[level]})`,
+      `${LEVEL_NAMES[level]} plays on`,
       () => on.addBot(seat, level),
     ]);
     if (name !== undefined) {

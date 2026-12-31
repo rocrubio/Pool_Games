@@ -12,22 +12,22 @@ This file is the single source of truth for anyone (person or agent) building th
 |---|---|
 | Name | Last Frame |
 | Games | 8-ball, 9-ball, snooker (15, 10 or 6 reds), cutthroat (exactly 3 players) |
-| View | 3D camera around the table. No walking, no avatars |
-| Setting | Late-night lounge: dark bar, low lamps over the table, wood, neon. Original design |
+| View | First-person feel: a real room seen from eye height. The camera glides between places; the player does not walk. Your own hands hold the cue |
+| Setting | Late-night basement club: brick, dark wood, red leather, neon, low lamps over several tables, rain on the windows, a few regulars about. Original design |
 | Devices | Desktop only, mouse and keyboard. Current Chrome, Edge, Firefox, Safari. Minimum window 1280×720 |
 | Language | English only |
 | Rooms | At most 4 people per room, players and watchers together |
 | Teams | 1v1 or 2v2 in 8-ball, 9-ball and snooker |
-| Bots | 3 levels, in all games, offline and filling empty seats online |
+| Bots | 5 regulars from weak to strong, in all games, offline and filling empty seats online |
 | Modes | Online room, vs computer, solo practice |
 | Network | Peer-to-peer (WebRTC) using the free public PeerJS broker |
 | Rules | Official (WPA for pool, WPBSA for snooker), with an in-game rules panel with examples |
 | Turn timer | None |
 | Hosting | GitHub Pages, public repo `rocrubio/Pool_Games`, path `/Pool_Games/` |
 
-**Not in this version:** phone or touch controls, voice chat, walking around the room, accounts, leaderboards, matchmaking with strangers, other languages, saved replays.
+**Not in this version:** phone or touch controls, voice chat, walking around the room freely, accounts, leaderboards, matchmaking with strangers, other languages, saved replays.
 
-**Inspiration, not copy:** `playpoolwith.me` is a reference for atmosphere and feel only. Do not reuse its name, code, art, sounds, music, characters or text.
+**Inspiration, not copy:** `playpoolwith.me` is a reference for atmosphere and feel only. The owner wants the style to be clearly similar: the way the room is the menu, the picker lying on the table, the dark red and cream interface, the lighting. Do not reuse its name, code, art, sounds, music, characters or text, and do not copy its controls.
 
 ---
 
@@ -79,6 +79,7 @@ src/
   ui/         menus, lobby, HUD, chat, rules panel, settings, stats
   audio/      sound effects and music
   game/       ties the above together (state machine)
+  characters/ the regulars: who they are, how they look
 tests/        unit and e2e
 .github/workflows/  CI and Pages deploy
 ```
@@ -303,7 +304,7 @@ Not an official WPA game. These are common house rules and the rules panel says 
 
 ## 8. Computer players
 
-- Levels: Easy, Medium, Hard. Available in every game, as opponents or partners.
+- Five regulars, from weakest to strongest: Tilly (easy), Gus (fair), Noor (medium), Baptiste (strong), Vesper (hard). Each has a face, a figure in the room and a style of play. Available in every game, as opponents or partners.
 - Candidate shots (direct, bank, combination, safety) are generated geometrically and checked with the real physics in a worker. Levels differ in search depth, aim error, power error, use of spin and position play.
 - Bots follow the same rules and limits: they call shots, nominate colours, choose options (free ball, miss replay, push-out, break choices) and chalk. They never read anything a human could not see.
 - A bot decides in under 3 seconds on a mid-range laptop, then visibly aims before shooting.
@@ -352,7 +353,7 @@ Text chat (max 200 characters, simple rate limit) and a set of quick emoji react
 ## 11. Graphics, sound, performance
 
 - Realistic look in high definition: physically based materials, cloth texture, polished wood rails, leather or net pockets, glossy numbered balls with reflections, soft shadows, lamp light pools, a cue that draws back and strikes, chalk cube, scoreboard, lounge scenery.
-- **All models and textures are generated in code** (procedural geometry and canvas textures). No downloaded assets.
+- **All models and textures are generated in code** (procedural geometry and canvas textures). No downloaded assets, except open-licence (OFL) fonts bundled with the build.
 - Three cameras: aim (behind the cue), top (flat view of the whole table), free orbit; smooth transitions. During a shot the camera follows sensibly and can be moved.
 - HUD: whose turn, teams and score, group or colour on, balls left, break and points remaining (snooker), foul count (9-ball), chalk, power, spin, elevation, last referee message, chat.
 - Cue styles and cloth colours are selectable. The cloth is set by the host; the cue is personal.

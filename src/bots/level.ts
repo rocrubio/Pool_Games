@@ -1,10 +1,17 @@
-export const LEVELS = ['easy', 'medium', 'hard'] as const;
+/** Weakest to strongest. Each level is one of the regulars in `characters/roster.ts`. */
+export const LEVELS = ['easy', 'fair', 'medium', 'strong', 'hard'] as const;
 export type Level = (typeof LEVELS)[number];
-export const LEVEL_NAMES: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+export const LEVEL_NAMES: Record<Level, string> = {
+  easy: 'Tilly',
+  fair: 'Gus',
+  medium: 'Noor',
+  strong: 'Baptiste',
+  hard: 'Vesper',
+};
 
-/** "Computer (Hard)", or "Computer 2 (Hard)" when that name is taken. */
+/** "Vesper", or "Vesper 2" when that name is taken. */
 export function botName(level: Level, taken: readonly string[]): string {
-  let name = `Computer (${LEVEL_NAMES[level]})`;
-  for (let n = 2; taken.includes(name); n++) name = `Computer ${n} (${LEVEL_NAMES[level]})`;
+  let name = LEVEL_NAMES[level];
+  for (let n = 2; taken.includes(name); n++) name = `${LEVEL_NAMES[level]} ${n}`;
   return name;
 }

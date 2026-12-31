@@ -19,6 +19,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/figtree": "6.0.1",
+    "@fontsource/abril-fatface": "6.0.0",
     "peerjs": "^1.5.5",
     "three": "^0.188.0"
   },

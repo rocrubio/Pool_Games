@@ -17,7 +17,7 @@ test('plays the computer with the network switched off', async ({ page, context 
   await expect(page.getByLabel('Seat 2 is')).toHaveValue('medium');
   await page.getByLabel('Seat 2 is').selectOption('hard');
   await page.getByRole('button', { name: 'Start match' }).click();
-  await expect(page.locator('.team').nth(1)).toContainText('Computer (Hard)');
+  await expect(page.locator('.team').nth(1)).toContainText('Vesper');
 
   // One soft foul at most, if the person breaks. Then the computer plays its own shot.
   const mine = page.locator('body[data-turn="mine"][data-phase="aim"]');
@@ -45,13 +45,13 @@ test('keeps statistics and sound settings, and clears everything', async ({ page
   await page.getByRole('button', { name: 'Start match' }).click();
   await page.getByRole('button', { name: 'Concede', exact: true }).click();
   await page.getByRole('button', { name: 'Yes, concede' }).click();
-  await expect(page.locator('.choice')).toContainText('Computer (Medium) won the match');
+  await expect(page.locator('.choice')).toContainText('Noor won the match');
   await page.getByRole('button', { name: 'Main menu' }).click();
 
   await page.reload();
   await page.getByRole('button', { name: 'Statistics' }).click();
   await expect(page.getByRole('row', { name: /^8-ball/ })).toContainText('0–1');
-  await expect(page.getByRole('row', { name: /^Computer \(Medium\)/ })).toContainText('0%');
+  await expect(page.getByRole('row', { name: /^Noor/ })).toContainText('0%');
   await expect(page.locator('.past li')).toContainText('Lost');
   await page.getByRole('button', { name: 'Clear all saved data' }).click();
   await page.getByRole('button', { name: /^Really\?/ }).click();

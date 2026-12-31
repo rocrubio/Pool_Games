@@ -17,6 +17,7 @@ import { BallsView } from './balls';
 import { CameraRig } from './cameras';
 import { CueView } from './cue';
 import { environment, Lounge } from './lounge';
+import type { Station } from './station';
 import { TableView } from './table';
 import { BoardTexture, type Board } from './textures';
 
@@ -92,6 +93,12 @@ export class View {
     this.table.dress();
     this.lounge.furnish(this.board.texture);
   }
+
+  /** Glides to a place in the room. Ignored during a game. */
+  visit(place: Station): void {
+    this.place = place;
+  }
+  place: Station = 'hub';
 
   setBoard(b: Board): void {
     this.board.draw(b);

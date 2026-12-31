@@ -56,10 +56,7 @@ describe('computer players in a room', () => {
     const host = join('Ann', true);
     host.say({ t: 'bot', seat: 0, level: 'easy' });
     host.say({ t: 'bot', seat: 1, level: 'medium' });
-    expect(host.room.people.filter((p) => p.bot).map((p) => p.name)).toEqual([
-      'Computer (Easy)',
-      'Computer (Medium)',
-    ]);
+    expect(host.room.people.filter((p) => p.bot).map((p) => p.name)).toEqual(['Tilly', 'Noor']);
     host.say({ t: 'start' });
     for (let i = 0; i < 80 && host.snap.match.frame.phase !== 'over'; i++) await pass(20);
     expect(host.snap.match.frame.phase).toBe('over');

@@ -1,3 +1,5 @@
+import '@fontsource/abril-fatface/latin-400.css';
+import '@fontsource-variable/figtree/index.css';
 import './ui/styles.css';
 import { App } from './game/app';
 import { h } from './ui/dom';
