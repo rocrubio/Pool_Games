@@ -153,7 +153,10 @@ function addBottles(b: Batch): void {
       for (let k = 0; k < run && x < BAR.width / 2 - 0.12; k++) {
         const g = new LatheGeometry(
           shape.map(([r, y]) => new Vector2(r * size, y * size)),
-          9,
+          // Only the side towards the room.
+          6,
+          -0.6 * Math.PI,
+          1.2 * Math.PI,
         );
         b.add(
           'glass',
@@ -532,7 +535,7 @@ export function addBanquette(b: Batch, z: number, length: number, dressed: boole
   b.box('wood', [length, 0.3, 0.52], DARK, 0, 0.15, 0.3);
   b.box('plain', [length - 0.1, 0.02, 0.01], { ...BRASS }, 0, 0.27, 0.565);
   // Seat: one long roll with seams.
-  const seat = new BoxGeometry(length, 0.17, 0.58, Math.round(length * 14), 5, 8);
+  const seat = new BoxGeometry(length, 0.17, 0.58, Math.round(length * 14), 4, 6);
   puff(seat, length, 0.085, 0.29, 0.5);
   b.add(
     'plain',
@@ -549,7 +552,7 @@ export function addBanquette(b: Batch, z: number, length: number, dressed: boole
     0.33,
   );
   // Back: narrow upright channels.
-  const back = new BoxGeometry(length, 0.56, 0.15, Math.round(length * 48), 10, 3);
+  const back = new BoxGeometry(length, 0.56, 0.15, Math.round(length * 40), 5, 2);
   channels(back, 0.125);
   b.add(
     'plain',

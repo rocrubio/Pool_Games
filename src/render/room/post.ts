@@ -31,7 +31,7 @@ const pass = (fragmentShader: string, uniforms: ShaderMaterial['uniforms']): Sha
 
 /** Glow round bright things, a gentle vignette and the final grade, in one cheap chain. */
 export class Post {
-  private readonly scene: WebGLRenderTarget;
+  readonly scene: WebGLRenderTarget;
   private readonly small: WebGLRenderTarget;
   private readonly other: WebGLRenderTarget;
   private readonly quad = new Mesh(new PlaneGeometry(2, 2));

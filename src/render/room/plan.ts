@@ -28,13 +28,13 @@ export interface TablePlace extends Spot {
 }
 
 export const TABLES: Record<Slot, TablePlace> = {
-  eight: { x: 1.7, z: 4.9, kind: 'pool', cloth: '#0c6d8c', hx: 1.47, hz: 0.84, lamps: [-0.7, 0.7] },
-  nine: { x: 1.7, z: 1.5, kind: 'pool', cloth: '#6a2468', hx: 1.47, hz: 0.84, lamps: [-0.7, 0.7] },
+  eight: { x: 1.7, z: 4.9, kind: 'pool', cloth: '#0b5a78', hx: 1.47, hz: 0.84, lamps: [-0.7, 0.7] },
+  nine: { x: 1.7, z: 1.5, kind: 'pool', cloth: '#4a2247', hx: 1.47, hz: 0.84, lamps: [-0.7, 0.7] },
   snooker: {
     x: 1.3,
     z: -2.1,
     kind: 'snooker',
-    cloth: '#14733f',
+    cloth: '#0b5f38',
     hx: 1.98,
     hz: 1.09,
     lamps: [-1.2, 0, 1.2],
@@ -189,8 +189,8 @@ export interface Stand extends Spot {
 }
 /** Where the regulars spend the evening. */
 export const HOMES = {
-  easy: { x: 4.12, z: -0.75, turn: 1.25 },
-  fair: { x: -1.35, z: -4.5, turn: 2.95 },
+  easy: { x: 4.3, z: -1.13, turn: 0.75 },
+  fair: { x: -1.35, z: -4.76, turn: 0.15 },
   medium: { x: -0.75, z: 1.15, turn: 1.35 },
   strong: { x: 2.35, z: -5.1, turn: -0.75 },
   hard: { x: 3.95, z: -3.35, turn: -0.85 },

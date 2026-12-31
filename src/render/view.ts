@@ -12,6 +12,7 @@ import {
   type Material,
   type Mesh,
   type Object3D,
+  type WebGLRenderTarget,
 } from 'three';
 import type { Table } from '../physics/table';
 import type { Level } from '../bots/level';
@@ -20,7 +21,7 @@ import type { Quality } from '../game/settings';
 import { AimLines } from './aimLines';
 import { BallsView } from './balls';
 import { CameraRig } from './cameras';
-import { CueView } from './cue';
+import { CueView, layCue } from './cue';
 import { Club } from './room/club';
 import { BLOCKS, CUE_LIES, FLOOR_Y, poseOf, type Slot } from './room/plan';
 import { Post } from './room/post';
@@ -38,7 +39,6 @@ const QUALITY = {
 };
 /** Longest piece of building work between two frames, in milliseconds. */
 const SLICE = 24;
-const UP = new Vector3(0, 1, 0);
 
 const PLACES = BLOCKS.map((b) => ({
   place: b.place,
@@ -47,6 +47,8 @@ const PLACES = BLOCKS.map((b) => ({
     new Vector3(b.x + b.hx, FLOOR_Y + b.h, b.z + b.hz),
   ),
 }));
+
+const pause = (ms = 0) => new Promise((r) => window.setTimeout(r, ms));
 
 export class View {
   readonly renderer: WebGLRenderer;
@@ -81,6 +83,7 @@ export class View {
       powerPreference: 'high-performance',
     });
     this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.14;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.scene.background = HAZE.colour;
@@ -142,7 +145,6 @@ export class View {
     await Promise.race([Promise.all(fonts.map((f) => document.fonts.load(f))), late]).catch(
       () => undefined,
     );
-    const pause = () => new Promise((r) => window.setTimeout(r));
     const work = this.club.build(this.board.texture);
     for (let done = false; !done; await pause()) {
       const start = performance.now();
@@ -152,13 +154,41 @@ export class View {
     this.scene.environmentIntensity = 0.36;
     await pause();
     this.setQuality(this.quality);
-    await this.renderer.compileAsync(this.scene, this.rig.camera).catch(() => undefined);
-    shared.uEnv.value = capture(this.renderer, this.scene, this.club.group.position);
+    await this.prepare(this.post?.scene ?? null);
+    await this.reflect();
     this.pose = 0;
     this.ready = true;
     document.body.dataset.room = 'ready';
     this.renderer.domElement.style.opacity = '1';
+    for (const _ of this.club.invite()) {
+      void _;
+      await pause(120);
+    }
+    document.body.dataset.people = 'ready';
   }
+
+  /** Has the graphics card ready for a kind of target, so that the first picture does not hang. */
+  private async prepare(target: WebGLRenderTarget | null): Promise<void> {
+    this.renderer.setRenderTarget(target);
+    const done = this.renderer.compileAsync(this.scene, this.rig.camera);
+    this.renderer.setRenderTarget(null);
+    await done.catch(() => undefined);
+  }
+
+  /** What brass and glass show of the room. Low has no use for it. */
+  private async reflect(): Promise<void> {
+    if (this.reflected || this.quality === 'low') return;
+    this.reflected = true;
+    const views = capture(this.renderer, this.scene, this.club.group.position);
+    for (let side = views.next(); ; side = views.next()) {
+      if (side.done) {
+        shared.uEnv.value = side.value;
+        return;
+      }
+      await pause();
+    }
+  }
+  private reflected = false;
 
   /** Glides to a place in the room. Ends a game, as far as the camera is concerned. */
   visit(place: Station): void {
@@ -174,7 +204,6 @@ export class View {
   enter(game: RackKind): void {
     this.game = game;
     this.playing = true;
-    this.cue.hands.visible = true;
     this.hint(undefined);
     this.anchor();
     this.rig.visit(undefined);
@@ -258,6 +287,7 @@ export class View {
       const m = (o as Mesh).material as Material | undefined;
       if (m && 'isMeshStandardMaterial' in m) m.needsUpdate = true;
     });
+    if (this.ready) void this.reflect();
   }
 
   render(): void {
@@ -284,10 +314,7 @@ export class View {
     const { group, hands } = this.cue;
     group.visible = on;
     hands.visible = false;
-    if (!on) return;
-    const tip = new Vector3(...CUE_LIES.tip);
-    group.position.copy(tip);
-    group.quaternion.setFromUnitVectors(UP, new Vector3(...CUE_LIES.butt).sub(tip).normalize());
+    if (on) layCue(this.cue, new Vector3(...CUE_LIES.tip), new Vector3(...CUE_LIES.butt));
   }
 
   /** Whether a ball or the cue moved since the last picture. */

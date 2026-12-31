@@ -124,7 +124,11 @@ export class Batch {
   }
 
   ball(key: string, r: number, look: Look, x: number, h: number, z: number, squash = 1): this {
-    const g = new SphereGeometry(r, 16, 12).scale(1, squash, 1);
+    const g = new SphereGeometry(r, ...(r < 0.03 ? ([10, 7] as const) : ([16, 12] as const))).scale(
+      1,
+      squash,
+      1,
+    );
     return this.add(key, g, look, x, h, z);
   }
 
@@ -138,7 +142,15 @@ export class Batch {
     z: number,
     turn?: readonly [number, number, number],
   ): this {
-    return this.add(key, new TorusGeometry(r, thick, 8, 36), look, x, h, z, turn);
+    return this.add(
+      key,
+      new TorusGeometry(r, thick, thick < 0.006 ? 4 : 6, 28),
+      look,
+      x,
+      h,
+      z,
+      turn,
+    );
   }
 
   /** Turned shape from [radius, height] pairs. */
@@ -149,7 +161,7 @@ export class Batch {
     x: number,
     h: number,
     z: number,
-    sides = 20,
+    sides = Math.max(...outline.map(([r]) => r)) < 0.06 ? 12 : 20,
   ): this {
     const points = outline.map(([r, y]) => new Vector2(r, y));
     if (points[0]!.y > points[points.length - 1]!.y) points.reverse();
@@ -169,7 +181,7 @@ export class Batch {
       points.map((p) => new Vector3(...p)),
       closed,
     );
-    return this.add(key, new TubeGeometry(curve, segments, r, 8, closed), look);
+    return this.add(key, new TubeGeometry(curve, segments, r, r < 0.012 ? 5 : 8, closed), look);
   }
 
   capsule(

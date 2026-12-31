@@ -119,6 +119,7 @@ export class Club {
         rug: surface({ map: paintRunner() }),
       },
       (m, key) => {
+        m.name = key;
         if (key === 'halo' || key === 'glow') m.renderOrder = 3;
         this.still(m, key === 'overhead' || key === 'pipes' ? this.overhead : this.group);
       },
@@ -133,7 +134,8 @@ export class Club {
       yield* l.bake({ plain, inside }, (m) => this.still(m, this.lamps[s]));
       this.beams.add(...makeBeams(s));
       this.lamps[s].add(makeHalos(s));
-      for (const m of yield* buildStill(s)) this.still(m, this.stills[s]);
+      yield;
+      this.stills[s].add(buildStill(s));
       yield;
     }
     this.still(makeWindows(), this.group);
@@ -141,12 +143,16 @@ export class Club {
     this.dust = makeDust();
     this.group.add(this.dust);
     yield;
+    this.setSlot(this.slot);
+    this.setQuality(this.quality);
+  }
+
+  /** The regulars come in once the room is shown: each takes a moment to make. */
+  *invite(): Slices<void> {
     for (const l of LEVELS) {
       this.people.add(l);
       yield;
     }
-    this.setSlot(this.slot);
-    this.setQuality(this.quality);
   }
 
   /** Large things behind come last, so that what is hidden costs nothing. */

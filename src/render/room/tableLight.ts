@@ -1,5 +1,6 @@
 import { Group, HemisphereLight, PointLight, SpotLight } from 'three';
 import type { TableKind } from '../../physics/table';
+import { setBallLamps } from '../balls';
 import { LAMP_Y, TABLES } from './plan';
 
 /** The only real lights: lamps over the table in use, and a little colour from the room. */
@@ -10,7 +11,7 @@ export class TableLight {
   private size = 0;
 
   constructor() {
-    const sky = new HemisphereLight('#a8705a', '#5c2f20', 0.62);
+    const sky = new HemisphereLight('#c08a6c', '#70402c', 0.95);
     // The red sign from the east, the rainy street from the south-west.
     const sign = new PointLight('#ff4a30', 7, 9);
     sign.position.set(3.4, 1.2, 0.6);
@@ -26,6 +27,7 @@ export class TableLight {
     }
     const { lamps } = kind === 'snooker' ? TABLES.snooker : TABLES.eight;
     this.power = kind === 'snooker' ? 3.8 : 4.3;
+    setBallLamps(lamps.map((x) => ({ x, y: LAMP_Y - 0.03, z: 0 })));
     this.spots = lamps.map((x) => {
       const s = new SpotLight('#ffe8cd', this.power, 6, 1.16, 0.75, 2);
       s.position.set(x, LAMP_Y - 0.03, 0);

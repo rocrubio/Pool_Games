@@ -3,6 +3,7 @@ import {
   Color,
   CubeCamera,
   CylinderGeometry,
+  NoToneMapping,
   HalfFloatType,
   LinearMipmapLinearFilter,
   Mesh,
@@ -10,6 +11,7 @@ import {
   PMREMGenerator,
   Scene,
   WebGLCubeRenderTarget,
+  type Camera,
   type CubeTexture,
   type Texture,
   type Vector3,
@@ -47,17 +49,33 @@ export function environment(renderer: WebGLRenderer): Texture {
   return texture;
 }
 
-/** The finished room as brass, leather and glass see it. */
-export function capture(renderer: WebGLRenderer, scene: Scene, shift: Vector3): CubeTexture {
+/** The finished room as brass, leather and glass see it, one side of it at a time. */
+export function* capture(
+  renderer: WebGLRenderer,
+  scene: Scene,
+  shift: Vector3,
+): Generator<void, CubeTexture> {
   const target = new WebGLCubeRenderTarget(128, {
     type: HalfFloatType,
-    generateMipmaps: true,
     minFilter: LinearMipmapLinearFilter,
   });
   const eye = new CubeCamera(0.1, 30, target);
   const [x, y, z] = CAPTURED.map(Number) as [number, number, number];
   eye.position.set(x, y, z).add(shift);
+  eye.coordinateSystem = renderer.coordinateSystem;
+  eye.updateCoordinateSystem();
   eye.updateMatrixWorld(true);
-  eye.update(renderer, scene);
+  const sides = eye.children as Camera[];
+  const tone = renderer.toneMapping;
+  for (const [i, side] of sides.entries()) {
+    // Blurred copies are made once, after the last side.
+    target.texture.generateMipmaps = i === sides.length - 1;
+    renderer.toneMapping = NoToneMapping;
+    renderer.setRenderTarget(target, i);
+    renderer.render(scene, side);
+    renderer.setRenderTarget(null);
+    renderer.toneMapping = tone;
+    yield;
+  }
   return target.texture as CubeTexture;
 }
