@@ -449,3 +449,168 @@ button.link:hover {
   width: 340px;
   margin-top: 8px;
 }
+.stack {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  align-content: start;
+}
+.points {
+  grid-column: 1 / -1;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.menu.lobby {
+  width: 640px;
+  max-height: 94vh;
+  overflow: auto;
+}
+.lobby header {
+  align-items: center;
+}
+.lobby header h2 {
+  flex: 1;
+}
+.lobby header h2 b {
+  color: var(--amber);
+  letter-spacing: 0.08em;
+  user-select: text;
+}
+.lobby .row > button {
+  flex: none;
+}
+.menu.lobby #link {
+  flex: 1;
+  width: auto;
+}
+.lobby p {
+  margin: 0;
+}
+.columns {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 24px;
+}
+.seats {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.seats li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+.seats button {
+  padding: 5px 10px;
+}
+.seat-no {
+  flex: none;
+  min-width: 56px;
+  color: var(--dim);
+}
+.seat-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seat-name.empty {
+  color: var(--dim);
+}
+.bare {
+  flex: 1;
+}
+.bare > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.bare select {
+  width: 100%;
+}
+.chat {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  width: 264px;
+  display: grid;
+  gap: 6px;
+  pointer-events: auto;
+}
+.chat > button {
+  justify-self: start;
+  background: var(--panel);
+}
+.chat form {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.chat input {
+  font: inherit;
+  width: 100%;
+  padding: 6px 9px;
+  color: var(--ink);
+  background: rgb(0 0 0 / 35%);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.log {
+  max-height: 190px;
+  overflow: auto;
+  user-select: text;
+}
+.line {
+  margin: 0 0 4px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.line b {
+  color: var(--amber);
+}
+.line.big {
+  font-size: 19px;
+}
+.folded {
+  pointer-events: none;
+}
+.folded > button {
+  pointer-events: auto;
+}
+.folded .log {
+  overflow: hidden;
+}
+.folded .line.old {
+  display: none;
+}
+.reactions {
+  display: flex;
+  justify-content: space-between;
+}
+.reactions button {
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  font-size: 17px;
+}
+@media (max-width: 1240px) {
+  .chat.folded,
+  .chat:not(.pinned) {
+    bottom: 124px;
+  }
+  .cover:has(.lobby) {
+    justify-items: end;
+    padding-right: 16px;
+  }
+}

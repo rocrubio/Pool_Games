@@ -1,0 +1,259 @@
+import type { Action, Play, ShotRequest, Snapshot } from '../game/matchCore';
+import { CLOTHS, type AimHelp, type Cloth } from '../game/settings';
+import { CUE } from '../physics/config';
+import type { Shot } from '../physics/types';
+import { BEST_OF, type BestOf } from '../rules/match';
+import type { Reds } from '../rules/racks';
+import type { Call, Game } from '../rules/types';
+
+/** Raise when messages change in a way older pages cannot read. */
+export const PROTOCOL = 1;
+export const MAX_PEOPLE = 4;
+export const SEATS = 4;
+export const NAME_LENGTH = 16;
+export const CHAT_LENGTH = 200;
+export const REACTIONS = ['👏', '🔥', '😮', '😂', '😬', '🎱', '👍', '💀'] as const;
+
+export interface RoomSetup {
+  game: Game;
+  bestOf: BestOf;
+  reds: Reds;
+  aimHelp: AimHelp;
+  cloth: Cloth;
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  connected: boolean;
+  host: boolean;
+}
+
+export interface RoomView {
+  code: string;
+  setup: RoomSetup;
+  people: Person[];
+  /** Lobby seats: person ids. Seats 1 and 3 play against 2 and 4. */
+  seats: (string | null)[];
+  /** During a match: who holds each seat of the match. */
+  players?: (string | null)[];
+}
+
+export interface AimPose {
+  shot: Shot;
+  cue: { x: number; y: number };
+}
+
+export type ToHost =
+  | { t: 'hello'; v: number; name: string; token?: string }
+  | { t: 'name'; name: string }
+  | { t: 'seat'; seat: number | null; person?: string }
+  | { t: 'setup'; setup: Partial<RoomSetup> }
+  | { t: 'start' }
+  | { t: 'lobby' }
+  | { t: 'free'; seat: number }
+  | { t: 'shot'; r: ShotRequest }
+  | { t: 'act'; a: Action }
+  | { t: 'aim'; pose: AimPose }
+  | { t: 'chat'; text: string }
+  | { t: 'react'; n: number }
+  | { t: 'ping' }
+  | { t: 'bye' };
+
+export type ToClient =
+  | { t: 'welcome'; v: number; you: string; token: string }
+  | { t: 'refused'; why: 'full' | 'version' | 'replaced' }
+  | { t: 'room'; room: RoomView }
+  | { t: 'snap'; snap: Snapshot }
+  | { t: 'play'; play: Play }
+  | { t: 'aim'; seat: number; pose: AimPose }
+  | { t: 'chat'; from: string; name: string; text: string }
+  | { t: 'react'; from: string; name: string; n: number }
+  | { t: 'pong' }
+  | { t: 'closed' };
+
+// --- reading messages from other people -----------------------------------------------------
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const num = (v: unknown, lo: number, hi: number): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+const int = (v: unknown, lo: number, hi: number): v is number =>
+  num(v, lo, hi) && Number.isInteger(v);
+const oneOf = <T>(v: unknown, list: readonly T[]): v is T => list.includes(v as T);
+
+/** Control characters and direction marks out, spaces collapsed, length limited. */
+export function cleanText(v: unknown, max: number): string {
+  if (typeof v !== 'string') return '';
+  const text = v
+    .slice(0, max * 4)
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return [...text].slice(0, max).join('');
+}
+
+function readShot(v: unknown): Shot | undefined {
+  if (!isObj(v)) return undefined;
+  const { angle, power, side, top, elevation } = v;
+  if (!num(angle, -1e4, 1e4) || !num(power, 0, 1)) return undefined;
+  if (!num(side, -1, 1) || !num(top, -1, 1) || !num(elevation, 0, CUE.maxElevation)) {
+    return undefined;
+  }
+  if (Math.hypot(side, top) > CUE.maxOffset + 1e-9) return undefined;
+  return { angle, power, side, top, elevation };
+}
+
+function readPoint(v: unknown): { x: number; y: number } | undefined {
+  return isObj(v) && num(v.x, -5, 5) && num(v.y, -5, 5) ? { x: v.x, y: v.y } : undefined;
+}
+
+function readCall(v: unknown): Call | undefined {
+  if (!isObj(v)) return undefined;
+  const c: Call = {};
+  if (v.ball !== undefined) {
+    if (!int(v.ball, 1, 21)) return undefined;
+    c.ball = v.ball;
+  }
+  if (v.pocket !== undefined) {
+    if (!int(v.pocket, 0, 5)) return undefined;
+    c.pocket = v.pocket;
+  }
+  if (v.safety === true) c.safety = true;
+  if (v.pushOut === true) c.pushOut = true;
+  return c;
+}
+
+const CHOICES = [
+  'accept',
+  'break-self',
+  'break-again',
+  'spot-continue',
+  'spot-kitchen',
+  'kitchen',
+  'play',
+  'hand-back',
+  'play-again',
+  'replace',
+  'cue-anywhere',
+] as const;
+
+function readAction(v: unknown): Action | undefined {
+  if (!isObj(v)) return undefined;
+  switch (v.k) {
+    case 'chalk':
+    case 'spot':
+    case 'claim':
+    case 'next':
+    case 'swap':
+      return { k: v.k };
+    case 'choose':
+      return oneOf(v.id, CHOICES) ? { k: 'choose', id: v.id } : undefined;
+    case 'ask':
+      return oneOf(v.what, ['rerack', 'concede', 'concede-frame'] as const)
+        ? { k: 'ask', what: v.what }
+        : undefined;
+    case 'answer':
+      return typeof v.yes === 'boolean' ? { k: 'answer', yes: v.yes } : undefined;
+    default:
+      return undefined;
+  }
+}
+
+export function readSetup(v: unknown): Partial<RoomSetup> | undefined {
+  if (!isObj(v)) return undefined;
+  const s: Partial<RoomSetup> = {};
+  if (oneOf(v.game, ['8-ball', '9-ball', 'cutthroat', 'snooker'] as const)) s.game = v.game;
+  if (oneOf(v.bestOf, BEST_OF)) s.bestOf = v.bestOf;
+  if (oneOf(v.reds, [15, 10, 6] as const)) s.reds = v.reds;
+  if (oneOf(v.aimHelp, [1, 2, 3, 4, 5] as const)) s.aimHelp = v.aimHelp;
+  if (typeof v.cloth === 'string' && Object.hasOwn(CLOTHS, v.cloth)) s.cloth = v.cloth as Cloth;
+  return s;
+}
+
+/** Longest message a guest may send. */
+const MAX_MESSAGE = 4000;
+
+/** Turns raw text from a guest into a message, or undefined if anything is wrong with it. */
+export function readToHost(raw: unknown): ToHost | undefined {
+  if (typeof raw !== 'string' || raw.length > MAX_MESSAGE) return undefined;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (!isObj(v)) return undefined;
+  switch (v.t) {
+    case 'hello': {
+      if (!int(v.v, 0, 1e6)) return undefined;
+      const token = typeof v.token === 'string' && v.token.length <= 64 ? v.token : undefined;
+      const name = cleanText(v.name, NAME_LENGTH);
+      return { t: 'hello', v: v.v, name, ...(token ? { token } : {}) };
+    }
+    case 'name':
+      return { t: 'name', name: cleanText(v.name, NAME_LENGTH) };
+    case 'seat': {
+      if (v.seat !== null && !int(v.seat, 0, SEATS - 1)) return undefined;
+      const person = typeof v.person === 'string' ? { person: v.person } : {};
+      return { t: 'seat', seat: v.seat, ...person };
+    }
+    case 'setup': {
+      const setup = readSetup(v.setup);
+      return setup && { t: 'setup', setup };
+    }
+    case 'free':
+      return int(v.seat, 0, SEATS - 1) ? { t: 'free', seat: v.seat } : undefined;
+    case 'start':
+    case 'lobby':
+    case 'ping':
+    case 'bye':
+      return { t: v.t };
+    case 'shot': {
+      if (!isObj(v.r)) return undefined;
+      const [shot, call, cue] = [readShot(v.r.shot), readCall(v.r.call), readPoint(v.r.cue)];
+      return shot && call && cue ? { t: 'shot', r: { shot, call, cue } } : undefined;
+    }
+    case 'act': {
+      const a = readAction(v.a);
+      return a && { t: 'act', a };
+    }
+    case 'aim': {
+      if (!isObj(v.pose)) return undefined;
+      const [shot, cue] = [readShot(v.pose.shot), readPoint(v.pose.cue)];
+      return shot && cue ? { t: 'aim', pose: { shot, cue } } : undefined;
+    }
+    case 'chat': {
+      const text = cleanText(v.text, CHAT_LENGTH);
+      return text ? { t: 'chat', text } : undefined;
+    }
+    case 'react':
+      return int(v.n, 0, REACTIONS.length - 1) ? { t: 'react', n: v.n } : undefined;
+    default:
+      return undefined;
+  }
+}
+
+const FROM_HOST = [
+  'welcome',
+  'refused',
+  'room',
+  'snap',
+  'play',
+  'aim',
+  'chat',
+  'react',
+  'pong',
+  'closed',
+];
+
+/** Messages from the host are trusted once they have the right shape at the top. */
+export function readToClient(raw: unknown): ToClient | undefined {
+  if (typeof raw !== 'string') return undefined;
+  try {
+    const v: unknown = JSON.parse(raw);
+    return isObj(v) && FROM_HOST.includes(v.t as string) ? (v as unknown as ToClient) : undefined;
+  } catch {
+    return undefined;
+  }
+}

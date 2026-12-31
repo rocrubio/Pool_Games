@@ -1,7 +1,18 @@
-import type { PoolGame, RuleId } from '../rules/types';
+import type { Game, RuleId } from '../rules/types';
 
 export type DiagramId =
-  'rack-8' | 'rack-9' | 'spotting' | 'three-ball' | 'push-out' | 'head-string';
+  | 'rack-8'
+  | 'rack-9'
+  | 'rack-cutthroat'
+  | 'rack-snooker'
+  | 'colour-spots'
+  | 'snookered'
+  | 'free-ball'
+  | 'miss'
+  | 'spotting'
+  | 'three-ball'
+  | 'push-out'
+  | 'head-string';
 
 export interface RuleEntry {
   /** Rule ids from the referee that this entry explains. */
@@ -12,12 +23,14 @@ export interface RuleEntry {
   diagram?: DiagramId;
 }
 
-export type RulesTab = 'basics' | PoolGame;
+export type RulesTab = 'basics' | Game;
 
 export const TABS: [RulesTab, string][] = [
   ['basics', 'Basics and controls'],
   ['8-ball', '8-ball'],
   ['9-ball', '9-ball'],
+  ['cutthroat', 'Cutthroat'],
+  ['snooker', 'Snooker'],
 ];
 
 const SCRATCH: Omit<RuleEntry, 'text'> = {
@@ -110,8 +123,15 @@ export const RULES: Record<RulesTab, RuleEntry[]> = {
     {
       ids: [],
       title: 'Matches',
-      text: 'A match is 1 frame or best of 3, 5 or 7. Who breaks first is random, and the break then alternates.',
+      text: 'A match is 1 frame or best of 3, 5 or 7. In cutthroat it is the first player to 1, 2, 3 or 4 frames. Who breaks first is random, and the break then alternates.',
       example: 'In a best of 5, the first side to win 3 frames wins the match.',
+    },
+    {
+      ids: [],
+      title: 'Playing online',
+      text: "One person creates a room and shares the code or link. Up to 4 people fit, players and watchers together. The room lives in the host's browser: if the host reloads the page, everyone reconnects. If a player drops out, the match waits for them. Press Enter to chat.",
+      example:
+        'Ana creates a room and sends the link. Bo opens it, sits down, and Ana starts a frame of snooker.',
     },
     DOUBLES,
     STALEMATE,
@@ -307,5 +327,266 @@ export const RULES: Record<RulesTab, RuleEntry[]> = {
     DOUBLES,
     STALEMATE,
     CONCEDE,
+  ],
+  cutthroat: [
+    {
+      ids: ['win'],
+      title: 'How to win',
+      text: 'Cutthroat is for exactly 3 players. Everyone owns five balls. Pocket the balls of the other two: the last player with a ball on the table wins. If one shot removes the last balls of everyone still in, the shooter wins. This is not an official game; these are common house rules.',
+      example:
+        'Only your 12 and the 4 of another player are left. You pot the 4 and win the frame.',
+    },
+    {
+      ids: [],
+      title: 'Rack',
+      text: 'A tight triangle with its tip on the foot spot. The 1, the 6 and the 11 are in the three corners. The rest is random.',
+      example: 'The 6 is at the tip, and the 1 and the 11 are in the back corners.',
+      diagram: 'rack-cutthroat',
+    },
+    {
+      ids: ['groups'],
+      title: 'Who owns which balls',
+      text: 'Whoever breaks owns 1 to 5, the next player 6 to 10 and the third 11 to 15. The break moves to the next player every frame, so the groups move too.',
+      example: 'Bo breaks this frame and owns 1 to 5. Cy has 6 to 10 and Ana 11 to 15.',
+    },
+    {
+      ids: ['break'],
+      title: 'Break',
+      text: 'Break from behind the head string. You may hit any ball first. A ball must be pocketed or at least 4 balls must reach a rail. Otherwise the balls are racked again and the same player breaks again. A foul on the break counts like any other foul.',
+      example:
+        'You hit softly and only 3 balls reach a rail. The rack is set again and you break again.',
+    },
+    {
+      ids: ['continue'],
+      title: 'Turns',
+      text: 'You keep shooting while each legal shot pockets at least one ball of another player. Nothing is called.',
+      example:
+        'You own 6 to 10. You pot the 2, so you shoot again. Then you miss and the next player shoots.',
+    },
+    {
+      ids: ['own-ball'],
+      title: 'Pocketing your own ball',
+      text: 'Your own balls that drop stay down. If only your own drop, your turn ends, but it is not a foul.',
+      example: 'You hit the 3 and it knocks your own 8 in. The 8 is gone and the turn passes.',
+    },
+    {
+      ids: ['wrong-ball'],
+      title: 'Wrong ball first',
+      text: 'After the break the first ball you hit must belong to another player. Hitting your own first, or nothing at all, is a foul.',
+      example: 'You own 11 to 15 and the cue ball clips the 14 before the 5. Foul.',
+    },
+    {
+      ...SCRATCH,
+      text: 'If the cue ball is pocketed or leaves the table, it is a foul. The next player has ball in hand anywhere.',
+    },
+    NO_RAIL,
+    {
+      ids: ['off-table'],
+      title: 'Ball off the table',
+      text: 'Sending a ball off the table is a foul. A ball of another player comes back to the table; your own stays out.',
+      example:
+        'You send the 9 of another player to the floor. The 9 is spotted and the turn passes.',
+    },
+    DOUBLE_HIT,
+    {
+      ids: ['spot-back'],
+      title: 'What a foul costs',
+      text: 'Balls of other players that dropped on the foul shot come back. On top of that, each opponent gets one more of their pocketed balls back, if they have one. The next player has ball in hand anywhere.',
+      example:
+        'You pot the 7 and scratch. The 7 comes back, and each opponent also recovers one ball lost earlier.',
+      diagram: 'spotting',
+    },
+    {
+      ids: ['out'],
+      title: 'Out of the frame',
+      text: 'A player with no balls left is out and skipped. If a foul brings a ball of theirs back, they are in again.',
+      example: 'Bo has no balls left. Cy scratches, Bo gets the 8 back and plays again.',
+    },
+    {
+      ids: ['placement', 'head-string'],
+      title: 'Placing the cue ball',
+      text: 'On the break the cue ball must start behind the head string. After a foul it goes anywhere. The game only lets you put it in legal places.',
+      example: 'You drag the cue ball over the head string before the break. It stops at the line.',
+      diagram: 'head-string',
+    },
+    STALEMATE,
+    {
+      ids: ['concede'],
+      title: 'Conceding',
+      text: 'A player can give up the match. Their balls leave the table and the other two play on. If only one player remains, that player wins the match.',
+      example: 'Cy has to go and concedes. Ana and Bo finish the match without the balls of Cy.',
+    },
+  ],
+  snooker: [
+    {
+      ids: ['win'],
+      title: 'How to win',
+      text: 'Score more points than the other side before the table is cleared. Red is worth 1, yellow 2, green 3, brown 4, blue 5, pink 6 and black 7. Fouls give points to the opponent.',
+      example: 'You lead 52 to 40 when the black drops. The frame is yours.',
+    },
+    {
+      ids: [],
+      title: 'Table and rack',
+      text: 'The reds form a triangle right behind the pink without touching it. Yellow, brown and green stand on the baulk line, blue in the middle, pink and black towards the top. You can play with 15, 10 or 6 reds: 5, 4 or 3 rows. With 10 reds nothing else changes.',
+      example: 'With 6 reds the triangle has only 3 rows, so frames are much shorter.',
+      diagram: 'rack-snooker',
+    },
+    {
+      ids: ['from-d'],
+      title: 'Playing from the D',
+      text: 'The first shot, and any shot after the cue ball was potted or left the table, is played from the D. The cue ball may stand on its lines or inside and can be played in any direction. Playing from outside is a foul worth the ball on, at least 4.',
+      example:
+        'Your opponent pots the cue ball. You place it inside the D and may even play backwards.',
+    },
+    {
+      ids: ['red-then-colour'],
+      title: 'Red, then colour',
+      text: 'Pot a red, then a colour, then a red again, and so on. A potted red stays down and a colour comes back. Several reds in one shot count 1 each. When you pot nothing, the turn passes.',
+      example: 'Red, black, red, blue, and then a miss: 1 + 7 + 1 + 5 is a break of 14.',
+    },
+    {
+      ids: [],
+      title: 'Naming the colour',
+      text: 'After a red you must play one certain colour. The game picks the one you aim at and shows a ring around it. Click another colour to change it before you shoot.',
+      example:
+        'Pink and black are close together. You click the black, so hitting the pink first is a foul.',
+    },
+    {
+      ids: ['clearance'],
+      title: 'Clearing the colours',
+      text: 'After the last red and the colour that follows it, pot the colours from the lowest to the highest value. Now they stay down.',
+      example:
+        'The last red and a black are down, and the black came back. Yellow is next, then green.',
+    },
+    {
+      ids: [],
+      title: 'Colours go back to their spots',
+      text: 'A colour returns to its own spot. If that is taken, it goes to the free spot with the highest value. If every spot is taken, it goes as close as possible to its own spot, towards the top cushion, without touching a ball.',
+      example:
+        'The pink rolled onto the black spot. You pot the black, and it goes to the pink spot.',
+      diagram: 'colour-spots',
+    },
+    {
+      ids: ['cue-ball'],
+      title: 'Cue ball potted, off the table or hitting nothing',
+      text: 'These are fouls worth the value of the ball on, at least 4. After a potted cue ball the next shot is played from the D.',
+      example: 'You pot the blue as named, but the cue ball follows it in. Your opponent gets 5.',
+    },
+    {
+      ids: ['not-on'],
+      title: 'Ball that is not on',
+      text: 'Hitting a wrong ball first, or potting one that is not on, is a foul. It costs the higher value of the ball on and the ball involved, at least 4 and at most 7. Only the most expensive foul of a shot counts, and nothing is scored from that shot. Points from before stay.',
+      example: 'Red is on, but you hit the pink first. Your opponent gets 6.',
+    },
+    {
+      ids: ['off-table'],
+      title: 'Ball off the table',
+      text: 'Sending a ball off the table costs the higher value of that ball and the ball on, at least 4. A red stays out, a colour goes back to its spot.',
+      example:
+        'The black flies off while you play a red. Your opponent gets 7 and the black is spotted.',
+    },
+    {
+      ids: ['two-balls'],
+      title: 'Two balls at once',
+      text: 'Hitting two balls at the same moment is a foul, unless both are reds when red is on, or a free ball together with a ball on. It costs the higher value of the two, at least 4.',
+      example:
+        'Blue is on and the cue ball touches the blue and the black at the same moment. That is 7 away.',
+    },
+    {
+      ...DOUBLE_HIT,
+      text: `${DOUBLE_HIT.text.replace(' If the two balls are touching, you may play into the ball.', '')} It costs the higher value of the ball on and the ball involved, at least 4.`,
+      example:
+        'The cue ball is 3 mm from the green and you shoot straight at it. The tip would hit twice, so it is a foul.',
+    },
+    {
+      ids: ['touching', 'push'],
+      title: 'Touching ball',
+      text: 'The game tells you when the cue ball touches another ball. You must play away without moving it. Moving it is a push, a foul worth the higher value of the ball on and that ball, at least 4. If the touching ball is on, you do not have to hit anything else.',
+      example:
+        'The cue ball rests against a red and red is on. You roll it gently away, and that is a legal shot.',
+    },
+    {
+      ids: ['jump'],
+      title: 'Jump shot',
+      text: 'The cue ball may not go over a ball. It costs the value of the ball on, at least 4. It is not a jump if the cue ball first hits a ball and then hops over it by accident.',
+      example:
+        'You raise the cue and clear the brown to reach a red. In snooker that is a foul worth 4.',
+    },
+    {
+      ids: ['seven'],
+      title: 'Fouls worth 7',
+      text: 'Playing at reds in two shots in a row costs 7. So does a foul after a red before any colour was named.',
+      example: 'You pot a red and then shoot at another red. Your opponent gets 7.',
+    },
+    {
+      ids: ['after-foul'],
+      title: 'After a foul',
+      text: 'The opponent gets the points and chooses: play from where the balls are, or make the same player shoot again.',
+      example: 'You foul, but the table is a mess. Your opponent tells you to shoot again.',
+    },
+    {
+      ids: ['free-ball'],
+      title: 'Snookered and free ball',
+      text: 'You are snookered when you cannot reach both edges of any ball on in a straight line. If that happens right after a foul, you have a free ball: name any other ball and it counts as the ball on, with its value. If it drops, it goes back to its spot. You must hit it first, or together with a ball on. You may not leave the opponent snookered behind it, except when only pink and black remain. If you make the opponent shoot again, there is no free ball.',
+      example:
+        'After a foul the green hides every red. You name the green, pot it for 1 point, and then play a colour.',
+      diagram: 'free-ball',
+    },
+    {
+      ids: [],
+      title: 'What counts as snookered',
+      text: 'Both edges of a ball on must be free. If only one edge can be hit, you are snookered. With the cue ball in hand, it must be true from every point of the D.',
+      example:
+        'You can clip the left side of the red, but the brown covers the right side. Snookered.',
+      diagram: 'snookered',
+    },
+    {
+      ids: ['miss'],
+      title: 'Foul and a miss',
+      text: 'If you fail to hit a ball on first, the referee calls a miss. The opponent gets one more option: all balls go back and you shoot again. There is no miss if a side needed penalty points to win before or after the shot, or if the ball could not be reached at all.',
+      example:
+        'You try to escape off two cushions and hit nothing. Your opponent has the balls put back, and you try again.',
+      diagram: 'miss',
+    },
+    {
+      ids: ['miss-frame'],
+      title: 'Three misses with a clear path',
+      text: 'If you could hit a ball on full in a straight line and you miss twice in a row from that position, you are warned. A third miss loses the frame. The count ends when someone plays from where the balls are.',
+      example:
+        'You try a very thin safety twice and miss both. Now hit the red fuller, or you lose the frame.',
+    },
+    {
+      ids: ['black-end'],
+      title: 'End of the frame',
+      text: 'When only the black is left, the first pot or foul ends the frame. If the scores are then level, the black goes back to its spot, chance decides who plays from the D, and the next pot or foul decides.',
+      example: 'You pot the black and it is 60 to 60. The black returns, and whoever pots it wins.',
+    },
+    {
+      ids: ['claim'],
+      title: 'Claiming the frame',
+      text: 'If only the black is left and you lead by more than 7, you may claim the frame when it is your turn.',
+      example: 'You lead by 12 with only the black left. Press "Claim the frame" and it is over.',
+    },
+    {
+      ids: ['six-reds'],
+      title: 'Special rules with 6 reds',
+      text: 'After 4 misses in a row from the same position you are warned. After a fifth, the balls are not put back again: the opponent plays, makes you play, or takes the cue ball anywhere on the table. That last option is not given if penalty points are needed. Also, after a red you may not leave the opponent snookered behind the colour you named.',
+      example:
+        'You pot a red, name the brown and roll up behind it so no red can be seen. That is a foul.',
+    },
+    DOUBLES,
+    {
+      ids: [],
+      title: 'Doubles after a foul',
+      text: 'When a side is told to shoot again, the same player shoots, not the partner.',
+      example: 'Ana fouls and the opponents say "shoot again". Ana plays, not Cy.',
+    },
+    STALEMATE,
+    {
+      ids: ['concede'],
+      title: 'Conceding',
+      text: 'You can give up the match at any time. You can give up a single frame only when you need penalty points to win it. In doubles both partners must agree.',
+      example: 'You are 40 behind with 27 points left on the table. You may concede the frame.',
+    },
   ],
 };

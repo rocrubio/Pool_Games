@@ -43,10 +43,11 @@ export function judgeNine(
 
   const spotNine = (): Ball[] => spotBall(table, after, NINE);
   const base: FrameState = { ...s, phase: 'play', placement: 'none', pushOutAllowed: false };
-  const count = (n: number): [number, number] => (s.team === 0 ? [n, s.fouls[1]] : [s.fouls[0], n]);
+  const count = (n: number): [number, number] =>
+    s.team === 0 ? [n, s.fouls[1]!] : [s.fouls[0]!, n];
 
   if (fouls.length) {
-    const n = s.fouls[s.team] + 1;
+    const n = s.fouls[s.team]! + 1;
     const text = fouls.map((f) => f.text).join(' ');
     const balls = nineDown || r.off.includes(NINE) ? spotNine() : after;
     if (n >= 3) {

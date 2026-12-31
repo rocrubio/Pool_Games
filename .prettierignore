@@ -3,3 +3,4 @@ package-lock.json
 SPEC.md
 test-results
 playwright-report
+dist-e2e

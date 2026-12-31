@@ -23,7 +23,7 @@ export function canClaimEight(s: FrameState, balls: readonly Ball[]): boolean {
 export function legalEight(s: FrameState, balls: readonly Ball[], call?: Call): number[] {
   if (s.phase === 'break') return on(balls, () => true);
   if (s.groups) {
-    const mine = inGroup(balls, s.groups[s.team]);
+    const mine = inGroup(balls, s.groups[s.team]!);
     return mine.length ? mine : [EIGHT];
   }
   const rest = on(balls, (id) => id !== EIGHT);

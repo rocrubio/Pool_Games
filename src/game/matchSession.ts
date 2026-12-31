@@ -1,69 +1,156 @@
 import { canPlace } from '../physics/geometry';
-import { playShot, type ShotOutcome } from '../physics/shot';
-import { wearChalk } from '../physics/strike';
-import { getTable, type Table } from '../physics/table';
-import { makeBall, type Ball, type Shot } from '../physics/types';
+import type { Table } from '../physics/table';
+import { getTable } from '../physics/table';
+import { makeBall, type Ball } from '../physics/types';
+import { aimRay } from '../physics/predict';
 import { obviousCall } from '../rules/autoCall';
 import {
   activeSeat,
   callableBalls,
-  choose,
-  concede,
-  judge,
+  canClaimFrame,
+  canConcedeFrame,
   needsCall,
-  nextFrame,
+  needsColour,
   placementAllows,
-  rerack,
-  spotNearest,
   spotRequest,
-  startMatch,
-  swapOrder,
   type MatchConfig,
   type MatchState,
 } from '../rules/match';
-import type { Call, ChoiceId, Team, Verdict } from '../rules/types';
+import { tableFor } from '../rules/racks';
+import type { Call, Team } from '../rules/types';
+import {
+  MatchCore,
+  type Action,
+  type Play,
+  type ShotRequest,
+  type Snapshot,
+  type Vote,
+} from './matchCore';
 
-/** A refereed match played on one computer. */
+/** Where a player's requests go: the engine on this computer, or the host of a room. */
+export interface MatchLink {
+  shoot(r: ShotRequest): void;
+  act(a: Action, team?: Team): void;
+}
+
+/** One player's view of a match, plus what they are lining up. */
 export class MatchSession {
-  readonly table: Table = getTable('pool');
-  state: MatchState;
-  verdict: Verdict | undefined;
+  readonly table: Table;
+  /** The table as shown, with the cue ball where the player is placing it. */
+  balls: Ball[];
   call: Call = {};
+  names: string[] = [];
+  /** Seats played from this computer. */
+  mine: number[] = [];
+  /** Someone is missing, so nobody can play. */
+  paused = false;
+  /** A shot was sent and the host has not answered yet. */
+  sent = false;
   /** True once the player has picked the ball or pocket by hand. */
   private pickedBall = false;
   private pickedPocket = false;
-  private tips: number[];
 
   constructor(
-    config: MatchConfig,
-    readonly names: string[],
-    seed: number,
+    private snap: Snapshot,
+    readonly link: MatchLink,
   ) {
-    this.state = startMatch(this.table, config, seed);
-    this.tips = names.map(() => 1);
+    this.table = getTable(tableFor(snap.match.config.game));
+    this.balls = snap.match.balls;
   }
 
-  get balls(): Ball[] {
-    return this.state.balls;
+  /** Returns true if the match itself changed. */
+  load(s: Snapshot): boolean {
+    const before = this.snap;
+    this.snap = s;
+    this.sent = false;
+    // Chalking or a question should not undo a placement or a call.
+    if (JSON.stringify(s.match) === JSON.stringify(before.match)) return false;
+    this.balls = s.match.balls;
+    this.clearCall();
+    return true;
+  }
+
+  /** Equal on two screens only if balls, scores and turn are exactly equal. */
+  get fingerprint(): string {
+    let hash = 0x811c9dc5;
+    for (const c of JSON.stringify(this.state))
+      hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193);
+    return (hash >>> 0).toString(16);
+  }
+
+  get state(): MatchState {
+    return this.snap.match;
+  }
+  get verdict(): Snapshot['verdict'] {
+    return this.snap.verdict;
+  }
+  get vote(): Vote | undefined {
+    return this.snap.vote;
   }
   get seat(): number {
     return activeSeat(this.state);
   }
   get chalk(): number {
-    return this.tips[this.seat]!;
+    return this.snap.tips[this.seat]!;
   }
-  /** Whether the player at the table may aim now. */
-  get canPlay(): boolean {
+  /** The match waits for a shot, from anyone. */
+  get aiming(): boolean {
     return this.state.frame.phase === 'break' || this.state.frame.phase === 'play';
+  }
+  /** The first shot of a rack comes next. */
+  get opening(): boolean {
+    const { frame, balls } = this.state;
+    if (frame.phase === 'break') return true;
+    const k = frame.snooker;
+    return (
+      !!k &&
+      frame.phase === 'play' &&
+      frame.placement === 'd' &&
+      !k.decider &&
+      k.points[0] + k.points[1] === 0 &&
+      balls.every((b) => b.state === 'on')
+    );
+  }
+  /** It is this computer's turn to shoot. */
+  get canPlay(): boolean {
+    return this.aiming && this.isMine && !this.paused && !this.sent && !this.vote;
+  }
+  get isMine(): boolean {
+    return this.mine.includes(this.seat);
+  }
+  /** The seat on this computer that has to answer a question. */
+  get mustAnswer(): boolean {
+    return !!this.vote?.waiting.some((s) => this.mine.includes(s));
   }
   get inHand(): boolean {
     return this.canPlay && this.state.frame.placement !== 'none';
   }
+  /** 8-ball: ball and pocket. */
   get needsCall(): boolean {
     return needsCall(this.state.frame);
   }
+  /** Anything can be called or nominated by clicking a ball. */
+  get mayNominate(): boolean {
+    return this.canPlay && callableBalls(this.state).length > 0;
+  }
   get spotOffer(): number | undefined {
     return spotRequest(this.table, this.state);
+  }
+  get canClaim(): boolean {
+    return canClaimFrame(this.state);
+  }
+  /** The team that would concede: ours online, the one at the table on a shared screen. */
+  get myTeam(): Team {
+    const { frame, config } = this.state;
+    const atTable = frame.choice?.team ?? frame.team;
+    if (config.teams[atTable]!.some((s) => this.mine.includes(s))) return atTable;
+    return config.teams.findIndex((t) => t.some((s) => this.mine.includes(s)));
+  }
+  get canConcedeFrame(): boolean {
+    return this.myTeam >= 0 && canConcedeFrame(this.state, this.myTeam);
+  }
+  get online(): boolean {
+    return this.mine.length < this.names.length;
   }
 
   ball(id: number): Ball | undefined {
@@ -71,38 +158,46 @@ export class MatchSession {
   }
 
   teamName(t: Team): string {
-    return this.state.config.teams[t].map((s) => this.names[s]).join(' & ');
+    return this.state.config.teams[t]!.map((s) => this.names[s]).join(' & ');
   }
 
   applyChalk(): void {
-    this.tips[this.seat] = 1;
+    this.link.act({ k: 'chalk' });
   }
 
   canMove(id: number, x: number, y: number): boolean {
     return (
       id === 0 &&
-      placementAllows(this.table, this.state.frame, x) &&
+      placementAllows(this.table, this.state.frame, x, y) &&
       canPlace(this.table, this.balls, 0, x, y)
     );
   }
 
   move(id: number, x: number, y: number): boolean {
     if (!this.canMove(id, x, y)) return false;
-    const balls = this.balls.map((b) => (b.id === 0 ? makeBall(0, x, y) : b));
-    this.state = { ...this.state, balls };
+    this.balls = this.balls.map((b) => (b.id === 0 ? makeBall(0, x, y) : b));
     return true;
   }
 
   // --- calls ----------------------------------------------------------------------------
 
   callable(id: number): boolean {
-    return this.needsCall && callableBalls(this.state).includes(id);
+    return this.mayNominate && callableBalls(this.state).includes(id);
   }
 
   /** Keeps the suggested call in step with the aim until the player picks one. */
   suggest(angle: number): void {
-    if (!this.needsCall || (this.pickedBall && this.pickedPocket)) return;
+    if (!this.mayNominate) return;
     const allowed = callableBalls(this.state);
+    if (!this.needsCall) {
+      if (this.pickedBall) return;
+      const target = aimRay(this.table, this.balls, angle)?.target;
+      if (target !== undefined && allowed.includes(target)) this.call = { ball: target };
+      // Looking past the balls keeps a colour chosen, but a free ball must be aimed at.
+      else if (!needsColour(this.state.frame)) this.call = {};
+      return;
+    }
+    if (this.pickedBall && this.pickedPocket) return;
     const hit = obviousCall(this.table, this.balls, angle, allowed);
     const next: Call = { ...this.call };
     if (!this.pickedBall) next.ball = hit?.ball;
@@ -142,6 +237,9 @@ export class MatchSession {
 
   /** Why the shot cannot be played yet, if anything is missing. */
   missing(): string | undefined {
+    if (needsColour(this.state.frame) && this.call.ball === undefined) {
+      return 'Click the colour you are playing';
+    }
     if (!this.needsCall || this.call.safety) return undefined;
     if (this.call.ball === undefined)
       return 'Click the ball you are calling, or press S for safety';
@@ -151,52 +249,35 @@ export class MatchSession {
     return undefined;
   }
 
-  // --- play -----------------------------------------------------------------------------
-
-  /** Simulates the shot. The table changes only when `settle` is called. */
-  shoot(shot: Shot, seed: number): ShotOutcome {
-    const outcome = playShot(this.table, this.balls, { shot, chalk: this.chalk, seed });
-    this.tips[this.seat] = wearChalk(this.chalk, shot);
-    return outcome;
-  }
-
-  settle(shot: Shot, outcome: ShotOutcome): Verdict {
-    const r = judge(this.table, this.state, shot, outcome, this.call);
-    this.state = r.match;
-    this.verdict = r.verdict;
-    this.clearCall();
-    return r.verdict;
-  }
-
-  choose(id: ChoiceId, seed: number): void {
-    this.state = choose(this.table, this.state, id, seed);
-    this.clearCall();
-  }
-
-  spotNearest(): void {
-    this.state = spotNearest(this.table, this.state);
-  }
-  rerack(seed: number): void {
-    this.state = rerack(this.table, this.state, seed);
-    this.verdict = undefined;
-    this.clearCall();
-  }
-  concede(): void {
-    const { frame } = this.state;
-    this.state = concede(this.state, frame.choice?.team ?? frame.team);
-  }
-  nextFrame(seed: number): void {
-    this.state = nextFrame(this.table, this.state, seed);
-    this.tips = this.tips.map(() => 1);
-    this.verdict = undefined;
-    this.clearCall();
-  }
-  swapOrder(team: Team): void {
-    this.state = swapOrder(this.state, team);
-  }
-
   private clearCall(): void {
     this.call = {};
     this.pickedBall = this.pickedPocket = false;
   }
+}
+
+/** A match where everyone plays on this computer. */
+export function localMatch(
+  config: MatchConfig,
+  names: string[],
+  seed: () => number,
+  news: { play(p: Play): void; snap(s: Snapshot): void },
+): MatchSession {
+  const core = MatchCore.start(config, seed());
+  const session = new MatchSession(core.snapshot, {
+    shoot: (r) => {
+      const play = core.shoot(activeSeat(core.match), r, seed());
+      if (play) news.play(play);
+    },
+    act: (a, team) => {
+      const seat = team === undefined ? activeSeat(core.match) : core.match.config.teams[team]![0]!;
+      core.act(seat, a, seed());
+      // The players sit together, so one "yes" speaks for all of them.
+      for (const s of core.snapshot.vote?.waiting ?? [])
+        core.act(s, { k: 'answer', yes: true }, seed());
+      news.snap(core.snapshot);
+    },
+  });
+  session.names = names;
+  session.mine = names.map((_, i) => i);
+  return session;
 }

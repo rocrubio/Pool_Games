@@ -1,5 +1,6 @@
 import type { Table } from '../physics/table';
 import { makeBall, type Ball } from '../physics/types';
+import { COLOUR_NAMES, snookerSpots } from './racks';
 
 const TOUCH = 1e-9;
 /** A spotted ball touches object balls in its way, but never the cue ball. */
@@ -28,4 +29,30 @@ export function spotBall(table: Table, balls: readonly Ball[], id: number): Ball
     up.sort((a, b) => b - a).find((v) => !blocked(v)) ??
     foot;
   return balls.map((b) => (b.id === id ? makeBall(id, x, 0) : b));
+}
+
+/** Puts a snooker colour on its own spot, or where the rules send it when that is taken. */
+export function spotColour(table: Table, balls: readonly Ball[], id: number): Ball[] {
+  const R = table.spec.ballRadius;
+  const others = balls.filter((b) => b.id !== id && b.state === 'on');
+  const free = (p: { x: number; y: number }) =>
+    others.every((b) => Math.hypot(b.x - p.x, b.y - p.y) > 2 * R + CUE_GAP / 2);
+  const put = (p: { x: number; y: number }) =>
+    balls.map((b) => (b.id === id ? makeBall(id, p.x, p.y) : b));
+
+  const spots = snookerSpots();
+  const own = spots[COLOUR_NAMES[id - 16]!];
+  if (free(own)) return put(own);
+  for (const name of [...COLOUR_NAMES].reverse()) if (free(spots[name])) return put(spots[name]);
+
+  const step = 0.0005;
+  const end = table.halfL - R;
+  for (let x = own.x; x <= end; x += step) if (free({ x, y: own.y })) return put({ x, y: own.y });
+  for (let x = own.x; x >= -end; x -= step) if (free({ x, y: 0 })) return put({ x, y: 0 });
+  return put(own);
+}
+
+/** Spots several colours: the highest value goes first when spots are taken. */
+export function spotColours(table: Table, balls: readonly Ball[], ids: number[]): Ball[] {
+  return [...ids].sort((a, b) => b - a).reduce((all, id) => spotColour(table, all, id), [...balls]);
 }

@@ -50,6 +50,52 @@ function table(): SVGElement[] {
   return out;
 }
 
+/** Snooker table from above, baulk end on the left, in the same frame. */
+function snookerTable(): SVGElement[] {
+  const line = { stroke: '#f3e9d8', 'stroke-opacity': 0.6, fill: 'none' };
+  const out = [
+    s('rect', { x: 0, y: 0, width: 260, height: 140, rx: 8, fill: '#57291a' }),
+    s('rect', { x: 10, y: 10, width: 240, height: 120, fill: '#2f8a5d' }),
+    s('path', { d: `M${BAULK} 10V130`, ...line }),
+    s('path', { d: `M${BAULK} ${70 - D}A${D} ${D} 0 0 0 ${BAULK} ${70 + D}`, ...line }),
+  ];
+  for (const x of [10, 130, 250]) {
+    for (const y of [10, 130]) out.push(s('circle', { cx: x, cy: y, r: 5, fill: '#0b0706' }));
+  }
+  return out;
+}
+const BAULK = 60;
+const D = 20;
+
+/** `value` 0 is the cue ball, 1 a red and 2 to 7 the colours. */
+const snookerBall = (x: number, y: number, value: number, r = 5): SVGElement =>
+  s('circle', {
+    cx: x,
+    cy: y,
+    r,
+    fill: value ? ballColour('snooker', value === 1 ? 1 : value + 14) : '#f4efe2',
+    stroke: '#0008',
+  });
+const COLOURS: [number, number, number][] = [
+  [BAULK, 70 + D, 2],
+  [BAULK, 70 - D, 3],
+  [BAULK, 70, 4],
+  [130, 70, 5],
+  [190, 70, 6],
+  [228, 70, 7],
+];
+const colours = (...values: number[]): SVGElement[] =>
+  COLOURS.filter(([, , v]) => values.includes(v)).map(([x, y, v]) => snookerBall(x, y, v));
+
+const sight = (d: string): SVGElement =>
+  s('path', {
+    d,
+    stroke: '#f3e9d8',
+    'stroke-opacity': 0.8,
+    'stroke-dasharray': '3 3',
+    fill: 'none',
+  });
+
 const arrow = (d: string): SVGElement =>
   s('path', { d, stroke: '#ffb648', 'stroke-width': 2, fill: 'none', 'stroke-dasharray': '5 3' });
 
@@ -66,6 +112,84 @@ const DRAW: Record<DiagramId, () => [string, SVGElement[]]> = {
       ...table(),
       ...rack([[1], [9, 2], [3, 8, 10], [11, 7, 14, 4], [5, 13, 15, 6, 12]], 190),
       label(190, 122, 'tip on the foot spot'),
+    ],
+  ],
+  'rack-cutthroat': () => [
+    'Cutthroat rack: 6, 1 and 11 in the three corners',
+    [
+      ...table(),
+      ...rack([[6], [9, 2], [3, 8, 10], [5, 7, 14, 4], [1, 13, 15, 12, 11]], 190),
+      label(190, 122, '1, 6 and 11 in the corners'),
+    ],
+  ],
+  'rack-snooker': () => [
+    'Snooker table at the start: colours on their spots and 15 reds behind the pink',
+    [
+      ...snookerTable(),
+      ...[0, 1, 2, 3, 4].flatMap((i) =>
+        Array.from({ length: i + 1 }, (_, k) =>
+          snookerBall(198 + i * 4.8, 70 + (k - i / 2) * 5.6, 1, 2.8),
+        ),
+      ),
+      ...COLOURS.map(([x, y, v]) => snookerBall(v === 7 ? 236 : x, y, v, v === 6 ? 4 : 5)),
+      label(BAULK + 8, 48, 'green 3', 'start'),
+      label(BAULK + 8, 73, 'brown 4', 'start'),
+      label(BAULK + 8, 98, 'yellow 2', 'start'),
+      label(130, 58, 'blue 5'),
+      label(180, 60, 'pink 6'),
+      label(232, 104, 'black 7'),
+      label(33, 73, 'D'),
+    ],
+  ],
+  'colour-spots': () => [
+    'The pink stands on the black spot, so the potted black goes to the pink spot',
+    [
+      ...snookerTable(),
+      ...colours(2, 3, 4, 5),
+      snookerBall(228, 70, 6),
+      snookerBall(190, 70, 7),
+      arrow('M243 18Q196 20 191 60'),
+      label(224, 52, 'spot taken'),
+      label(178, 92, 'highest free spot'),
+    ],
+  ],
+  snookered: () => [
+    'The brown covers one edge of the red, so the red cannot be hit on both sides',
+    [
+      ...snookerTable(),
+      sight('M70 90L196 53'),
+      sight('M70 90L132 78'),
+      snookerBall(70, 90, 0),
+      snookerBall(136, 80, 4, 6),
+      snookerBall(200, 60, 1, 6),
+      label(170, 46, 'this edge is free'),
+      label(150, 104, 'this edge is blocked'),
+      label(70, 107, 'cue ball'),
+    ],
+  ],
+  'free-ball': () => [
+    'After a foul the green hides the only red. The player names the green and may pot it',
+    [
+      ...snookerTable(),
+      sight('M60 100L100 85'),
+      snookerBall(60, 100, 0),
+      snookerBall(106, 83, 3, 6),
+      snookerBall(178, 57, 1, 6),
+      arrow('M112 78L129 20'),
+      label(178, 45, 'red is on but hidden'),
+      label(150, 104, 'green is the free ball'),
+    ],
+  ],
+  miss: () => [
+    'The cue ball goes round the blue off a cushion but passes the red. It can be put back',
+    [
+      ...snookerTable(),
+      snookerBall(66, 70, 0),
+      snookerBall(120, 70, 5, 6),
+      snookerBall(190, 70, 1, 6),
+      arrow('M70 75L110 126L166 54'),
+      label(186, 46, 'missed the red'),
+      label(66, 58, 'back to here'),
     ],
   ],
   'rack-9': () => [

@@ -97,3 +97,42 @@ test('8-ball: break options, calling a ball and pocket, safety, concede', async 
   await page.getByRole('button', { name: 'Practice' }).click();
   await expect(page.locator('#edit')).toBeVisible();
 });
+
+test('snooker: foul options, free choice of who shoots, rules link', async ({ page }) => {
+  await page.getByLabel('Game').selectOption('snooker');
+  await page.getByLabel('Reds').selectOption('6 reds');
+  await page.getByRole('button', { name: 'Start match' }).click();
+  await expect(page.locator('#hint')).toContainText('inside the D');
+  await expect(page.locator('#snooker')).toHaveText('Break 0 · 75 left · On: a red');
+  await page.mouse.move(640, 200);
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.press('Space');
+  await expect(page.locator('.choice button')).toHaveText(
+    ['I shoot', 'They shoot again', 'Put the balls back, they shoot again'],
+    { timeout: 40_000 },
+  );
+  expect((await page.locator('.points').allTextContents()).sort()).toEqual([
+    '0 points',
+    '4 points',
+  ]);
+  await page.locator('.practice').getByRole('button', { name: 'Why?' }).click();
+  await expect(page.getByRole('tab', { name: 'Snooker' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('article.target h3')).toHaveText('Foul and a miss');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Put the balls back' }).click();
+  await expect(page.locator('#hint')).toContainText('inside the D');
+});
+
+test('cutthroat: three players, one concedes and two go on', async ({ page }) => {
+  await page.getByLabel('Game').selectOption('cutthroat');
+  await expect(page.getByLabel('Player 4')).toBeHidden();
+  await page.getByRole('button', { name: 'Start match' }).click();
+  await expect(page.locator('.team')).toHaveCount(3);
+  await expect(page.locator('.chips i')).toHaveCount(15);
+  await page.getByRole('button', { name: 'Concede' }).click();
+  await page.getByRole('button', { name: 'Yes, concede' }).click();
+  await expect(page.locator('.chips i')).toHaveCount(10);
+  await page.getByRole('button', { name: 'Concede' }).click();
+  await page.getByRole('button', { name: 'Yes, concede' }).click();
+  await expect(page.locator('.choice')).toContainText('won the match');
+});

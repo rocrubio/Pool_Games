@@ -59,7 +59,10 @@ export class Controls {
 
   private readonly down = (e: PointerEvent): void => {
     if (!this.on.enabled()) return;
-    (document.activeElement as HTMLElement | null)?.blur();
+    const focus = document.activeElement as HTMLElement | null;
+    focus?.blur();
+    // A click that only leaves the chat must not shoot.
+    if (focus?.matches('input')) return;
     this.travel = 0;
     this.lastX = e.clientX;
     this.lastY = e.clientY;

@@ -28,7 +28,9 @@ const KEYS: [string, string][] = [
   ['V', 'Change view: aim, top, free'],
   ['Drag the cue ball', 'Move it, when you have it in hand'],
   ['Click a ball, then a pocket', 'Call your shot in 8-ball'],
+  ['Click a ball', 'Name your colour or free ball in snooker'],
   ['S', 'Call a safety in 8-ball'],
+  ['Enter', 'Chat, in an online room. Esc closes it'],
   ['Esc', 'Menu and settings'],
 ];
 
@@ -36,13 +38,18 @@ const cap = (s: string): string => s[0]!.toUpperCase() + s.slice(1);
 
 export interface MenuActions {
   practice(): void;
+  online(): HTMLElement;
+  lobby(): HTMLElement;
+  /** Set while in a room: what leaving means. */
+  leaveText(): string | undefined;
   match(c: SetupChoice): void;
   close(): void;
   leave(): void;
   change(s: Partial<Settings>): void;
 }
 
-type Screen = 'main' | 'settings' | 'keys' | 'setup' | 'rules' | undefined;
+export type Screen =
+  'main' | 'online' | 'lobby' | 'settings' | 'keys' | 'setup' | 'rules' | undefined;
 
 export class Menus {
   readonly el = h('div', { class: 'cover', hidden: true });
@@ -67,6 +74,8 @@ export class Menus {
         keys: this.keys,
         setup: this.newMatch,
         rules: this.rules,
+        online: () => this.on.online(),
+        lobby: () => this.on.lobby(),
       }[screen]();
       this.el.replaceChildren(panel);
       panel.querySelector('button')?.focus({ preventScroll: true });
@@ -78,10 +87,27 @@ export class Menus {
     this.show('rules', back);
   }
 
+  /** Whether a screen was opened from this one, like the rules from the lobby. */
+  inside(screen: Screen): boolean {
+    return !!this.screen && this.back === screen;
+  }
+
+  /** Draws a screen again if it is the one shown, keeping the focus where it was. */
+  redraw(screen: Screen): void {
+    if (this.screen !== screen) return;
+    const items = (): HTMLElement[] => [
+      ...this.el.querySelectorAll<HTMLElement>('button, select, input'),
+    ];
+    const focus = document.activeElement as HTMLElement | null;
+    const at = focus ? items().indexOf(focus) : -1;
+    this.show(screen, this.back);
+    (at >= 0 ? items()[at] : focus)?.focus({ preventScroll: true });
+  }
+
   /** Esc or a Back button. */
   dismiss(): void {
     if (this.back) this.show(this.back);
-    else if (this.screen !== 'main') this.on.close();
+    else if (this.screen !== 'main' && this.screen !== 'lobby') this.on.close();
   }
 
   private readonly main = (): HTMLElement =>
@@ -91,6 +117,7 @@ export class Menus {
       h('h1', {}, 'Last Frame'),
       h('p', { class: 'note' }, 'Pool and snooker, late at night.'),
       h('button', { class: 'primary', click: () => this.on.practice() }, 'Practice'),
+      h('button', { click: () => this.show('online', 'main') }, 'Play with friends online'),
       h('button', { click: () => this.show('setup', 'main') }, 'Match on this screen'),
       h('button', { click: () => this.showRules('basics', undefined, 'main') }, 'Rules'),
       h('button', { click: () => this.show('settings', 'main') }, 'Settings'),
@@ -158,7 +185,19 @@ export class Menus {
       select<CueStyle>('Cue', names(CUES), s.cue, (cue) => this.on.change({ cue })),
       h('label', { class: 'field' }, h('span', {}, 'Less camera movement'), motion),
       h('button', { class: 'primary', click: () => this.dismiss() }, inGame ? 'Resume' : 'Back'),
-      ...(inGame ? [h('button', { click: () => this.on.leave() }, 'Main menu')] : []),
+      ...(inGame ? [this.leaveButton()] : []),
     );
   };
+
+  private leaveButton(): HTMLElement {
+    const text = this.on.leaveText();
+    const b = h('button', {}, text ? 'Leave the room' : 'Main menu');
+    let sure = !text;
+    b.addEventListener('click', () => {
+      if (sure) return this.on.leave();
+      sure = true;
+      b.textContent = text!;
+    });
+    return b;
+  }
 }

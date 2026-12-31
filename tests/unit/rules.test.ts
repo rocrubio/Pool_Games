@@ -22,7 +22,7 @@ import {
 import { judgeNine } from '../../src/rules/nineBall';
 import { headString, isDoubleHit, reportShot, type ShotReport } from '../../src/rules/report';
 import { spotBall } from '../../src/rules/spotting';
-import type { Call, FrameState, PoolGame } from '../../src/rules/types';
+import type { Call, FrameState, Game } from '../../src/rules/types';
 
 const table = getTable('pool');
 const R = table.spec.ballRadius;
@@ -39,9 +39,11 @@ const report = (r: Partial<ShotReport>): ShotReport => ({
   railAfterContact: false,
   crossedHeadString: true,
   doubleHit: false,
+  touching: [],
+  jumped: false,
   ...r,
 });
-const frame = (game: PoolGame, f: Partial<FrameState> = {}): FrameState => ({
+const frame = (game: Game, f: Partial<FrameState> = {}): FrameState => ({
   game,
   breaker: 0,
   phase: 'play',
@@ -547,6 +549,6 @@ describe('match', () => {
   it('re-rack keeps the breaker; conceding ends the match', () => {
     const m = miss(start());
     expect(rerack(table, m, 3).frame).toMatchObject({ phase: 'break', team: 0 });
-    expect(concede(m, 0).winner).toBe(1);
+    expect(concede(table, m, 0, 1).winner).toBe(1);
   });
 });

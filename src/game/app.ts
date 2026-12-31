@@ -1,14 +1,31 @@
-import { isDoubleHit, reportShot } from '../rules/report';
+import { Online } from '../net/online';
+import type { LinkState } from '../net/peer';
+import type { AimPose, RoomView } from '../net/protocol';
+import {
+  holdHost,
+  releaseHost,
+  isCode,
+  loadHost,
+  loadName,
+  readCode,
+  saveName,
+} from '../net/store';
+import { isDoubleHit, reportShot, touchingBalls } from '../rules/report';
 import { practiceFouls } from '../rules/practiceFouls';
-import type { ChoiceId, RuleId } from '../rules/types';
-import { ChoiceBar, MatchPanel } from '../ui/matchPanel';
-import { DEFAULT_SETUP, toConfig, type SetupChoice } from '../ui/matchSetup';
-import type { RulesTab } from '../ui/rulesContent';
-import { MatchSession } from './matchSession';
+import { baulkLine } from '../rules/snookerSight';
+import { colourName } from '../rules/snooker';
+import type { RuleId } from '../rules/types';
+import { ChatBox } from '../ui/chat';
+import { lobbyPanel, onlinePanel, type OnlineState } from '../ui/lobby';
+import { ChoiceBar, MatchPanel, type RoomContext } from '../ui/matchPanel';
+import { DEFAULT_SETUP, playersIn, toConfig, type SetupChoice } from '../ui/matchSetup';
+import type { Action, Ask, Play, Snapshot } from './matchCore';
+import { localMatch, MatchSession } from './matchSession';
+import { AimSender, RemoteAim } from './remoteAim';
 import { AimState } from '../input/aim';
 import { Controls } from '../input/controls';
 import { aimRay } from '../physics/predict';
-import type { ShotOutcome } from '../physics/shot';
+import { playShot, type ShotOutcome } from '../physics/shot';
 import type { Ball, Shot } from '../physics/types';
 import { ballColour } from '../render/textures';
 import { View } from '../render/view';
@@ -27,17 +44,31 @@ const DEGREES_PER_NOTCH = 3;
 const PULL_TIME = 0.22;
 const PUSH_TIME = 0.07;
 
+type Point = { x: number; y: number };
+
+/** A shot being shown. The result is known from the start; this only plays it back. */
+interface Motion {
+  before: Ball[];
+  shot: Shot;
+  outcome: ShotOutcome;
+  from: Point;
+  done(): void;
+}
+
 type Phase =
   | { name: 'aim' }
-  | { name: 'strike'; t: number; shot: Shot; pull: number; from: { x: number; y: number } }
-  | {
-      name: 'roll';
-      before: Ball[];
-      outcome: ShotOutcome;
-      shot: Shot;
-      play: Playback;
-      from: { x: number; y: number };
-    };
+  | { name: 'strike'; t: number; pull: number; m: Motion }
+  | { name: 'roll'; play: Playback; m: Motion };
+
+/** What arrives from the host while the balls may still be rolling. */
+type News = { play: Play } | { snap: Snapshot };
+
+const LINK_TEXT = {
+  'not-found': 'No room with that code is open. Check the code, or ask the host to open it again.',
+  'no-connection':
+    'Could not connect. Some strict networks block direct links between browsers, and there is no relay server. Try another network or a phone hotspot.',
+  unsupported: 'This browser cannot connect directly to other players.',
+};
 
 const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]!;
 
@@ -46,7 +77,20 @@ export class App {
   private readonly practice = new PracticeSession('8-ball', newSeed());
   private match: MatchSession | undefined;
   private setup: SetupChoice = DEFAULT_SETUP;
-  private asking: 'rerack' | 'concede' | undefined;
+  private asking: Ask | undefined;
+  private online: Online | undefined;
+  private link: LinkState = { s: 'connecting' };
+  private inbox: News[] = [];
+  private readonly remote = new RemoteAim();
+  private readonly sender = new AimSender();
+  private readonly chat: ChatBox;
+  private joining: OnlineState = {
+    name: loadName(),
+    code: '',
+    message: '',
+    busy: false,
+    saved: undefined,
+  };
   private pots: number[] = [];
   private readonly aim = new AimState();
   private readonly view: View;
@@ -71,13 +115,13 @@ export class App {
   ) {
     this.view = new View(canvas, this.session.table, CLOTHS[this.settings.cloth]);
     this.predictor = new Predictor((paths) => {
-      if (this.phase.name !== 'aim' || this.settings.aimHelp < 4) return;
+      if (this.phase.name !== 'aim' || this.aimHelp < 4) return;
       const kind = this.session.table.spec.kind;
       this.view.lines.showPaths(paths, (id) =>
         id === 0 ? '#fff6df' : id === 8 && kind === 'pool' ? '#8d8d8d' : ballColour(kind, id),
       );
       const pots = paths.flatMap((p) => (p.pocket === undefined ? [] : [p.pocket]));
-      this.pots = this.settings.aimHelp === 5 ? pots : [];
+      this.pots = this.aimHelp === 5 ? pots : [];
       this.highlight();
     });
     this.hud = new ShotHud(
@@ -95,30 +139,46 @@ export class App {
     this.matchPanel = new MatchPanel({
       safety: () => this.edit(() => this.match?.toggleSafety()),
       pushOut: () => this.edit(() => this.match?.togglePushOut()),
-      spotNearest: () => this.edit(() => this.match?.spotNearest()),
+      spotNearest: () => this.edit(() => this.match?.link.act({ k: 'spot' })),
+      claim: () => this.edit(() => this.match?.link.act({ k: 'claim' })),
       ask: (what) => this.act(() => (this.asking = what)),
       rules: (rule) => this.openRules(rule),
     });
     this.choices = new ChoiceBar({
-      choose: (id) => this.choose(id),
-      nextFrame: () => this.newRack((m) => m.nextFrame(newSeed())),
-      swap: (t) => this.act((m) => m.swapOrder(t)),
-      rematch: () => this.startMatch(this.setup),
-      setup: () => this.menus.show('setup'),
+      choose: (id) => this.request({ k: 'choose', id }),
+      nextFrame: () => this.request({ k: 'next' }),
+      swap: (t) => this.act((m) => m.link.act({ k: 'swap' }, t)),
+      rematch: () => (this.online ? this.online.send({ t: 'start' }) : this.startMatch(this.setup)),
+      setup: () => (this.online ? this.online.send({ t: 'lobby' }) : this.menus.show('setup')),
       leave: () => this.leave(),
       answer: (yes) => this.answer(yes),
+      vote: (yes) => this.request({ k: 'answer', yes }),
+      freeSeat: (seat) => this.online?.send({ t: 'free', seat }),
+      takeSeat: (seat) => this.online?.send({ t: 'seat', seat }),
     });
     this.menus = new Menus(
       () => this.settings,
       () => this.setup,
       {
         practice: () => this.startPractice(),
+        online: () => this.onlineScreen(),
+        lobby: () => this.lobbyScreen(),
+        leaveText: () =>
+          !this.online
+            ? undefined
+            : this.online.isHost
+              ? 'Really? This closes the room for everyone'
+              : 'Really leave?',
         match: (c) => this.startMatch(c),
         close: () => this.menus.show(undefined),
         leave: () => this.leave(),
         change: (s) => this.change(s),
       },
     );
+    this.chat = new ChatBox({
+      say: (text) => this.online?.send({ t: 'chat', text }),
+      react: (n) => this.online?.send({ t: 'react', n }),
+    });
     this.corner = h(
       'nav',
       { class: 'corner' },
@@ -136,6 +196,7 @@ export class App {
       this.choices.el,
       this.hud.toast,
       this.menus.el,
+      this.chat.el,
     );
 
     this.controls = new Controls(canvas, {
@@ -163,11 +224,30 @@ export class App {
     this.rack('8-ball');
     this.showGame(false);
     this.menus.show('main');
+    this.readLink();
+    window.addEventListener('hashchange', () => this.readLink());
+    // A page brought back from the browser's cache has lost its connections.
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted && this.online) location.reload();
+    });
     requestAnimationFrame(this.frame);
   }
 
   private get session(): PracticeSession | MatchSession {
     return this.match ?? this.practice;
+  }
+
+  private get aimHelp(): Settings['aimHelp'] {
+    return this.online?.room?.setup.aimHelp ?? this.settings.aimHelp;
+  }
+  private get cloth(): string {
+    return CLOTHS[this.online?.room?.setup.cloth ?? this.settings.cloth];
+  }
+  /** Where the cue ball is, or where it will come back if it is off the table. */
+  private get cueSpot(): Point {
+    const { table } = this.session;
+    const x = table.spec.kind === 'snooker' ? baulkLine(table) : -table.halfL / 2;
+    return this.session.ball(0) ?? { x, y: 0 };
   }
 
   // --- screens ------------------------------------------------------------------------
@@ -181,10 +261,7 @@ export class App {
   }
 
   private startPractice(): void {
-    if (this.match) {
-      this.match = undefined;
-      this.layTable();
-    }
+    this.endMatch();
     this.enterGame();
   }
 
@@ -192,11 +269,14 @@ export class App {
     this.setup = c;
     this.editing = false;
     this.asking = undefined;
-    const seats = c.doubles ? 4 : 2;
-    this.match = new MatchSession(toConfig(c), c.names.slice(0, seats), newSeed());
+    const names = c.names.slice(0, playersIn(c));
+    this.match = localMatch(toConfig(c), names, newSeed, {
+      play: (play) => this.inbox.push({ play }),
+      snap: (snap) => this.inbox.push({ snap }),
+    });
     this.layTable();
     this.enterGame();
-    this.hud.say(`${this.match.names[this.match.seat]} breaks`);
+    this.announceOpening();
   }
 
   private enterGame(): void {
@@ -206,17 +286,272 @@ export class App {
   }
 
   private openRules(rule?: RuleId): void {
-    const kind = this.match?.state.config.game ?? this.practice.rack;
-    const tab: RulesTab = kind === 'snooker' ? 'basics' : kind;
+    const tab = this.match?.state.config.game ?? this.practice.rack;
     this.menus.showRules(tab, rule);
   }
 
   private leave(): void {
+    this.online?.leave();
+    this.closeRoom();
+    this.stopGame();
+    this.menus.show('main');
+  }
+
+  private stopGame(): void {
     this.phase = { name: 'aim' };
+    this.inbox = [];
     this.view.rig.follow(false);
     this.showGame(false);
     this.hud.toast.hidden = true;
-    this.menus.show('main');
+  }
+
+  private endMatch(): void {
+    if (!this.match) return;
+    this.match = undefined;
+    this.layTable();
+  }
+
+  // --- online ---------------------------------------------------------------------------
+
+  /** Follows a room link in the address bar. */
+  private readLink(): void {
+    const code = readCode(location.hash);
+    if (!location.hash.includes('room=') || !code || code === this.online?.code) return;
+    if (this.online) this.leave();
+    this.joining = { ...this.joining, code, message: '' };
+    const saved = loadHost()?.code === code;
+    if (saved || this.joining.name) {
+      void this.enterRoom(this.joining.name, code);
+    }
+    this.menus.show('online', 'main');
+  }
+
+  private onlineScreen(): HTMLElement {
+    const saved = this.joining.busy ? undefined : loadHost()?.code;
+    return onlinePanel(
+      { ...this.joining, saved },
+      {
+        create: (name) => void this.enterRoom(name, saved),
+        join: (name, code) => void this.enterRoom(name, code),
+        back: () => {
+          this.online?.leave();
+          this.closeRoom();
+          this.menus.dismiss();
+        },
+      },
+    );
+  }
+
+  /** Opens a new room without a code, goes back to our own, or joins someone else's. */
+  private async enterRoom(typed: string, code?: string): Promise<void> {
+    if (this.joining.busy) return;
+    const name = typed.trim() || 'Player';
+    saveName(name);
+    this.joining = { ...this.joining, name, code: code ?? '', busy: true, message: 'Connecting…' };
+    this.menus.redraw('online');
+    const saved = loadHost();
+    const own = code !== undefined && saved?.code === code;
+    const hosting = (code === undefined || own) && (await holdHost());
+    if (!this.joining.busy) return;
+    if (code === undefined && !hosting) {
+      this.joining = {
+        ...this.joining,
+        busy: false,
+        message: 'This browser is already hosting a room in another tab.',
+      };
+      this.menus.redraw('online');
+      return;
+    }
+    const events = {
+      room: (r: RoomView) => this.onRoom(r),
+      snap: (snap: Snapshot) => this.inbox.push({ snap }),
+      play: (play: Play) => this.inbox.push({ play }),
+      aim: this.remote.set.bind(this.remote),
+      chat: (from: string, text: string) => this.chat.add(from, text),
+      react: (from: string, n: number) => this.chat.react(from, n),
+      link: (s: LinkState) => this.onLink(s),
+      ended: (text: string) => this.roomEnded(text),
+    };
+    this.endMatch();
+    this.online = hosting
+      ? Online.host(name, events, own ? saved : undefined, {
+          aimHelp: this.settings.aimHelp,
+          cloth: this.settings.cloth,
+        })
+      : Online.join(code!, name, events);
+  }
+
+  private onRoom(r: RoomView): void {
+    if (this.joining.busy) {
+      this.joining = { ...this.joining, busy: false, message: '' };
+      history.replaceState(null, '', `#room=${r.code}`);
+    }
+    if (r.players) this.seatPlayers();
+    else {
+      if (this.match || this.playing) {
+        this.stopGame();
+        this.endMatch();
+      }
+      this.inbox = [];
+      if (this.menus.screen === 'lobby') this.menus.redraw('lobby');
+      else if (!this.menus.inside('lobby')) this.menus.show('lobby');
+      this.chat.show(true, true);
+    }
+    this.applySettings();
+    this.dirty = true;
+  }
+
+  private lobbyScreen(): HTMLElement {
+    const { online } = this;
+    if (!online?.room) return this.onlineScreen();
+    const status =
+      this.link.s === 'open'
+        ? ''
+        : this.link.s === 'failed'
+          ? LINK_TEXT[this.link.why]
+          : online.isHost
+            ? 'Opening the room. Friends can join in a moment…'
+            : 'Waiting for the host to come back…';
+    return lobbyPanel(online.room, online.you, status, {
+      setup: (setup) => online.send({ t: 'setup', setup }),
+      sit: (seat, person) => online.send({ t: 'seat', seat, ...(person ? { person } : {}) }),
+      start: () => online.send({ t: 'start' }),
+      rules: () => this.menus.showRules(online.room!.setup.game, undefined, 'lobby'),
+      settings: () => this.menus.show('settings', 'lobby'),
+      leave: () => this.leave(),
+    });
+  }
+
+  private onLink(s: LinkState): void {
+    this.link = s;
+    // A guest whose first attempts failed is not in the room at all.
+    if (s.s === 'failed' && !this.online?.isHost) return this.roomEnded(LINK_TEXT[s.why]);
+    this.seatPlayers();
+    this.menus.redraw('lobby');
+    this.dirty = true;
+  }
+
+  private roomEnded(message: string): void {
+    const { code } = this.online ?? { code: '' };
+    this.online?.leave();
+    this.closeRoom();
+    this.stopGame();
+    this.joining = { ...this.joining, code: isCode(code) ? code : '', message };
+    this.menus.show('online', 'main');
+  }
+
+  private closeRoom(): void {
+    this.joining = { ...this.joining, busy: false, message: '', code: '' };
+    if (!this.online) return;
+    this.online = undefined;
+    releaseHost();
+    this.link = { s: 'connecting' };
+    this.remote.clear();
+    this.chat.show(false);
+    this.asking = undefined;
+    this.endMatch();
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    this.applySettings();
+  }
+
+  /** Puts the people of the room on the seats of the match. */
+  private seatPlayers(): void {
+    const { online, match } = this;
+    const room = online?.room;
+    if (!online || !room?.players || !match) return;
+    const person = (id: string | null) => room.people.find((p) => p.id === id);
+    match.names = room.players.map((id) => person(id)?.name ?? 'Empty seat');
+    match.mine = online.seat >= 0 ? [online.seat] : [];
+    match.paused =
+      (!online.isHost && this.link.s !== 'open') ||
+      room.players.some((id) => !person(id)?.connected);
+    this.dirty = true;
+  }
+
+  private get roomContext(): RoomContext | undefined {
+    const { online } = this;
+    const players = online?.room?.players;
+    if (!online?.room || !players) return undefined;
+    const { people } = online.room;
+    const seat = players.findIndex((id) => !people.find((p) => p.id === id)?.connected);
+    return {
+      isHost: online.isHost,
+      hostLost: !online.isHost && this.link.s !== 'open',
+      watching: online.seat < 0,
+      ...(seat < 0
+        ? {}
+        : { missing: { seat, name: people.find((p) => p.id === players[seat])?.name } }),
+    };
+  }
+
+  /** Deals with news from the host (or our own engine) once the table is still. */
+  private readInbox(): void {
+    while (this.phase.name === 'aim') {
+      const news = this.inbox.shift();
+      if (!news) return;
+      if ('snap' in news) this.take(news.snap);
+      else if (this.inbox.some((n) => 'play' in n)) this.take(news.play.after);
+      else this.showPlay(news.play);
+    }
+  }
+
+  private take(snap: Snapshot): void {
+    const { online } = this;
+    const game = snap.match.config.game;
+    if (online && (!this.match || this.match.state.config.game !== game)) {
+      this.match = new MatchSession(snap, {
+        shoot: (r) => online.shoot(r),
+        act: (a) => online.act(a),
+      });
+      this.seatPlayers();
+      this.layTable();
+      this.chat.show(true);
+      this.enterGame();
+      this.announceOpening();
+      return;
+    }
+    const m = this.match;
+    if (!m) return;
+    if (m.load(snap)) {
+      this.asking = undefined;
+      this.sender.reset();
+      this.announceOpening();
+    }
+    this.dirty = true;
+  }
+
+  private showPlay(p: Play): void {
+    const m = this.match;
+    if (!m) return this.take(p.after);
+    const outcome = playShot(m.table, p.before, { shot: p.shot, chalk: p.chalk, seed: p.seed });
+    const { x, y } = p.before.find((b) => b.id === 0)!;
+    this.dragged = undefined;
+    this.view.balls.show(p.before);
+    this.start({
+      before: p.before,
+      shot: p.shot,
+      outcome,
+      from: { x, y },
+      done: () => {
+        if (m.seat === p.seat && !m.isMine) this.aim.angle = p.shot.angle;
+        m.load(p.after);
+        this.sender.reset();
+        this.aim.reset();
+        if (m.opening) this.squareUp();
+        const v = m.verdict!;
+        this.hud.say(v.message, 5000, () => this.openRules(v.rule));
+      },
+    });
+  }
+
+  /** Says who starts a new rack and points the cue at it. */
+  private announceOpening(): void {
+    const m = this.match;
+    if (!m?.opening) return;
+    this.squareUp();
+    this.hud.say(
+      `${m.names[m.seat]} ${m.state.frame.game === 'snooker' ? 'plays first' : 'breaks'}`,
+    );
   }
 
   private change(s: Partial<Settings>): void {
@@ -228,7 +563,7 @@ export class App {
 
   private applySettings(): void {
     const s = this.settings;
-    this.view.table.setCloth(CLOTHS[s.cloth]);
+    this.view.table.setCloth(this.cloth);
     this.view.cue.setStyle(CUES[s.cue]);
     this.view.rig.reducedMotion = s.reducedMotion;
     if (this.appliedQuality !== s.quality) this.view.setQuality(s.quality);
@@ -277,18 +612,19 @@ export class App {
     this.edit(() => {
       this.practice.reset(kind, newSeed());
       this.layTable();
-      if (kind === 'snooker') {
-        const cue = this.session.ball(0)!;
-        this.aim.angle = Math.atan2(-cue.y, this.session.table.halfL / 2 - cue.x);
-      }
     });
   }
 
   /** Shows the balls of a new rack and squares up the aim. */
   private layTable(): void {
     const ids = this.session.balls.map((b) => b.id);
-    this.view.setTable(this.session.table, ids, CLOTHS[this.settings.cloth]);
-    this.aim.angle = 0;
+    this.view.setTable(this.session.table, ids, this.cloth);
+    this.squareUp();
+  }
+
+  private squareUp(): void {
+    const cue = this.cueSpot;
+    this.aim.angle = Math.atan2(-cue.y, this.session.table.halfL / 2 - cue.x);
     this.aim.reset();
     this.dirty = true;
   }
@@ -302,31 +638,22 @@ export class App {
     this.dirty = true;
   }
 
-  private newRack(f: (m: MatchSession) => void): void {
-    this.act((m) => {
-      f(m);
-      this.layTable();
-      this.hud.say(`${m.names[m.seat]} breaks`);
-    });
-  }
-
-  private choose(id: ChoiceId): void {
-    if (id === 'break-self' || id === 'break-again') this.newRack((m) => m.choose(id, newSeed()));
-    else this.act((m) => m.choose(id, newSeed()));
+  private request(a: Action): void {
+    this.act((m) => m.link.act(a));
   }
 
   private answer(yes: boolean): void {
     const what = this.asking;
-    this.act(() => (this.asking = undefined));
-    if (!yes) return;
-    if (what === 'rerack') this.newRack((m) => m.rerack(newSeed()));
-    if (what === 'concede') this.act((m) => m.concede());
+    this.act((m) => {
+      this.asking = undefined;
+      if (yes && what) m.link.act({ k: 'ask', what }, m.myTeam);
+    });
   }
 
-  /** 8-ball calls: a click on a ball or pocket. */
+  /** Calls and nominations: a click on a ball or pocket. */
   private pick(x: number, y: number): boolean {
     const m = this.match;
-    if (!m?.needsCall || this.phase.name !== 'aim') return false;
+    if (!m?.mayNominate || this.phase.name !== 'aim') return false;
     const id = this.view.ballAt(x, y);
     const pocket = id === undefined ? this.view.pocketAt(x, y) : undefined;
     let used = false;
@@ -365,10 +692,12 @@ export class App {
 
   private hover(x: number, y: number): void {
     let cursor = this.grabbable(x, y) === undefined ? '' : 'grab';
-    if (!cursor && this.match?.needsCall && this.phase.name === 'aim') {
+    if (!cursor && this.match?.mayNominate && this.phase.name === 'aim') {
       const id = this.view.ballAt(x, y);
       const hit =
-        id === undefined ? this.view.pocketAt(x, y) !== undefined : this.match.callable(id);
+        id === undefined
+          ? this.match.needsCall && this.view.pocketAt(x, y) !== undefined
+          : this.match.callable(id);
       if (hit) cursor = 'pointer';
     }
     this.canvas.style.cursor = cursor;
@@ -435,7 +764,25 @@ export class App {
     }
     const { x, y } = this.session.ball(0)!;
     const shot = this.aim.shot();
-    this.phase = { name: 'strike', t: 0, shot, pull: 0, from: { x, y } };
+    if (this.match) {
+      this.match.sent = true;
+      this.match.link.shoot({ shot, call: this.match.call, cue: { x, y } });
+      this.dirty = true;
+      return;
+    }
+    const before = this.practice.balls;
+    const outcome = this.practice.shoot(shot, newSeed());
+    this.start({
+      before,
+      shot,
+      outcome,
+      from: { x, y },
+      done: () => this.practiceVerdict(before, shot, outcome),
+    });
+  }
+
+  private start(m: Motion): void {
+    this.phase = { name: 'strike', t: 0, pull: 0, m };
     this.predictor.cancel();
     this.view.lines.clear();
     this.pots = [];
@@ -444,31 +791,12 @@ export class App {
     this.dirty = true;
   }
 
-  private strikeNow(shot: Shot, from: { x: number; y: number }): void {
-    const before = this.session.balls;
-    const outcome = this.session.shoot(shot, newSeed());
-    const play = new Playback(outcome.frames, outcome.duration);
-    this.phase = { name: 'roll', before, outcome, shot, play, from };
-    if (outcome.miscue) this.hud.say('Miscue');
-    this.dirty = true;
-  }
-
-  private finish(before: Ball[], shot: Shot, outcome: ShotOutcome): void {
-    this.phase = { name: 'aim' };
-    this.view.rig.follow(false);
-    this.dirty = true;
-    if (this.match) {
-      const v = this.match.settle(shot, outcome);
-      this.aim.reset();
-      this.hud.say(v.message, 5000, () => this.openRules(v.rule));
-      return;
-    }
+  private practiceVerdict(before: Ball[], shot: Shot, outcome: ShotOutcome): void {
     const { rack, table } = this.practice;
     const fouls = practiceFouls(rack, before, reportShot(table, before, shot, outcome));
     if (!fouls.length) return;
     const text = `Foul: ${fouls.map((f) => f.text).join(' ')}`;
-    // The snooker rules arrive with the snooker referee.
-    this.hud.say(text, 4000, rack === 'snooker' ? undefined : () => this.openRules(fouls[0]!.rule));
+    this.hud.say(text, 4000, () => this.openRules(fouls[0]!.rule));
   }
 
   // --- frame --------------------------------------------------------------------------
@@ -479,31 +807,70 @@ export class App {
     this.last = now;
     this.controls.update(dt);
 
+    this.readInbox();
+
     const p = this.phase;
-    let cue: { x: number; y: number } = this.session.ball(0)!;
+    const other = this.otherAim(dt);
+    let cue = other?.cue ?? this.cueSpot;
     let from = cue;
+    let angle = other?.shot.angle ?? this.aim.angle;
+    if (p.name !== 'aim') {
+      from = p.m.from;
+      angle = p.m.shot.angle;
+    }
     if (p.name === 'strike') {
+      cue = from;
       p.t += dt;
-      const reach = 0.05 + 0.22 * p.shot.power;
+      const reach = 0.05 + 0.22 * p.m.shot.power;
       p.pull =
         p.t < PULL_TIME
           ? reach * Math.sin((p.t / PULL_TIME) * (Math.PI / 2))
           : reach * Math.max(0, 1 - (p.t - PULL_TIME) / PUSH_TIME);
-      from = p.from;
-      if (p.t >= PULL_TIME + PUSH_TIME) this.strikeNow(p.shot, p.from);
+      if (p.t >= PULL_TIME + PUSH_TIME) {
+        const { outcome } = p.m;
+        this.phase = { name: 'roll', play: new Playback(outcome.frames, outcome.duration), m: p.m };
+        if (outcome.miscue) this.hud.say('Miscue');
+        this.dirty = true;
+      }
     } else if (p.name === 'roll') {
       const data = p.play.advance(dt);
-      this.view.balls.animate(p.before, data, dt);
-      const i = p.before.findIndex((b) => b.id === 0);
+      this.view.balls.animate(p.m.before, data, dt);
+      const i = p.m.before.findIndex((b) => b.id === 0);
       cue = { x: data[i * 6]!, y: data[i * 6 + 1]! };
-      from = p.from;
-      if (p.play.done) this.finish(p.before, p.shot, p.outcome);
+      if (p.play.done) {
+        this.phase = { name: 'aim' };
+        this.view.rig.follow(false);
+        this.dirty = true;
+        p.m.done();
+      }
     }
     if (this.dirty) this.refresh();
-    this.poseCue();
-    this.view.rig.update(dt, cue, from, this.aim.angle);
+    if (other && this.phase.name === 'aim') this.view.balls.place(0, other.cue.x, other.cue.y);
+    this.streamAim(now);
+    this.poseCue(other);
+    this.view.rig.update(dt, cue, from, angle);
     this.view.render();
   };
+
+  /** What the player at the table is lining up, when it is not us. */
+  private otherAim(dt: number): AimPose | undefined {
+    const m = this.match;
+    if (!m?.aiming || m.isMine || !this.session.ball(0)) return undefined;
+    return (
+      this.remote.step(m.seat, dt) ?? {
+        shot: { angle: this.aim.angle, power: 0, side: 0, top: 0, elevation: 0 },
+        cue: this.cueSpot,
+      }
+    );
+  }
+
+  private streamAim(now: number): void {
+    const { online, match } = this;
+    if (!online || !match?.canPlay || this.phase.name !== 'aim') return;
+    const { x, y } = this.dragged?.id === 0 ? this.dragged : this.cueSpot;
+    const pose = { shot: this.aim.shot(), cue: { x, y } };
+    this.sender.offer(now, pose, (p) => online.send({ t: 'aim', pose: p }));
+  }
 
   private refresh(): void {
     this.dirty = false;
@@ -514,16 +881,23 @@ export class App {
     if (this.match && aiming) this.match.suggest(aim.angle);
     if (this.match) this.matchPanel.update(this.match, !aiming);
     else this.panel.update(this.practice, this.editing, !aiming, (id) => this.addBall(id));
-    this.choices.update(this.playing ? this.match : undefined, !aiming, this.asking);
+    this.choices.update(
+      this.playing ? this.match : undefined,
+      !aiming,
+      this.asking,
+      this.roomContext,
+    );
     this.updateHint(aiming);
     Object.assign(document.body.dataset, {
       phase: this.phase.name,
       aim: aim.angle.toFixed(6),
       view: view.rig.mode,
+      turn: !this.match ? '' : this.match.canPlay ? 'mine' : 'theirs',
+      table: this.match?.fingerprint ?? '',
     });
     if (!aiming) return;
     if (!this.dragged) view.balls.show(session.balls);
-    const level = this.settings.aimHelp;
+    const level = this.aimHelp;
     const canPlay = !this.match || this.match.canPlay;
     const show = this.playing && !this.editing && canPlay;
     const called = this.match?.call.safety ? undefined : this.match?.call.ball;
@@ -560,7 +934,14 @@ export class App {
     if (!m) return this.hud.hint(undefined);
     const f = m.state.frame;
     const warn = f.game === '9-ball' && f.fouls[f.team] === 2;
+    const touching =
+      f.game === 'snooker' ? touchingBalls(this.session.table, this.session.balls) : [];
     const parts = [
+      ...(touching.length
+        ? [`Touching ball: the ${colourName(touching[0]!)}. Play away from it.`]
+        : []),
+      ...(f.snooker?.freeBall ? ['Free ball: you may name any ball.'] : []),
+      ...(f.placement === 'd' ? ['Drag the cue ball anywhere inside the D.'] : []),
       ...(warn ? ['Two fouls in a row: a third loses the frame.'] : []),
       ...(f.placement === 'anywhere' ? ['Ball in hand: drag the cue ball.'] : []),
       ...(f.placement === 'kitchen' ? ['Drag the cue ball anywhere behind the head string.'] : []),
@@ -568,18 +949,19 @@ export class App {
     this.hud.hint(parts.join(' ') || undefined, warn);
   }
 
-  private poseCue(): void {
+  private poseCue(other: AimPose | undefined): void {
     const p = this.phase;
     const cue = this.view.cue;
     cue.group.visible =
       this.playing &&
-      p.name !== 'roll' &&
-      !this.editing &&
-      !this.dragged &&
-      (!this.match || this.match.canPlay || p.name === 'strike');
+      (p.name === 'strike' ||
+        (p.name === 'aim' &&
+          !this.editing &&
+          !this.dragged &&
+          (!this.match || this.match.canPlay || !!other)));
     if (!cue.group.visible) return;
-    const shot = p.name === 'strike' ? p.shot : this.aim;
-    const from = p.name === 'strike' ? p.from : this.session.ball(0)!;
+    const shot = p.name === 'strike' ? p.m.shot : (other?.shot ?? this.aim);
+    const from = p.name === 'strike' ? p.m.from : (other?.cue ?? this.cueSpot);
     const { halfL, halfW, spec } = this.session.table;
     const [dx, dy] = [-Math.cos(shot.angle), -Math.sin(shot.angle)];
     const toX = (Math.sign(dx) * halfL - from.x) / (dx || 1e-9);
