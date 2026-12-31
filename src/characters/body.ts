@@ -16,6 +16,8 @@ import {
   stick,
   sub,
   unit,
+  smin,
+  mixV,
   type Rgb,
   type V3,
 } from './maths';
@@ -42,10 +44,25 @@ export interface Slice {
 
 const POWER = 2.35;
 
-/** The trunk as a stack of slices, and everything that has to lie on it. */
+interface Limb {
+  a: V3;
+  b: V3;
+  ra: number;
+  rb: number;
+  /** Width of the soft join with the trunk. */
+  k: number;
+}
+
+/**
+ * The trunk as a stack of slices, and everything that has to lie on it. Upper arms and legs can be
+ * melted into it: all pieces then lie on one common surface and share its normals, so that no seam
+ * shows between them.
+ */
 export class Trunk {
   readonly low: number;
   readonly high: number;
+  private limbs: readonly Limb[] = [];
+  private legs: ((p: V3) => number) | undefined;
 
   constructor(
     private readonly slices: readonly Slice[],
@@ -74,6 +91,95 @@ export class Trunk {
     ];
   }
 
+  join(st: Stance, sleeve: Bones3, legs?: LegShape): this {
+    const e = elbows(st);
+    const limbs: Limb[] = [];
+    for (const i of [0, 1] as const) {
+      const a = st.shoulder[i];
+      limbs.push({ a, b: e[i], ra: sleeve[0], rb: sleeve[1], k: 0.05 });
+    }
+    this.limbs = limbs;
+    if (legs) this.legs = legsDistance(st, legs);
+    return this;
+  }
+
+  /** Rough distance to the trunk alone; below 0 inside. */
+  private plain(p: V3): number {
+    const y = clamp(p[1], this.low, this.high);
+    const [x, front, back, z] = this.slice(y);
+    const dz = p[2] - z;
+    const q = this.at(Math.atan2(p[0] / x, dz / (dz > 0 ? front : back)), y);
+    const steep = (this.slice(y + 0.004)[0] - this.slice(y - 0.004)[0]) / 0.008;
+    const d = (Math.hypot(p[0], dz) - Math.hypot(q[0], q[2] - z)) / Math.hypot(1, steep);
+    const over = Math.abs(p[1] - y);
+    return over > 0 ? Math.hypot(Math.max(d, 0), over) : d;
+  }
+
+  /** Rough distance to the common surface; below 0 inside. */
+  distance(p: V3): number {
+    let d = this.plain(p);
+    if (this.legs && p[1] < this.low + 0.36) d = smin(d, this.legs(p), 0.05);
+    for (const l of this.limbs) d = smin(d, stick(p, l.a, l.b, l.ra, l.rb), l.k);
+    return d;
+  }
+
+  normal(p: V3): V3 {
+    return unit(this.slope(p));
+  }
+
+  private slope(p: V3): V3 {
+    const e = 0.003;
+    const along = (dir: V3): number =>
+      (this.distance(add(p, dir, e)) - this.distance(add(p, dir, -e))) / (2 * e);
+    return [along([1, 0, 0]), along([0, 1, 0]), along([0, 0, 1])];
+  }
+
+  private joins(p: V3): boolean {
+    return this.limbs.some((l) => stick(p, l.a, l.b, l.ra, l.rb) < l.k);
+  }
+
+  /** Moves a point just under the common surface onto it. What lies deeper stays hidden. */
+  private settle(p: V3): V3 {
+    let q = p;
+    for (let i = 0; i < 6; i++) {
+      const d = this.distance(q);
+      if (d < -0.06 || Math.abs(d) < 2e-4) break;
+      const g = this.slope(q);
+      q = add(q, g, -d / Math.max(0.3, dot(g, g)));
+    }
+    return q;
+  }
+
+  /** How far along the nearest limb a point lies: 0 at the joint, 1 at the end of the join. */
+  private along(p: V3): number {
+    let best = Infinity;
+    let at = 0;
+    for (const l of this.limbs) {
+      const d = stick(p, l.a, l.b, l.ra, l.rb);
+      if (d >= best) continue;
+      best = d;
+      const dir = sub(l.b, l.a);
+      at = dot(sub(p, l.a), dir) / dot(dir, dir);
+    }
+    return at;
+  }
+
+  /**
+   * Melts what was built since `from` into the common surface, as far as `share` says. Each piece
+   * dives a few millimetres where the other one takes over.
+   */
+  melt(s: Sculptor, from: number, limb: boolean, share: (p: V3) => number = () => 1): void {
+    s.bend(from, (p, n) => {
+      const k = share(p);
+      if (k <= 0 || !this.joins(p)) return [p, n];
+      const q = this.settle(p);
+      const out = unit(this.slope(q));
+      const t = this.along(q);
+      const dive = limb ? 0.004 * smooth(0.22, -0.1, t) : 0.006 * smooth(0.02, 0.45, t);
+      return [mixV(p, add(q, out, -dive), k), unit(mixV(n, out, k))];
+    });
+  }
+
   /** `a` = 0 is the middle of the front, growing towards their left. */
   at(a: number, y: number): V3 {
     const [x, front, back, z] = this.slice(y);
@@ -94,7 +200,7 @@ export class Trunk {
     return Math.hypot(p[0], dz) < Math.hypot(q[0], q[2] - z);
   }
 
-  /** Where a line from inside leaves the trunk. */
+  /** Where a line from inside leaves the trunk, sleeves included. */
   cast(from: V3, dir: V3): V3 {
     let lo = 0;
     let hi = 0.5;
@@ -103,7 +209,9 @@ export class Trunk {
       if (this.inside(add(from, dir, m))) lo = m;
       else hi = m;
     }
-    return add(from, dir, lo);
+    let p = add(from, dir, lo);
+    if (this.joins(p)) for (let i = 0; i < 6; i++) p = add(p, dir, -this.distance(p));
+    return p;
   }
 
   front(x: number, y: number): V3 {
@@ -126,6 +234,57 @@ export interface Stance {
   upper: number;
   lower: number;
   foot: readonly [V3, V3];
+}
+
+type Bones3 = readonly [number, number, number];
+
+export interface LegShape {
+  /** Radius at the hip, the knee and the hem. */
+  r: Bones3;
+  top: number;
+  hem?: number;
+}
+
+function legJoints(st: Stance, o: LegShape, side: 0 | 1): [V3, V3, V3] {
+  const sign = side ? 1 : -1;
+  const f = st.foot[side];
+  const top: V3 = [st.hips[0] + sign * o.r[0] * 0.8, o.top, st.hips[2] - 0.006];
+  const ankle: V3 = [f[0], o.hem ?? 0.055, f[2] - 0.015];
+  return [top, add(scale(add(top, ankle), 0.5), [sign * 0.004, 0.02, 0.022]), ankle];
+}
+
+/** Distance to a pair of trouser legs, with folds at the knee and the hem. */
+function legsDistance(st: Stance, o: LegShape): (p: V3) => number {
+  const pair = ([0, 1] as const).map((side) => legJoints(st, o, side));
+  return (p) => {
+    const [a, b] = pair.map(([hip, knee, hem]) => {
+      const v = (hip[1] - p[1]) / (hip[1] - hem[1]);
+      const turn = Math.atan2(p[2] - knee[2], p[0] - knee[0]);
+      const folds =
+        0.005 * smooth(0.72, 1, v) * Math.sin(v * 60 + 2 * Math.sin(turn)) +
+        0.002 * bell(v - 0.5, 0.12) * Math.sin(v * 60 + turn) +
+        0.003 * smooth(0.1, 0.3, v) * noise(p[0] * 14, p[1] * 9, p[2] * 14);
+      const thigh = stick(p, hip, knee, o.r[0], o.r[1]);
+      // The shin runs on below the hem, which stays open.
+      return smin(thigh, stick(p, knee, add(hem, [0, -0.1, 0]), o.r[1], o.r[2]), 0.03) - folds;
+    });
+    return smin(a!, b!, 0.035);
+  };
+}
+
+/** Trousers follow the hips at the top and the feet, which stand still, at the bottom. */
+const legRig =
+  (st: Stance, top: number) =>
+  (p: V3): Weights => [
+    [BONE.root, 0],
+    [BONE.hips, smooth(0.08, Math.min(top, st.hips[1]), p[1])],
+  ];
+
+/** Trousers that belong to the trunk: moves like the legs below `top`. */
+export function suitRig(st: Stance, top: number): (p: V3) => Weights {
+  const above = trunkRig(st);
+  const below = legRig(st, top);
+  return (p) => (p[1] < Math.min(top, st.hips[1]) ? below(p) : above(p));
 }
 
 export const elbows = (s: Stance): readonly [V3, V3] => [
@@ -157,17 +316,32 @@ export function trunk(
     rig: Rig;
     nu?: number;
     nv?: number;
+    /** Starts here instead of at the very bottom. */
+    low?: number;
+    /** Heights where the colour changes sharply. */
+    lines?: readonly number[];
   },
 ): void {
+  const from = s.count;
+  const low = o.low ?? t.low;
+  const n = s.steps(o.nv ?? 13);
+  const rows = Array.from({ length: n + 1 }, (_, i) => i / n);
+  for (const y of o.lines ?? []) {
+    const v = (y - low) / (t.high - low);
+    rows.push(v - 0.001, v + 0.001);
+  }
+  rows.sort((a, b) => a - b);
   s.surface({
-    nu: o.nu ?? 22,
-    nv: o.nv ?? 13,
+    nu: o.nu ?? 26,
+    nv: rows.length - 1,
+    rows,
     closed: true,
     look: o.look,
     rig: o.rig,
-    at: (u, v) => t.at((u - 0.5) * Math.PI * 2, lerp(t.low, t.high, v)),
-    paint: (u, v, p) => o.paint((u - 0.5) * Math.PI * 2, lerp(t.low, t.high, v), p),
+    at: (u, v) => t.at((u - 0.5) * Math.PI * 2, lerp(low, t.high, v)),
+    paint: (u, v, p) => o.paint((u - 0.5) * Math.PI * 2, lerp(low, t.high, v), p),
   });
+  t.melt(s, from, false);
 }
 
 /** A ring of cloth lying on the trunk: belts, hems. */
@@ -177,7 +351,7 @@ export function belt(
   o: { y: number; half: number; thick: number; paint: Paint; look: Look; rig: Rig },
 ): void {
   s.surface({
-    nu: 22,
+    nu: 26,
     nv: 1,
     rows: [0, 0.18, 0.5, 0.82, 1],
     closed: true,
@@ -283,6 +457,8 @@ export function armRig(st: Stance, side: 0 | 1): (p: V3) => Weights {
 export interface Sleeve {
   /** Radius at the shoulder, elbow and end. */
   r: readonly [number, number, number];
+  /** The trunk it grows out of. */
+  suit?: Trunk;
   /** How far down it goes: 1 is the wrist, 0.5 the elbow. */
   to?: number;
   from?: number;
@@ -310,26 +486,17 @@ export function arm(s: Sculptor, st: Stance, side: 0 | 1, o: Sleeve): void {
   };
   const from = o.from ?? 0;
   const to = o.to ?? 1;
-  // A sleeve starts inside the trunk, so that the shoulder slopes out of it.
-  const share = from === 0 ? 0.28 : 0;
-  const joined = 0.17;
-  const along = (v: number): number =>
-    v < share ? (v / share) * joined : lerp(share ? joined : from, to, (v - share) / (1 - share));
-  const out = side ? 1 : -1;
-  const inner = add(a, [-0.072 * out, 0.014, 0]);
-  const corner = add(a, [0.002 * out, 0.004, 0]);
-  const path = Array.from({ length: 17 }, (_, i) => {
-    const v = i / 16;
-    if (v >= share) return bend(along(v));
-    const f = v / share;
-    return add(add(scale(inner, (1 - f) ** 2), corner, 2 * f * (1 - f)), bend(joined), f * f);
-  });
+  // A sleeve starts with a round shoulder, which melts into the trunk.
+  const knob = o.suit ? o.r[0] / (st.upper + st.lower) : 0;
+  const along = (v: number): number => lerp(from - knob, to, v);
+  const path = Array.from({ length: 17 }, (_, i) => bend(along(i / 16)));
   const folds = o.folds ?? 0.004;
+  const first = s.count;
   s.tube({
     path,
-    nu: 9,
+    nu: s.quality > 1 ? 9 : o.suit ? 15 : 12,
     nv: o.nv ?? 11,
-    caps: [from === 0, o.shut ?? false],
+    caps: [!!o.suit, o.shut ?? false],
     r: (v) => {
       const t = along(v);
       return t < 0.5
@@ -347,6 +514,8 @@ export function arm(s: Sculptor, st: Stance, side: 0 | 1, o: Sleeve): void {
     look: o.look ?? CLOTH,
     rig: armRig(st, side),
   });
+  const upper = sub(e, a);
+  o.suit?.melt(s, first, true, (p) => smooth(1, 0.7, dot(sub(p, a), upper) / dot(upper, upper)));
 }
 
 /** A rolled or stitched cuff round the arm at `t` (0 shoulder, 1 wrist). */
@@ -374,7 +543,7 @@ export function cuff(
     o.paint,
     o.look ?? CLOTH,
     armRig(st, side),
-    9,
+    s.quality > 1 ? 9 : 13,
   );
 }
 
@@ -467,46 +636,98 @@ export function hand(s: Sculptor, st: Stance, side: 0 | 1, g: Grip, skin: Rgb, p
   });
 }
 
-/** Trouser legs. */
-export function legs(
-  s: Sculptor,
-  st: Stance,
-  o: {
-    r: readonly [number, number, number];
-    paint: Paint;
-    look?: Look;
-    top: number;
-    hem?: number;
-    deep?: number;
-  },
-): void {
-  for (const side of [0, 1] as const) {
-    const sign = side ? 1 : -1;
-    const f = st.foot[side];
-    const top: V3 = [st.hips[0] + sign * o.r[0] * 0.8, o.top, st.hips[2] - 0.006];
-    const ankle: V3 = [f[0], o.hem ?? 0.055, f[2] - 0.015];
-    const knee = add(scale(add(top, ankle), 0.5), [sign * 0.004, 0.02, 0.022]);
+/** Trouser legs under a long jacket. */
+export function legs(s: Sculptor, st: Stance, o: LegShape & { paint: Paint }): void {
+  for (const side of [0, 1] as const)
     s.tube({
-      path: [top, knee, ankle],
-      nu: s.quality > 1 ? 10 : 9,
-      nv: s.quality > 1 ? 10 : 8,
+      path: legJoints(st, o, side),
+      nu: s.quality > 1 ? 10 : 12,
+      nv: 10,
       ref: [0, 0, 1],
-      r: (v) => {
-        const r =
-          v < 0.5 ? lerp(o.r[0], o.r[1], smooth(0, 0.55, v)) : lerp(o.r[1], o.r[2], (v - 0.5) * 2);
-        const top = lerp(0.86, 1, smooth(0, 0.1, v));
-        return [r * top, r * top * lerp(o.deep ?? 1.32, 1, smooth(0, 0.42, v))];
-      },
+      r: (v) =>
+        v < 0.5 ? lerp(o.r[0], o.r[1], smooth(0, 0.55, v)) : lerp(o.r[1], o.r[2], (v - 0.5) * 2),
       bump: (a, v) =>
         0.006 * smooth(0.72, 1, v) * Math.sin(v * 60 + 2 * Math.sin(a)) +
         0.003 * bell(v - 0.5, 0.1) * Math.sin(v * 90 + a) +
         0.003 * noise(Math.cos(a) * 2, v * 7, Math.sin(a) * 2 + side * 9),
       paint: o.paint,
-      look: o.look ?? CLOTH,
-      rig: (p) => [
-        [BONE.root, 0],
-        [BONE.hips, smooth(0.08, o.top, p[1])],
-      ],
+      look: CLOTH,
+      rig: legRig(st, o.top),
+    });
+}
+
+/**
+ * Trousers from the waist to the hem in one piece with the trunk `t`. Each half wraps from the
+ * middle in front round the hip to the middle behind; below the crotch it closes into a leg.
+ */
+export function trousers(
+  s: Sculptor,
+  t: Trunk,
+  st: Stance,
+  o: LegShape & { waist: number; paint: Paint },
+): void {
+  const outer = s.quality > 1 ? 34 : 13;
+  const inner = s.quality > 1 ? 10 : 4;
+  const all = outer + inner;
+  const mid = st.hips[0];
+  const share = outer / all;
+  const reach = (from: V3, dir: V3): V3 => {
+    let p = from;
+    for (let i = 0; i < 24; i++) {
+      const d = t.distance(p);
+      p = add(p, dir, -d * 0.9);
+      if (Math.abs(d) < 3e-4) break;
+    }
+    return p;
+  };
+  const crotch = reach([mid, o.waist - 0.04, st.hips[2]], [0, -1, 0]);
+  const hem = o.hem ?? 0.055;
+  const above = s.quality > 1 ? 18 : 8;
+  const below = s.quality > 1 ? 22 : 9;
+  const heights = [
+    ...Array.from({ length: above }, (_, i) =>
+      lerp(o.waist, crotch[1] + 0.002, 1 - (1 - i / (above - 1)) ** 1.5),
+    ),
+    ...Array.from({ length: below }, (_, i) =>
+      lerp(crotch[1] - 0.004, hem, ((i + 0.001) / (below - 1)) ** 1.4),
+    ),
+  ];
+  for (const side of [0, 1] as const) {
+    const sign = side ? 1 : -1;
+    const [hip, knee, end] = legJoints(st, o, side);
+    const core = (y: number): V3 =>
+      y > knee[1]
+        ? mixV(knee, hip, clamp((y - knee[1]) / (hip[1] - knee[1])))
+        : mixV(end, knee, (y - end[1]) / (knee[1] - end[1]));
+    // Angle from the front, growing outwards, towards a point on the middle plane.
+    const seam = (y: number): readonly [V3, V3] =>
+      y > crotch[1]
+        ? [reach([mid, y, crotch[2]], [0, 0, 1]), reach([mid, y, crotch[2]], [0, 0, -1])]
+        : [crotch, crotch];
+    const rows = heights.map((y) => {
+      const c: V3 = [core(y)[0], y, core(y)[2]];
+      const [f, b] = seam(y);
+      const width = Math.abs(c[0] - mid);
+      const open = smooth(crotch[1], crotch[1] - 0.12, y);
+      const a0 = lerp(Math.atan2(-width, f[2] - c[2]), -Math.PI * share, open);
+      const a1 = lerp(Math.atan2(-width, b[2] - c[2]) + Math.PI * 2, Math.PI * share, open);
+      return Array.from({ length: all + 1 }, (_, i): V3 => {
+        if (y > crotch[1] && i >= outer) return mixV(b, f, (i - outer) / inner);
+        if (y > crotch[1] && i === 0) return f;
+        const a =
+          i <= outer ? lerp(a0, a1, i / outer) : lerp(a1, a0 + Math.PI * 2, (i - outer) / inner);
+        return reach(c, [sign * Math.sin(a), 0, Math.cos(a)]);
+      });
+    });
+    s.sheet(rows, {
+      normal: (p) => t.normal(p),
+      paint: (p) => {
+        const a = Math.atan2(sign * (p[0] - core(p[1])[0]), p[2] - core(p[1])[2]);
+        const v = (o.waist - p[1]) / (o.waist - hem);
+        return typeof o.paint === 'function' ? o.paint(a / (Math.PI * 2), v, p, p) : o.paint;
+      },
+      look: CLOTH,
+      rig: suitRig(st, o.top),
     });
   }
 }
@@ -584,7 +805,7 @@ export function collar(
   const thick = 0.0055;
   for (const k of [1, -1])
     s.surface({
-      nu: 18,
+      nu: 24,
       nv: 4,
       look: o.look ?? CLOTH,
       rig: BONE.chest,

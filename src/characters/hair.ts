@@ -212,7 +212,7 @@ export function curl(
   s.tube({
     path,
     nu: s.quality > 1 ? 4.6 : 5,
-    nv: s.quality > 1 ? n * 0.85 : n * 1.1,
+    nv: s.quality > 1 ? n * 0.85 : n * 1.2,
     // A flat ribbon wound round its axis, the way a ringlet falls.
     ref: (p) => {
       const q = sub(p, start);

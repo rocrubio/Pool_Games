@@ -1,3 +1,4 @@
+import { Vector3, type SkinnedMesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { LEVELS } from '../../src/bots/level';
 import { crowded, HUB, makeHead } from '../../src/characters/head';
@@ -25,8 +26,10 @@ import {
   MAX_YAW,
   REACTION,
   reaction,
+  tapping,
 } from '../../src/characters/motion';
 import { REGULARS } from '../../src/characters/people';
+import { makeFigure, portrait } from '../../src/characters/figures';
 import { ROSTER } from '../../src/characters/roster';
 import { Sculptor } from '../../src/characters/sculpt';
 
@@ -93,6 +96,15 @@ describe('looking about', () => {
     let x = 0;
     for (let i = 0; i < 60; i++) x = ease(x, 1, 3, 1 / 60);
     expect(x).toBeCloseTo(ease(0, 1, 3, 1), 6);
+  });
+
+  it('taps a finger without a jump from one frame to the next', () => {
+    let low = 1;
+    for (let t = 0; t < 8; t += 1 / 60) {
+      low = Math.min(low, tapping(t));
+      expect(Math.abs(tapping(t + 1 / 60) - tapping(t))).toBeLessThan(0.3);
+    }
+    expect(low).toBeLessThan(0.1);
   });
 
   it('reacts for a second and a half', () => {
@@ -167,7 +179,7 @@ describe('heads and bodies', () => {
     p.hair(s, h);
     s.place([0, 0, 0], 1);
     p.body(s, h);
-    expect(s.triangles).toBeLessThan(7500);
+    expect(s.triangles).toBeLessThanOrEqual(level === 'easy' ? 9000 : 7000);
     const g = s.build();
     for (const name of ['position', 'normal', 'color', 'skinWeight'])
       expect(Array.from(g.getAttribute(name).array).every(Number.isFinite)).toBe(true);
@@ -175,5 +187,34 @@ describe('heads and bodies', () => {
     expect(g.boundingBox!.min.y).toBeGreaterThan(-0.01);
     expect(g.boundingBox!.max.y).toBeGreaterThan(1.55);
     expect(g.boundingBox!.max.y).toBeLessThan(1.9);
+  });
+});
+
+describe('figures', () => {
+  it('has a finished picture of everyone', async () => {
+    const urls = await Promise.all(LEVELS.map((l) => portrait(l)));
+    expect(new Set(urls).size).toBe(5);
+    LEVELS.forEach((l, i) => expect(urls[i]).toContain(`${l}`));
+  });
+
+  it.each(LEVELS)('%s: stands still on the floor while the rest moves', (level) => {
+    const figure = makeFigure(level);
+    const mesh = figure.group.children[0] as SkinnedMesh;
+    const at = mesh.geometry.getAttribute('position');
+    const low = Array.from({ length: at.count }, (_, i) => i).filter((i) => at.getY(i) < 0.03);
+    const place = (i: number): Vector3 =>
+      mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(at, i));
+    const pose = (t: number): void => {
+      figure.update(t, 1 / 30);
+      figure.group.updateMatrixWorld(true);
+      mesh.skeleton.update();
+    };
+    pose(0);
+    const start = low.map(place);
+    figure.react('happy');
+    for (let t = 0; t < 4; t += 1 / 5) {
+      pose(t);
+      low.forEach((i, k) => expect(place(i).distanceTo(start[k]!)).toBeLessThan(0.002));
+    }
   });
 });

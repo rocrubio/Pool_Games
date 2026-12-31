@@ -13,9 +13,12 @@ import { makeModel, REST } from './model';
 import { ROSTER } from './roster';
 
 const RAD = Math.PI / 180;
-export const CARD = { width: 384, height: 512 };
+const CARD = { width: 384, height: 512 };
 
-/** Paints the regulars in their portrait pose, one small job at a time. */
+/**
+ * Only for `scripts/portraits.mjs`; the game loads the finished pictures.
+ * Paints the regulars in their portrait pose, one small job at a time.
+ */
 export async function paintPortraits(
   levels: readonly Level[] = LEVELS,
   width = CARD.width,
@@ -93,7 +96,7 @@ function paint(
   scene.traverse((o) => {
     if (o instanceof DirectionalLight) o.dispose();
   });
-  return canvas.toDataURL('image/webp', 0.92);
+  return canvas.toDataURL('image/webp', 0.86);
 }
 
 function lights(scene: Scene, tint: string, y: number): void {
@@ -144,15 +147,4 @@ function backdrop(g: CanvasRenderingContext2D, tint: string, w: number, h: numbe
   glow.addColorStop(1, `${tint}18`);
   g.fillStyle = glow;
   g.fillRect(0, 0, w, h);
-}
-
-let pictures: Promise<Map<Level, string>> | undefined;
-
-/** Head-and-shoulders picture for a card. All five are painted in one go and kept. */
-export function portrait(level: Level): Promise<string> {
-  pictures ??= paintPortraits().catch((e: unknown) => {
-    pictures = undefined;
-    throw e;
-  });
-  return pictures.then((all) => all.get(level)!);
 }

@@ -4,14 +4,14 @@ import {
   cuff,
   flatOut,
   hand,
-  legs,
+  trousers,
   neck,
   patch,
   shoes,
   stitched,
   Trunk,
   trunk,
-  trunkRig,
+  suitRig,
   type Stance,
 } from '../body';
 import { curl, brows, crinkle, hairline, lift, mass, scatter } from '../hair';
@@ -20,7 +20,6 @@ import {
   bell,
   clamp,
   dim,
-  dot,
   hash,
   lerp,
   mix,
@@ -51,8 +50,8 @@ const stance: Stance = {
   hips: [0.012, 0.8, 0],
   chest: [0.004, 1.02, 0],
   shoulder: [
-    [-0.138, 1.188, -0.005],
-    [0.138, 1.181, -0.005],
+    [-0.126, 1.176, -0.005],
+    [0.126, 1.17, -0.005],
   ],
   wrist: [
     [-0.115, 1.035, 0.2],
@@ -70,43 +69,56 @@ const stance: Stance = {
   ],
 };
 
+const SLEEVE = [0.046, 0.039, 0.034] as const;
+const LEGS = { top: 0.76, r: [0.08, 0.064, 0.062], hem: 0.12 } as const;
+
 const shape = new Trunk(
   [
-    { y: 0.68, x: 0.03, front: 0.035, back: 0.04 },
-    { y: 0.715, x: 0.115, front: 0.074, back: 0.088 },
-    { y: 0.8, x: 0.15, front: 0.098, back: 0.112 },
+    { y: 0.625, x: 0.03, front: 0.03, back: 0.034 },
+    { y: 0.665, x: 0.09, front: 0.055, back: 0.06 },
+    { y: 0.725, x: 0.126, front: 0.077, back: 0.09 },
+    { y: 0.8, x: 0.145, front: 0.092, back: 0.107 },
     { y: 0.92, x: 0.124, front: 0.09, back: 0.085 },
     { y: 1.05, x: 0.13, front: 0.102, back: 0.088 },
-    { y: 1.15, x: 0.143, front: 0.096, back: 0.092 },
-    { y: 1.205, x: 0.142, front: 0.076, back: 0.086 },
-    { y: 1.24, x: 0.108, front: 0.056, back: 0.07 },
-    { y: 1.272, x: 0.054, front: 0.05, back: 0.056 },
+    { y: 1.15, x: 0.136, front: 0.096, back: 0.092 },
+    { y: 1.205, x: 0.122, front: 0.076, back: 0.086 },
+    { y: 1.24, x: 0.088, front: 0.056, back: 0.07 },
+    { y: 1.272, x: 0.05, front: 0.05, back: 0.056 },
   ],
   (a, y) => 0.0025 * Math.sin(y * 70 + 3 * Math.sin(a * 2)) * bell(y - 0.95, 0.12),
-);
+).join(stance, SLEEVE, LEGS);
 
-const stripes = (t: number): Rgb => (((t % 1) + 1) % 1 < 0.42 ? plum : cream);
+const WAIST = 0.925;
+/** Edges of the stripes on the shirt. */
+const EDGES = Array.from({ length: 5 }, (_, i) => 0.968 + i * 0.056).flatMap((y) => [y, y + 0.024]);
+const stripes = (t: number): Rgb => (((t % 1) + 1) % 1 < 0.43 ? plum : cream);
 
 /** Dabs of paint from the studio. */
 const DABS: readonly Rgb[] = [rgb('#ff6f59'), rgb('#ffc84a'), rgb('#4a7fd1'), rgb('#fff4e0')];
 
 function dungarees(s: Sculptor): void {
-  const rig = trunkRig(stance);
+  const rig = suitRig(stance, LEGS.top);
   trunk(s, shape, {
-    nu: 22,
-    nv: s.quality > 1.5 ? 24 : 30,
+    nu: s.quality > 1.5 ? 22 : 20,
+    nv: s.quality > 1.5 ? 24 : 9,
+    low: WAIST,
+    lines: EDGES,
     look: CLOTH,
     rig,
-    paint: (a, y) => {
-      const side = 0.95 - 0.05 * Math.abs(Math.sin(a));
-      return y < side ? dim(mint, 0.94 + 0.06 * Math.sin(y * 40)) : stripes(y / 0.042);
+    paint: (_a, y, p) => {
+      return y > 1.12 && Math.abs(p[0]) > 0.095 ? cream : stripes((y - 0.968) / 0.056);
     },
   });
   const cloth = stitched(mint, cream, 0.09);
   patch(s, {
     nu: 7,
     nv: 7,
-    on: (u, v) => shape.front(lerp(-1, 1, u) * lerp(0.098, 0.078, v), lerp(0.9, 1.115, v)),
+    on: (u, v) =>
+      add(shape.front(lerp(-1, 1, u) * lerp(0.098, 0.078, v), lerp(0.905, 1.115, v)), [
+        0,
+        0,
+        0.005 * (1 - v),
+      ]),
     out: flatOut,
     thick: 0.009,
     paint: cloth,
@@ -181,7 +193,7 @@ function headphones(s: Sculptor): void {
       prof: readonly (readonly [number, number])[],
       c1: Rgb,
       rough: number,
-    ): void => s.lathe(add(c, out, from), out, prof, c1, { rough }, rig, 12);
+    ): void => s.lathe(add(c, out, from), out, prof, c1, { rough }, rig, 10);
     ring(
       -0.018,
       [
@@ -304,8 +316,8 @@ export const tilly: Person = {
     mass(s, h, {
       to: 0.8,
       look: { rough: 0.8, skin: 0.2 },
-      thick: (d) => lerp(-0.12, 0.17, smooth(0, 0.16, inside(d))) + 0.09 * crinkle(d, 0.2),
-      paint: (p) => mix(dim(copper, 0.22), dim(copper, 0.8), 0.45 + 0.6 * crinkle(p, 0.22)),
+      thick: (d) => clamp(inside(d) * 1.1, -0.12, 0.17) + 0.09 * crinkle(d, 0.2),
+      paint: (p) => mix(dim(copper, 0.2), dim(copper, 0.55), 0.45 + 0.6 * crinkle(p, 0.22)),
     });
     if (s.quality > 1.5) ringlets(s, h, inside);
     else mop(s, h, inside);
@@ -327,15 +339,16 @@ export const tilly: Person = {
       look: CLOTH,
       rig: BONE.chest,
     });
-    const sleeve = (_u: number, v: number): Rgb => stripes(v * 9.5);
+    const sleeve = (_u: number, v: number): Rgb => (v < 0.17 ? cream : stripes(v * 4 + 0.32));
     for (const side of [0, 1] as const) {
       arm(s, stance, side, {
-        r: [0.052, 0.041, 0.034],
+        r: SLEEVE,
+        suit: shape,
         to: 0.94,
         paint: sleeve,
-        nv: s.quality > 1.5 ? 19 : 22,
+        nv: s.quality > 1.5 ? 19 : 21,
       });
-      cuff(s, stance, side, { t: 0.93, half: 0.013, r: 0.0345, paint: plum });
+      cuff(s, stance, side, { t: 0.93, half: 0.013, r: 0.039, paint: plum });
     }
     hand(
       s,
@@ -359,10 +372,9 @@ export const tilly: Person = {
       pink,
     );
     phone(s);
-    legs(s, stance, {
-      top: 0.8,
-      r: [0.084, 0.066, 0.062],
-      hem: 0.12,
+    trousers(s, shape, stance, {
+      ...LEGS,
+      waist: WAIST + 0.004,
       paint: (_u, v, p) => {
         const dab = hash(Math.floor(p[1] * 45) * 31 + Math.floor(p[0] * 45), 9) > 0.965;
         return dab && s.quality > 1.5 ? DABS[2]! : v > 0.94 ? dim(cream, 0.8) : mint;
@@ -462,40 +474,25 @@ function ringlets(s: Sculptor, h: Head, inside: Inside): void {
   });
 }
 
-/** The same mop for the far side of the room: soft knots with winding shade painted on. */
+/** The same mop for the far side of the room: fewer and fatter curls. */
 function mop(s: Sculptor, h: Head, inside: Inside): void {
-  scatter(43, (d) => inside(d) > 0.02, 0.7).forEach((d, i) => {
+  scatter(47, (d) => inside(d) > 0.03, 0.7).forEach((d, i) => {
     const r = (k: number): number => hash(i, 20 + k);
-    const front = smooth(0.35, 0.8, d[2]);
-    const tone = mix(copper, rose, r(0) * 0.7);
-    if (i % 5 > 2) {
-      // Every now and then a real curl breaks the outline.
-      curl(s, lift(h, d, 0.12), add(d, [0, 0.12, 0]), {
-        length: lerp(0.38, 0.5, r(1)) * lerp(1, 0.7, front),
-        radius: 0.12,
-        wire: 0.115,
-        turns: 1.35,
-        phase: r(5) * 6.28,
-        droop: lerp(0.3, 0.8, r(6)) + 0.35 * front,
-        end: 0.4,
-        root: dim(tone, 0.4),
-        tip: tone,
-      });
-      return;
-    }
-    const size = lerp(0.27, 0.36, r(1)) * (1 - 0.25 * front);
-    const at = lift(h, d, lerp(0.02, 0.17, r(2)));
-    s.ball(
-      at,
-      [size, size * lerp(0.85, 1.15, r(3)), size],
-      (u, v, p) => {
-        const wind = 0.74 + 0.26 * Math.sin(v * 19 + u * 12.57 + i);
-        return dim(tone, wind * lerp(0.45, 1.05, smooth(-0.3, 0.9, dot(sub(p, at), d) / size)));
-      },
-      { rough: 0.75, skin: 0.25 },
-      BONE.head,
-      8,
-      6,
-    );
+    const tone = mix(copper, rose, r(0) * 0.8);
+    // Laid along the head, tumbling outwards and down, so that they cover it.
+    const aside = unit([d[2], 0.001, -d[0]]);
+    const swing = (r(7) - 0.5) * 2.4 + Math.sign(d[0]) * 0.6;
+    const along = add(scale(d, lerp(0.35, 0.75, r(8))), aside, swing);
+    curl(s, lift(h, d, 0.13), along, {
+      length: lerp(0.42, 0.54, r(1)),
+      radius: lerp(0.12, 0.15, r(2)),
+      wire: 0.15,
+      turns: lerp(1.3, 1.6, r(4)),
+      phase: r(5) * 6.28,
+      droop: lerp(0.3, 0.8, r(6)),
+      end: 0.5,
+      root: dim(tone, 0.42),
+      tip: tone,
+    });
   });
 }
