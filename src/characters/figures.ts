@@ -1,5 +1,10 @@
 import { Vector3, type Group } from 'three';
 import type { Level } from '../bots/level';
+import easy from './portraits/easy.webp';
+import fair from './portraits/fair.webp';
+import hard from './portraits/hard.webp';
+import medium from './portraits/medium.webp';
+import strong from './portraits/strong.webp';
 import { hash, lerp } from './maths';
 import { makeModel, REST } from './model';
 import {
@@ -12,9 +17,13 @@ import {
   lookAngles,
   reaction,
   REACTION,
+  tapping,
 } from './motion';
 
-export { portrait } from './studio';
+const PORTRAITS: Record<Level, string> = { easy, fair, medium, strong, hard };
+
+/** Head-and-shoulders picture for a card, painted beforehand by `scripts/portraits.mjs`. */
+export const portrait = (level: Level): Promise<string> => Promise.resolve(PORTRAITS[level]);
 
 export interface Figure {
   readonly group: Group;
@@ -26,7 +35,7 @@ export interface Figure {
   react(mood: 'happy' | 'sad'): void;
 }
 
-/** Fineness of the people in the room: 6 to 9 thousand triangles each. */
+/** Fineness of the people in the room: 8 to 12 thousand triangles each. */
 const ROOM = 0.76;
 
 /** A whole person, feet at the origin, facing +z, 1.62 to 1.85 m tall. */
@@ -93,10 +102,4 @@ export function makeFigure(level: Level): Figure {
       since = 0;
     },
   };
-}
-
-/** A drummer's fingers: ta, ta-ta, rest. */
-function tapping(t: number): number {
-  const beat = (t * 2.1) % 4;
-  return [0, 1, 1.5, 3].some((b) => beat >= b && beat < b + 0.2) ? 0 : 1;
 }

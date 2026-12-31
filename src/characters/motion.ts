@@ -59,7 +59,7 @@ export const ease = (x: number, goal: number, speed: number, dt: number): number
 
 /** Strength of a reaction `t` seconds after it began. */
 export const reaction = (t: number): number =>
-  t < 0 || t > REACTION ? 0 : smooth(0, 0.22, t) * (1 - smooth(REACTION - 0.55, REACTION, t));
+  t < 0 || t > REACTION ? 0 : smooth(0, 0.34, t) * (1 - smooth(REACTION - 0.55, REACTION, t));
 
 export const clampLook = (
   yaw: number,
@@ -70,3 +70,12 @@ export const clampLook = (
   yaw: clamp(yaw, -maxYaw, maxYaw),
   pitch: clamp(pitch, -maxPitch, maxPitch),
 });
+
+/** A drummer's finger, 1 up and 0 down: ta, ta-ta, rest. */
+export function tapping(t: number): number {
+  const beat = (t * 2.1) % 4;
+  let down = 0;
+  for (const b of [0.3, 1.3, 1.8, 3.3])
+    down = Math.max(down, smooth(b - 0.2, b, beat) * (1 - smooth(b + 0.06, b + 0.26, beat)));
+  return 1 - down;
+}

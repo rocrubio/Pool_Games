@@ -7,13 +7,14 @@ import {
   flatOut,
   hand,
   handFrame,
-  legs,
+  trousers,
   neck,
   patch,
   shoes,
   stitched,
   Trunk,
   trunk,
+  suitRig,
   trunkRig,
   type Grip,
   type Stance,
@@ -38,8 +39,8 @@ const stance: Stance = {
   hips: [0, 0.86, -0.01],
   chest: [0, 1.12, -0.012],
   shoulder: [
-    [-0.18, 1.292, -0.015],
-    [0.18, 1.292, -0.015],
+    [-0.17, 1.278, -0.015],
+    [0.17, 1.278, -0.015],
   ],
   wrist: [
     [-0.285, 0.885, 0.045],
@@ -57,45 +58,48 @@ const stance: Stance = {
   ],
 };
 
+const SLEEVE = [0.057, 0.05, 0.045] as const;
+const LEGS = { top: 0.79, r: [0.1, 0.08, 0.075] } as const;
+
 const shape = new Trunk(
   [
-    { y: 0.735, x: 0.03, front: 0.04, back: 0.045 },
-    { y: 0.775, x: 0.155, front: 0.105, back: 0.11 },
+    { y: 0.655, x: 0.03, front: 0.035, back: 0.04 },
+    { y: 0.7, x: 0.12, front: 0.075, back: 0.078 },
+    { y: 0.77, x: 0.168, front: 0.112, back: 0.108 },
     { y: 0.86, x: 0.186, front: 0.15, back: 0.128 },
     { y: 0.97, x: 0.203, front: 0.193, back: 0.125 },
     { y: 1.08, x: 0.206, front: 0.196, back: 0.125 },
-    { y: 1.19, x: 0.198, front: 0.158, back: 0.125 },
-    { y: 1.29, x: 0.188, front: 0.112, back: 0.112 },
-    { y: 1.345, x: 0.148, front: 0.08, back: 0.092 },
-    { y: 1.385, x: 0.082, front: 0.068, back: 0.07 },
+    { y: 1.19, x: 0.19, front: 0.158, back: 0.125 },
+    { y: 1.29, x: 0.164, front: 0.112, back: 0.112 },
+    { y: 1.345, x: 0.122, front: 0.08, back: 0.092 },
+    { y: 1.385, x: 0.08, front: 0.068, back: 0.07 },
   ],
   (a, y) =>
     0.004 *
     Math.sin(y * 48 + 2.5 * Math.cos(a)) *
     bell(y - 0.92, 0.09) *
     (0.4 + Math.abs(Math.sin(a))),
-);
+).join(stance, SLEEVE, LEGS);
 
 /** Half width of the open neck of the jacket. */
 const open = (y: number): number => 0.066 * smooth(1.2, 1.37, y);
 
 function jacket(s: Sculptor): void {
-  const rig = trunkRig(stance);
+  const rig = suitRig(stance, LEGS.top);
   trunk(s, shape, {
-    nu: 26,
-    nv: 15,
+    nv: 14,
+    low: 0.84,
     look: CLOTH,
     rig,
     paint: (_a, y, p) => {
-      if (y > 1.35 && Math.abs(p[0]) < 0.075) return shirt;
-      if (y < 0.835) return grey;
+      if (y > 1.35 && p[2] > 0 && Math.abs(p[0]) < 0.075) return shirt;
       return mix(navyDark, navy, 0.75 + 0.25 * Math.sin(y * 30));
     },
   });
   belt(s, shape, {
     y: 0.845,
     half: 0.02,
-    thick: 0.013,
+    thick: 0.019,
     paint: (u) => dim(navyDark, 0.85 + 0.25 * Math.sin(u * 260)),
     look: CLOTH,
     rig,
@@ -164,7 +168,7 @@ function jacket(s: Sculptor): void {
     y: 1.418,
     dip: 0.03,
     fall: 0.03,
-    flare: 0.024,
+    flare: 0.01,
     gap: 0.1,
     spread: 0.34,
     point: 0.026,
@@ -172,7 +176,7 @@ function jacket(s: Sculptor): void {
     paint: edged(shirt, dim(shirt, 0.86)),
   });
   collar(s, {
-    r: 0.086,
+    r: 0.089,
     y: 1.408,
     dip: 0.03,
     fall: 0.042,
@@ -352,7 +356,8 @@ export const gus: Person = {
     jacket(s);
     for (const side of [0, 1] as const) {
       arm(s, stance, side, {
-        r: [0.069, 0.056, 0.046],
+        r: SLEEVE,
+        suit: shape,
         to: 0.95,
         paint: (_u, v) => dim(navy, 0.9 + 0.12 * Math.sin(v * 44)),
         folds: 0.006,
@@ -374,9 +379,9 @@ export const gus: Person = {
     );
     hand(s, stance, 1, mugGrip, skin, pink);
     mug(s);
-    legs(s, stance, {
-      top: 0.85,
-      r: [0.104, 0.082, 0.075],
+    trousers(s, shape, stance, {
+      ...LEGS,
+      waist: 0.848,
       paint: (u) => dim(grey, Math.abs(u - 0.25) < 0.03 ? 1.25 : 1),
     });
     shoes(s, stance, {

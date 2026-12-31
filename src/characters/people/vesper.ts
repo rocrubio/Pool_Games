@@ -17,7 +17,7 @@ import {
   type Stance,
 } from '../body';
 import { brows, hairline, lift, lock, mass } from '../hair';
-import type { Head } from '../head';
+import { HUB, type Head } from '../head';
 import {
   add,
   bell,
@@ -35,10 +35,10 @@ import {
 } from '../maths';
 import type { Person } from '../person';
 import { BONE } from '../rig';
-import { CLOTH, GOLD, type Look, type Sculptor } from '../sculpt';
+import { CLOTH, GOLD, type Look, type Sculptor, type Weights } from '../sculpt';
 
-const skin = rgb('#f5d3bd');
-const pink = rgb('#e38a7e');
+const skin = rgb('#f0c3a0');
+const pink = rgb('#e0705f');
 const snow = rgb('#f4f1ec');
 const pearl = rgb('#a9a7ae');
 const emerald = rgb('#0f7a55');
@@ -53,8 +53,8 @@ const stance: Stance = {
   hips: [0, 0.87, 0],
   chest: [0, 1.11, 0],
   shoulder: [
-    [-0.149, 1.287, -0.01],
-    [0.149, 1.287, -0.01],
+    [-0.136, 1.278, -0.01],
+    [0.136, 1.278, -0.01],
   ],
   wrist: [
     [-0.262, 1.045, 0.165],
@@ -72,19 +72,21 @@ const stance: Stance = {
   ],
 };
 
+const SLEEVE = [0.046, 0.041, 0.037] as const;
+
 const shape = new Trunk(
   [
     { y: 0.755, x: 0.184, front: 0.12, back: 0.128 },
     { y: 0.86, x: 0.172, front: 0.114, back: 0.122 },
     { y: 0.99, x: 0.128, front: 0.093, back: 0.09 },
     { y: 1.11, x: 0.14, front: 0.104, back: 0.09 },
-    { y: 1.21, x: 0.153, front: 0.1, back: 0.096 },
-    { y: 1.3, x: 0.155, front: 0.08, back: 0.09 },
-    { y: 1.343, x: 0.114, front: 0.058, back: 0.072 },
-    { y: 1.378, x: 0.054, front: 0.048, back: 0.055 },
+    { y: 1.21, x: 0.145, front: 0.1, back: 0.096 },
+    { y: 1.3, x: 0.134, front: 0.08, back: 0.09 },
+    { y: 1.343, x: 0.092, front: 0.058, back: 0.072 },
+    { y: 1.378, x: 0.052, front: 0.048, back: 0.055 },
   ],
   (a, y) => 0.0025 * Math.sin(y * 60 + 2 * Math.sin(a * 2)) * bell(y - 0.96, 0.1),
-);
+).join(stance, SLEEVE);
 
 /** Half width of the opening of the blazer. */
 const open = (y: number): number => 0.07 * Math.pow(clamp((y - 1.02) / 0.32), 0.85);
@@ -160,10 +162,10 @@ function blazer(s: Sculptor): void {
     y: 1.402,
     dip: 0.022,
     fall: 0.026,
-    flare: 0.022,
+    flare: 0.012,
     gap: 0.12,
-    spread: 0.42,
-    point: 0.03,
+    spread: 0.38,
+    point: 0.022,
     z: -0.006,
     look: { rough: 0.42 },
     paint: (_u, v) => dim(cream, v > 0.86 ? 0.86 : 1),
@@ -291,7 +293,11 @@ function cue(s: Sculptor): void {
   const { d, n } = handFrame(0, cueGrip);
   const c = add(add(stance.wrist[0], d, 0.093), n, 0.034);
   const at = (y: number): V3 => [c[0] + (y - c[1]) * 0.015, y, c[2] + (y - c[1]) * -0.02];
-  const rig = BONE.hand[0];
+  // The butt stays where it stands while the hand sways.
+  const rig = (p: V3): Weights => [
+    [BONE.root, 0],
+    [BONE.hand[0], clamp(p[1] / c[1])],
+  ];
   const tube = (
     y0: number,
     y1: number,
@@ -351,12 +357,15 @@ function sweep(s: Sculptor, h: Head, a: number, y: number, rise: number, i: numb
     ends: [0.55, 0.12],
     strands: s.quality > 1.5 ? 6 : 2,
     nu: s.quality > 1.5 ? 9 : 5,
-    nv: s.quality > 1.5 ? 9 : 10,
+    nv: s.quality > 1.5 ? 9 : 8,
     look: { rough: 0.5, skin: 0.15 },
   });
 }
 
+const line = (d: V3): number => hairline(d, 0.7, 1.2, -0.42);
+
 export const vesper: Person = {
+  tint: (p) => [mix(pearl, snow, 0.3), 0.75 * smooth(-0.1, 0.06, line(unit(sub(p, HUB))))],
   seed: 53,
   headAt: [0, 1.562, 0.012],
   headSize: 0.103,
@@ -381,16 +390,16 @@ export const vesper: Person = {
       iris: rgb('#5f93b8'),
       irisSize: 0.6,
       lash: 0.028,
-      shadow: rgb('#b77f7c'),
+      shadow: rgb('#c08068'),
     },
     mouth: {
       y: -0.85,
       w: 0.34,
-      smile: 0.05,
-      skew: 0.022,
+      smile: 0.062,
+      skew: 0.05,
       upper: 0.04,
       lower: 0.056,
-      lip: rgb('#a8323c'),
+      lip: rgb('#bf3340'),
     },
     ear: { r: 0.25, y: -0.1, z: -0.08, out: 0.06 },
     creases: [
@@ -400,7 +409,7 @@ export const vesper: Person = {
       { a: [0.72, -0.04], b: [0.85, -0.06], width: 0.045, depth: 0.01 },
       { a: [0.43, -0.95], b: [0.46, -1.08], width: 0.055, depth: 0.008 },
     ],
-    skin: { base: skin, blush: pink, blushAmount: 0.45 },
+    skin: { base: skin, blush: pink, blushAmount: 0.62 },
   },
   hair: (s, h) => {
     brows(s, h, {
@@ -418,10 +427,10 @@ export const vesper: Person = {
     });
     mass(s, h, {
       to: 0.74,
-      nu: 26,
-      nv: 13,
-      thick: (d) => lerp(-0.1, 0.12, smooth(-0.02, 0.1, hairline(d, 0.7, 1.12, -0.42))),
-      paint: () => dim(pearl, 0.95),
+      nu: s.quality > 1.5 ? 26 : 38,
+      nv: s.quality > 1.5 ? 13 : 14,
+      thick: (d) => clamp((line(d) - 0.05) * 0.9, -0.1, 0.12),
+      paint: (p) => dim(mix(pearl, snow, 0.55), 0.86 + 0.12 * Math.sin(p[1] * 40 + p[0] * 9)),
     });
     let i = 0;
     for (const [row, n, rise] of [
@@ -461,7 +470,8 @@ export const vesper: Person = {
     glasses(s);
     for (const side of [0, 1] as const) {
       arm(s, stance, side, {
-        r: [0.056, 0.047, 0.041],
+        r: SLEEVE,
+        suit: shape,
         to: 0.93,
         paint: mix(deep, emerald, 0.9),
         look: VELVET,
@@ -491,7 +501,7 @@ export const vesper: Person = {
       BONE.hand[1],
       12,
     );
-    legs(s, stance, { top: 0.86, deep: 0.95, r: [0.088, 0.07, 0.066], paint: night });
+    legs(s, stance, { top: 0.86, r: [0.088, 0.07, 0.066], paint: night });
     shoes(s, stance, {
       len: 0.155,
       wide: 0.042,
@@ -509,8 +519,8 @@ export const vesper: Person = {
     roll: -3,
     gaze: [-6, -2],
     turn: 12,
-    smile: 0.3,
-    lids: 0.14,
+    smile: 0.55,
+    lids: 0.12,
     brows: [0, 0.3],
     aim: -0.015,
     span: 0.49,

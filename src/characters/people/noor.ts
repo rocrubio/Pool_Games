@@ -3,12 +3,12 @@ import {
   belt,
   cuff,
   hand,
-  legs,
+  trousers,
   neck,
   shoes,
   Trunk,
   trunk,
-  trunkRig,
+  suitRig,
   type Stance,
 } from '../body';
 import { brows, lift } from '../hair';
@@ -45,8 +45,8 @@ const stance: Stance = {
   hips: [-0.012, 0.86, 0],
   chest: [-0.004, 1.09, 0],
   shoulder: [
-    [-0.148, 1.27, -0.008],
-    [0.148, 1.275, -0.008],
+    [-0.133, 1.262, -0.008],
+    [0.133, 1.267, -0.008],
   ],
   wrist: [
     [0.05, 1.075, 0.155],
@@ -64,20 +64,24 @@ const stance: Stance = {
   ],
 };
 
+const SLEEVE = [0.047, 0.041, 0.034] as const;
+const LEGS = { top: 0.8, r: [0.083, 0.067, 0.058] } as const;
+
 const shape = new Trunk(
   [
-    { y: 0.735, x: 0.03, front: 0.035, back: 0.04 },
-    { y: 0.77, x: 0.13, front: 0.082, back: 0.1 },
-    { y: 0.86, x: 0.158, front: 0.1, back: 0.12 },
+    { y: 0.665, x: 0.03, front: 0.03, back: 0.035 },
+    { y: 0.705, x: 0.1, front: 0.06, back: 0.068 },
+    { y: 0.77, x: 0.134, front: 0.081, back: 0.098 },
+    { y: 0.86, x: 0.152, front: 0.094, back: 0.115 },
     { y: 0.98, x: 0.126, front: 0.09, back: 0.088 },
     { y: 1.1, x: 0.137, front: 0.108, back: 0.09 },
-    { y: 1.2, x: 0.15, front: 0.108, back: 0.098 },
-    { y: 1.285, x: 0.152, front: 0.08, back: 0.09 },
-    { y: 1.328, x: 0.112, front: 0.06, back: 0.072 },
-    { y: 1.36, x: 0.055, front: 0.05, back: 0.055 },
+    { y: 1.2, x: 0.141, front: 0.108, back: 0.098 },
+    { y: 1.285, x: 0.13, front: 0.08, back: 0.09 },
+    { y: 1.328, x: 0.088, front: 0.06, back: 0.072 },
+    { y: 1.36, x: 0.052, front: 0.05, back: 0.055 },
   ],
   (a, y) => 0.0025 * Math.sin(y * 80 + 2 * Math.sin(2 * a)) * bell(y - 1.02, 0.1),
-);
+).join(stance, SLEEVE, LEGS);
 
 /** Knitted ribs. */
 const rib = (u: number, n: number): Rgb =>
@@ -174,8 +178,8 @@ function earrings(s: Sculptor): void {
 function sticks(s: Sculptor): void {
   const wood = rgb('#d9ab6a');
   for (const k of [0, 1]) {
-    const a: V3 = [-0.082 + k * 0.022, 0.72, -0.112];
-    const b: V3 = [-0.12 + k * 0.05, 1.02, -0.135 - k * 0.006];
+    const a: V3 = [-0.06 + k * 0.022, 0.74, -0.106];
+    const b: V3 = [-0.092 + k * 0.05, 1.02, -0.124 - k * 0.006];
     s.tube({
       path: [a, scale(add(a, b), 0.5), b],
       nu: 6,
@@ -247,13 +251,13 @@ export const noor: Person = {
     earrings(s);
   },
   body: (s) => {
-    const rig = trunkRig(stance);
+    const rig = suitRig(stance, LEGS.top);
     trunk(s, shape, {
-      nu: 24,
-      nv: 14,
+      nv: 13,
+      low: 0.95,
       look: CLOTH,
       rig,
-      paint: (a, y) => (y < 0.955 ? ink : dim(rib(a / 6.283, 40), 0.95)),
+      paint: (a) => dim(rib(a / 6.283, 40), 0.95),
     });
     belt(s, shape, {
       y: 0.955,
@@ -286,11 +290,12 @@ export const noor: Person = {
     );
     for (const side of [0, 1] as const) {
       arm(s, stance, side, {
-        r: [0.053, 0.044, 0.035],
+        r: SLEEVE,
+        suit: shape,
         to: 0.96,
         paint: (u, v) => dim(rib(u, 14), 0.94 + 0.06 * Math.sin(v * 50)),
       });
-      cuff(s, stance, side, { t: 0.93, half: 0.017, r: 0.0355, paint: (u) => rib(u, 14) });
+      cuff(s, stance, side, { t: 0.93, half: 0.017, r: 0.04, paint: (u) => rib(u, 14) });
     }
     hand(
       s,
@@ -320,7 +325,7 @@ export const noor: Person = {
       skin,
       pink,
     );
-    legs(s, stance, { top: 0.85, r: [0.088, 0.068, 0.058], paint: ink });
+    trousers(s, shape, stance, { ...LEGS, waist: 0.955, paint: ink });
     shoes(s, stance, {
       len: 0.155,
       wide: 0.043,
