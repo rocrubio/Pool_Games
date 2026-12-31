@@ -15,7 +15,20 @@ import {
 } from '../body';
 import { brows, crinkle } from '../hair';
 import type { Head } from '../head';
-import { add, bell, dim, lerp, mix, rgb, smooth, unit, type Rgb, type V3 } from '../maths';
+import {
+  add,
+  bell,
+  dim,
+  lerp,
+  mix,
+  rgb,
+  smax,
+  smin,
+  smooth,
+  unit,
+  type Rgb,
+  type V3,
+} from '../maths';
 import type { Person } from '../person';
 import { BONE } from '../rig';
 import { CLOTH, type Sculptor } from '../sculpt';
@@ -33,8 +46,8 @@ const stance: Stance = {
   hips: [0.012, 0.91, 0],
   chest: [0.004, 1.17, 0],
   shoulder: [
-    [-0.19, 1.355, -0.01],
-    [0.19, 1.347, -0.01],
+    [-0.178, 1.342, -0.01],
+    [0.178, 1.334, -0.01],
   ],
   wrist: [
     [-0.27, 0.92, 0.06],
@@ -52,19 +65,21 @@ const stance: Stance = {
   ],
 };
 
+const SLEEVE = [0.056, 0.05, 0.047] as const;
+
 const shape = new Trunk(
   [
     { y: 0.79, x: 0.194, front: 0.124, back: 0.122 },
     { y: 0.9, x: 0.186, front: 0.118, back: 0.124 },
     { y: 1.03, x: 0.158, front: 0.108, back: 0.102 },
     { y: 1.15, x: 0.175, front: 0.12, back: 0.108 },
-    { y: 1.27, x: 0.194, front: 0.126, back: 0.116 },
-    { y: 1.365, x: 0.198, front: 0.098, back: 0.108 },
-    { y: 1.413, x: 0.15, front: 0.07, back: 0.088 },
-    { y: 1.452, x: 0.076, front: 0.06, back: 0.066 },
+    { y: 1.27, x: 0.182, front: 0.126, back: 0.116 },
+    { y: 1.365, x: 0.162, front: 0.098, back: 0.108 },
+    { y: 1.413, x: 0.115, front: 0.07, back: 0.088 },
+    { y: 1.452, x: 0.074, front: 0.06, back: 0.066 },
   ],
   (a, y) => 0.0035 * Math.sin(y * 52 + 2.4 * Math.sin(a + 0.6)) * bell(y - 1.02, 0.12),
-);
+).join(stance, SLEEVE);
 
 function jacket(s: Sculptor): void {
   const rig = trunkRig(stance);
@@ -167,45 +182,48 @@ function towel(s: Sculptor): void {
   });
 }
 
-const beardMask = (h: Head, p: V3): number => {
-  const ax = Math.abs(p[0]);
-  const { mouth } = h.face;
-  const back = lerp(0.3, -0.12, smooth(-1.1, -0.5, p[1]));
-  const cheek =
-    lerp(-0.66, -0.1, smooth(0.42, 1.02, ax)) +
-    0.55 * smooth(0.8, 0.95, ax) * bell(p[2] - 0.1, 0.2);
-  let m = smooth(0.03, -0.09, p[1] - cheek) * smooth(back - 0.12, back + 0.1, p[2]);
-  const tash = bell(p[1] - mouth.y - 0.17 + 0.18 * (ax / 0.42) ** 2, 0.1) * smooth(0.56, 0.46, ax);
-  m = Math.max(m, p[2] > 0.3 ? tash : 0);
-  const lips = Math.hypot(ax / (mouth.w * 1.02), (p[1] - mouth.y + 0.02) / 0.135);
-  if (p[2] > 0.3) m *= smooth(0.86, 1.12, lips);
-  return m;
-};
+const MOUTH = { y: -0.82, w: 0.37 };
 
-/** Squared off on top, faded at the sides. */
+/** How far inside the beard a point on the skin lies; below 0 it is bare. */
+function beard(p: V3): number {
+  const ax = Math.abs(p[0]);
+  const top = lerp(-0.62, 0.02, smooth(0.42, 1.05, ax));
+  const back = lerp(0.25, -0.1, smooth(-1.1, -0.5, p[1]));
+  let d = smin(top - p[1], p[2] - back, 0.12);
+  if (p[2] < 0.3) return d;
+  const middle = MOUTH.y + 0.15 - 0.17 * (ax / 0.42) ** 2;
+  d = smax(d, smin(0.07 - Math.abs(p[1] - middle), 0.52 - ax, 0.05), 0.08);
+  const lips = Math.hypot(ax / (MOUTH.w * 1.0), (p[1] - MOUTH.y + 0.02) / 0.13);
+  return Math.min(d, (lips - 1) * 0.15);
+}
+
+/** Height of the hairline at an angle from the front. */
+function hairEdge(a: number): number {
+  const t = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+  const forehead = lerp(0.84, 0.9, smooth(0.2, 0.62, t));
+  const temple = lerp(forehead, 0.12, smooth(0.66, 1.12, t));
+  return lerp(temple, -0.42, smooth(1.75, 2.4, t)) - 0.32 * bell(t - 1.36, 0.22);
+}
+
+/** Flat on top with soft corners, short and faded at the sides. */
 function flatTop(s: Sculptor, h: Head): void {
-  const top = 1.7;
+  const top = 1.66;
+  const round = 0.27;
   const skinAt = (a: number, y: number): number => {
     let r = 1.35;
     for (let i = 0; i < 10; i++) r -= h.distance([Math.sin(a) * r, y, Math.cos(a) * r]);
     return Math.max(0, r);
   };
-  const low = (a: number): number => {
-    const t = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
-    return (
-      lerp(lerp(0.88, 0.06, smooth(0.78, 1.22, t)), -0.45, smooth(1.75, 2.3, t)) -
-      0.42 * bell(t - 1.45, 0.26)
-    );
-  };
   const square = (a: number): number => {
-    const x = Math.abs(Math.sin(a)) / 1.05;
-    const z = Math.abs(Math.cos(a)) / (Math.cos(a) > 0 ? 0.99 : 1.14);
-    return Math.pow(x ** 5 + z ** 5, -1 / 5);
+    const x = Math.abs(Math.sin(a)) / 0.99;
+    const z = Math.abs(Math.cos(a)) / (Math.cos(a) > 0 ? 0.93 : 1.08);
+    return Math.pow(x ** 3.4 + z ** 3.4, -1 / 3.4);
   };
+  const crown = (box: number): number => top - 0.05 * ((box - round) / box) ** 2;
   const coil = (p: V3): number => crinkle(p, 0.085);
   s.surface({
-    nu: s.quality > 1.5 ? 40 : 34,
-    nv: s.quality > 1.5 ? 22 : 18,
+    nu: s.quality > 1.5 ? 40 : 44,
+    nv: s.quality > 1.5 ? 24 : 24,
     closed: true,
     look: { rough: 0.85, skin: 0.1 },
     rig: BONE.head,
@@ -214,33 +232,32 @@ function flatTop(s: Sculptor, h: Head): void {
       const a = u * Math.PI * 2 + Math.PI;
       const box = square(a);
       const dir: V3 = [Math.sin(a), 0, Math.cos(a)];
-      const round = 0.16;
-      if (v < 0.4) {
-        const k = Math.max(0.004, v / 0.4) * (box - round);
+      if (v < 0.25) {
+        const k = Math.max(0.004, v / 0.25) * (box - round);
         const p = add([0, top - 0.05 * (k / box) ** 2, 0], dir, k);
-        return add(p, [0, 1, 0], 0.03 * coil(p));
+        return add(p, [0, 1, 0], 0.025 * coil(p));
       }
-      if (v < 0.55) {
-        const t = ((v - 0.4) / 0.15) * Math.PI * 0.5;
+      if (v < 0.5) {
+        const t = ((v - 0.25) / 0.25) * Math.PI * 0.5;
         const p = add(
-          [0, top - 0.05 - round + round * Math.cos(t), 0],
+          [0, crown(box) - round + round * Math.cos(t), 0],
           dir,
           box - round + round * Math.sin(t),
         );
-        return add(p, unit(add([0, Math.cos(t), 0], dir, Math.sin(t))), 0.03 * coil(p));
+        return add(p, unit(add([0, Math.cos(t), 0], dir, Math.sin(t))), 0.025 * coil(p));
       }
-      const t = (v - 0.55) / 0.45;
-      const y = lerp(top - 0.05 - round, low(a), t);
-      const skin = y < 1.35 ? skinAt(a, y) : 0;
-      const short = skin + lerp(0.045, -0.03, smooth(0.8, 1, t));
-      const r = lerp(short, Math.max(box, short), smooth(0.62, 1.12, y));
+      const t = (v - 0.5) / 0.5;
+      const low = hairEdge(a);
+      const y = lerp(crown(box) - round, low, t);
+      const short = skinAt(a, y) + lerp(0.045, -0.025, smooth(0.7, 1, t));
+      const r = lerp(short, box, smooth(0, 0.4, y - low) * smooth(0.55, 1.15, y));
       const p = add([0, y, 0], dir, r);
-      return add(p, dir, 0.026 * coil(p) * smooth(1, 0.8, t));
+      return add(p, dir, 0.022 * coil(p) * smooth(1, 0.75, t));
     },
     paint: (_u, _v, p) => {
-      const hairy = mix(black, rgb('#4d3c36'), 0.35 + 0.5 * coil(p));
-      const fade = smooth(0.7, 0.05, p[1]) * smooth(0.55, 0.8, Math.abs(p[0]));
-      return mix(hairy, dim(skin, 0.42), 0.75 * fade);
+      const hairy = mix(black, rgb('#4d3c36'), 0.3 + 0.35 * coil(p));
+      const fade = smooth(0.85, 0.05, p[1]) * smooth(0.5, 0.8, Math.abs(p[0]));
+      return mix(hairy, dim(skin, 0.4), 0.8 * fade);
     },
   });
 }
@@ -253,9 +270,10 @@ export const baptiste: Person = {
   girth: 0.105,
   stance,
   tint: (p) => {
-    const temple = smooth(1.2, 1.5, Math.atan2(Math.abs(p[0]), p[2]));
-    const side = temple * smooth(-0.35, 0.35, p[1]);
-    return [mix(skin, black, 0.85), side];
+    const a = Math.atan2(p[0], p[2]);
+    const scalp = 0.62 * smooth(-0.12, 0.1, p[1] - hairEdge(a));
+    const stubble = 0.95 * smooth(-0.11, 0.02, beard(p));
+    return [mix(skin, black, 0.85), Math.max(scalp, stubble)];
   },
   face: {
     skull: [1.1, 1.08, 1.14],
@@ -278,8 +296,7 @@ export const baptiste: Person = {
       shadow: rgb('#5a2f20'),
     },
     mouth: {
-      y: -0.82,
-      w: 0.37,
+      ...MOUTH,
       smile: 0.085,
       skew: 0.02,
       upper: 0.06,
@@ -322,8 +339,9 @@ export const baptiste: Person = {
         const b = lerp(0.44, 0.985, v) * Math.PI;
         const d: V3 = [Math.sin(a) * Math.sin(b), Math.cos(b), Math.cos(a) * Math.sin(b)];
         const p = add([0, 0.1, 0], d, h.reach(d));
-        const m = beardMask(h, p);
-        return add(p, d, lerp(-0.15, 0.075, smooth(0, 0.6, m)) + 0.022 * m * crinkle(p, 0.075));
+        const m = beard(p);
+        const thick = m > 0 ? 0.08 * (1 - Math.exp(-m / 0.06)) : Math.max(-0.14, m * 1.5);
+        return add(p, d, thick + 0.02 * smooth(0, 0.12, m) * crinkle(p, 0.075));
       },
       paint: (_u, _v, p) => mix(black, rgb('#44332d'), 0.4 + 0.45 * crinkle(p, 0.075)),
     });
@@ -334,7 +352,7 @@ export const baptiste: Person = {
     towel(s);
     const cloth = (_u: number, v: number): Rgb => mix(shade, white, 0.86 + 0.14 * Math.sin(v * 40));
     for (const side of [0, 1] as const) {
-      arm(s, stance, side, { r: [0.07, 0.057, 0.05], to: 0.6, paint: cloth, folds: 0.006, nv: 8 });
+      arm(s, stance, side, { r: SLEEVE, suit: shape, to: 0.6, paint: cloth, folds: 0.006, nv: 8 });
       arm(s, stance, side, {
         r: [0.05, 0.043, 0.0285],
         from: 0.5,
@@ -379,9 +397,8 @@ export const baptiste: Person = {
       return (a + b) % 2 ? check : rgb('#5a5f6b');
     };
     legs(s, stance, {
-      top: 0.89,
-      deep: 0.95,
-      r: [0.098, 0.08, 0.075],
+      top: 0.82,
+      r: [0.094, 0.08, 0.075],
       paint: (_u, _v, p) => (s.quality > 1.5 ? checks(p) : check),
     });
     shoes(s, stance, {

@@ -131,6 +131,31 @@ export class Sculptor {
     if (outward < 0) this.flip(first);
   }
 
+  /** A ready-made grid of points, wound so that it faces along its normals. */
+  sheet(
+    rows: readonly (readonly V3[])[],
+    o: { normal: (p: V3) => V3; paint: (p: V3) => Rgb; look: Look; rig: Rig },
+  ): void {
+    const first = this.count;
+    const wide = rows[0]!.length;
+    for (const p of rows.flat()) this.vertex(p, o.normal(p), o.paint(p), o.look, o.rig);
+    for (let j = 0; j + 1 < rows.length; j++)
+      for (let i = 0; i + 1 < wide; i++) {
+        const a = first + j * wide + i;
+        const [p, q, r, z] = [
+          rows[j]![i]!,
+          rows[j]![i + 1]!,
+          rows[j + 1]![i]!,
+          rows[j + 1]![i + 1]!,
+        ];
+        const face = cross(sub(z, p), sub(r, q));
+        const c = a + wide;
+        if (dot(face, o.normal(scale(add(p, z), 0.5))) >= 0)
+          this.index.push(a, a + 1, c, a + 1, c + 1, c);
+        else this.index.push(a, c, a + 1, a + 1, c, c + 1);
+      }
+  }
+
   private weave(first: number, nu: number, nv: number, s: Surface): void {
     const du = sub(s.at(0.5 + EPS, 0.5), s.at(0.5, 0.5));
     const dv = sub(s.at(0.5, 0.5 + EPS), s.at(0.5, 0.5));
@@ -279,6 +304,20 @@ export class Sculptor {
         return add(add(add(base, dir, h), side, Math.cos(a) * r), up, Math.sin(a) * r);
       },
     });
+  }
+
+  /** Moves the vertices from `from` on, and turns their normals. */
+  bend(from: number, f: (p: V3, n: V3) => readonly [V3, V3]): void {
+    for (let k = from * 3; k < this.pos.length; k += 3) {
+      const [p, n] = f(
+        [this.pos[k]!, this.pos[k + 1]!, this.pos[k + 2]!],
+        [this.nor[k]!, this.nor[k + 1]!, this.nor[k + 2]!],
+      );
+      for (const i of [0, 1, 2] as const) {
+        this.pos[k + i] = p[i];
+        this.nor[k + i] = n[i];
+      }
+    }
   }
 
   /** Darkens what is tucked away. `open` gives 0 (hidden) to 1 for a point and its normal. */
