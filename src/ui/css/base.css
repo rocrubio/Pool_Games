@@ -1,0 +1,478 @@
+:root {
+  --ink: #12070a;
+  --wine: #2a0b10;
+  --wine-light: #451720;
+  --brass: #c9974e;
+  --gold: #ffcf86;
+  --cream: #ffe9c7;
+  --rose: #c4a798;
+  --danger: #ff7a5e;
+  --line: rgb(201 151 78 / 38%);
+  --display: 'Abril Fatface', 'Playfair Display', Georgia, serif;
+  --ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --house-cloths: conic-gradient(#0f6f8c 25%, #4f2d70 0 50%, #7a2034 0 75%, #17693f 0);
+  color-scheme: dark;
+  /* 16 px at 1280×720, 20 px at 1920×1080, 25 px at 2560×1440. */
+  font-size: clamp(12.5px, calc(7px + min(0.7vw, 1.25vh)), 26px);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: 'Figtree Variable', 'Segoe UI', system-ui, sans-serif;
+  line-height: 1.4;
+  color: var(--cream);
+}
+#view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+[hidden] {
+  display: none !important;
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+p,
+dl,
+dd,
+ol {
+  margin: 0;
+  padding: 0;
+}
+small,
+em {
+  font-size: inherit;
+}
+.no-3d {
+  position: absolute;
+  inset: 40% 0 auto;
+  text-align: center;
+}
+
+/* --- controls ------------------------------------------------------------------------ */
+
+button {
+  font: inherit;
+  font-weight: 550;
+  color: var(--cream);
+  background: linear-gradient(#4a1a23, #2c0d13);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0.5em 1em;
+  box-shadow: inset 0 1px 0 rgb(255 233 199 / 9%);
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.2s,
+    transform 0.2s var(--ease);
+}
+button:hover:not(:disabled) {
+  border-color: var(--brass);
+  background-image: linear-gradient(#5b212b, #371118);
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button[aria-pressed='true'] {
+  color: #2a0f0c;
+  background: var(--cream);
+  border-color: var(--cream);
+}
+button.gold {
+  color: #2a0f0c;
+  font-weight: 700;
+  background: linear-gradient(#fff3dc, #ffd08a);
+  border: 1px solid #fff6e4;
+  outline: 1px solid rgb(255 233 199 / 70%);
+  outline-offset: 2px;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 1.3em rgb(255 190 100 / 38%);
+}
+button.gold:hover:not(:disabled) {
+  background: linear-gradient(#fffaf0, #ffdca4);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 2em rgb(255 190 100 / 65%);
+}
+button.gold:disabled {
+  filter: saturate(0.4);
+  box-shadow: none;
+}
+button.quiet,
+button.link {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+button.quiet {
+  color: var(--rose);
+}
+button.quiet:hover:not(:disabled) {
+  color: var(--cream);
+}
+button.link {
+  padding: 0;
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+:focus-visible,
+button.gold:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+input[type='text'] {
+  font: inherit;
+  color: var(--cream);
+  background: rgb(10 3 5 / 60%);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0.5em 0.8em;
+  min-width: 0;
+  pointer-events: auto;
+  user-select: text;
+}
+input::placeholder {
+  color: #a08779;
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.75em;
+  padding: 0.12em 0.5em;
+  font:
+    650 0.78em/1.45 'Figtree Variable',
+    sans-serif;
+  color: var(--cream);
+  background: rgb(18 7 10 / 82%);
+  border: 1px solid rgb(201 151 78 / 70%);
+  border-radius: 3px;
+}
+.keys {
+  display: inline-flex;
+  gap: 0.25em;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 8.2em minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9em;
+}
+.field > .label {
+  color: var(--cream);
+}
+
+.segments {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  background: rgb(10 3 5 / 62%);
+  border-radius: 3px;
+  pointer-events: auto;
+}
+.segments label,
+.swatches label {
+  position: relative;
+  cursor: pointer;
+}
+.segments input,
+.swatches input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.segments span {
+  display: block;
+  padding: 0.42em 0.85em;
+  color: var(--rose);
+  border-radius: 3px;
+  white-space: nowrap;
+  transition:
+    background-color 0.18s,
+    color 0.18s;
+}
+.segments label:hover span {
+  color: var(--cream);
+}
+.segments input:checked + span {
+  color: #2a0f0c;
+  font-weight: 650;
+  background: var(--cream);
+}
+.segments input:focus-visible + span {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.swatches {
+  display: flex;
+  gap: 0.42em;
+  pointer-events: auto;
+}
+.swatches span {
+  display: block;
+  width: 1.85em;
+  height: 1.85em;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 26%, rgb(255 255 255 / 70%), transparent 30%),
+    radial-gradient(circle at 50% 42%, transparent 48%, rgb(0 0 0 / 55%)), var(--disc);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 60%);
+  transition: transform 0.2s var(--ease);
+}
+.swatches label:hover span {
+  transform: scale(1.12);
+}
+.swatches input:checked + span {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.swatches input:focus-visible + span {
+  box-shadow: 0 0 0 5px rgb(255 207 134 / 45%);
+}
+.swatches .none {
+  background:
+    linear-gradient(135deg, transparent 47%, var(--danger) 47% 53%, transparent 53%), #1d0a0e;
+  border: 1px solid var(--line);
+}
+
+.slider {
+  display: grid;
+  grid-template-columns: 1fr 3.2em;
+  align-items: center;
+  gap: 0.8em;
+}
+.slider output {
+  text-align: right;
+  color: var(--rose);
+  font-variant-numeric: tabular-nums;
+}
+input[type='range'] {
+  appearance: none;
+  width: 100%;
+  height: 1.6em;
+  margin: 0;
+  background: linear-gradient(rgb(201 151 78 / 55%), rgb(201 151 78 / 55%)) center / 100% 2px
+    no-repeat;
+  cursor: pointer;
+  pointer-events: auto;
+}
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 0.95em;
+  height: 0.95em;
+  background: linear-gradient(135deg, #ffe0a6, #c9893a);
+  transform: rotate(45deg);
+  box-shadow: 0 0 0.7em rgb(255 180 90 / 55%);
+}
+input[type='range']::-moz-range-thumb {
+  width: 0.95em;
+  height: 0.95em;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(135deg, #ffe0a6, #c9893a);
+  transform: rotate(45deg);
+}
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  cursor: pointer;
+  pointer-events: auto;
+  position: relative;
+}
+.toggle input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.toggle i {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  border: 1px solid var(--brass);
+  background: rgb(10 3 5 / 60%);
+  transform: rotate(45deg) scale(0.86);
+  box-shadow: inset 0 0 0 0.22em rgb(18 7 10);
+  transition: background-color 0.18s;
+}
+.toggle input:checked + i {
+  background: var(--gold);
+}
+.toggle input:focus-visible + i {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(201 151 78 / 55%) transparent;
+}
+
+/* --- people and balls ------------------------------------------------------------------ */
+
+.ball {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  font-style: normal;
+  background: var(--ball);
+  box-shadow: 0 0.06em 0.18em rgb(0 0 0 / 55%);
+}
+.ball.stripe {
+  background: linear-gradient(#f6eddb 21%, var(--ball) 21% 79%, #f6eddb 79%);
+}
+.ball::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 24%, rgb(255 255 255 / 75%), transparent 26%),
+    radial-gradient(circle at 46% 40%, transparent 46%, rgb(0 0 0 / 52%) 100%);
+}
+.ball b {
+  display: grid;
+  place-items: center;
+  width: 56%;
+  height: 56%;
+  border-radius: 50%;
+  color: #1a0d0b;
+  background: #f8f0df;
+}
+.ball b,
+.ball b::before {
+  font:
+    750 0.4em/1 'Figtree Variable',
+    sans-serif;
+}
+.ball b {
+  width: 1.42em;
+  height: 1.42em;
+}
+
+.face {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: rgb(255 233 199 / 88%);
+  font-family: var(--display);
+  background: radial-gradient(
+    circle at 50% 34%,
+    color-mix(in srgb, var(--tint), #ffd9a0 30%),
+    var(--tint) 42%,
+    color-mix(in srgb, var(--tint), #0b0406 72%)
+  );
+}
+.face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+.stars {
+  display: inline-flex;
+  gap: 0.32em;
+}
+.stars i,
+.frames i {
+  width: 0.56em;
+  height: 0.56em;
+  background: rgb(255 233 199 / 22%);
+  transform: rotate(45deg);
+}
+.stars i.lit,
+.frames i.lit {
+  background: linear-gradient(135deg, #ffe0a0, #e09a36);
+  box-shadow: 0 0 0.5em rgb(255 180 80 / 70%);
+}
+
+/* A ball or a portrait in a brass ring. */
+.medal {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 3.1em;
+  height: 3.1em;
+  border-radius: 50%;
+}
+.medal > .face,
+.medal > .ball:first-child {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #1a0a0d,
+    0 0 0 3.5px var(--brass);
+}
+.medal > .face {
+  font-size: 1.5em;
+}
+.medal > .ball:first-child {
+  font-size: 3.1em;
+}
+.medal > .ball + .ball,
+.medal > .face + .ball {
+  position: absolute;
+  right: -0.25em;
+  bottom: -0.15em;
+  font-size: 1.15em;
+}
+
+.calm *,
+.calm *::before,
+.calm *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  transition-duration: 0.01ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+  }
+}

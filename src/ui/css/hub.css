@@ -1,0 +1,126 @@
+.cover {
+  position: absolute;
+  inset: 0;
+}
+.arrives {
+  animation: appear 0.35s 0.7s ease-out both;
+}
+.hub.arrives {
+  animation-delay: 0.15s;
+}
+/* While playing the camera does not move, so nothing has to wait for it. */
+.table:not([hidden]) ~ .cover .arrives {
+  animation-delay: 0s;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.hub {
+  position: absolute;
+  inset: 0;
+}
+.hub .links {
+  position: absolute;
+  top: 1.5rem;
+  right: 2.2rem;
+  display: flex;
+  gap: 2.2rem;
+}
+.hub .links button {
+  padding: 0.3rem 0;
+  font-size: 1.02rem;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 1rem rgb(0 0 0 / 80%);
+}
+.hub .links button:hover {
+  color: var(--gold);
+}
+.hub .strip {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: space-between;
+  height: 4.75rem;
+  padding: 0 1.3rem;
+  background: linear-gradient(#481822, #1d080d 92%);
+  border-top: 1px solid rgb(201 151 78 / 75%);
+  box-shadow: 0 -1.2rem 2.6rem rgb(0 0 0 / 55%);
+}
+.strip button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 0.6rem;
+  text-align: left;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.strip button:hover:not(:disabled),
+.strip button:active:not(:disabled) {
+  background: none;
+  transform: none;
+}
+.strip button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 60% 90% at 50% 0, rgb(255 180 90 / 30%), transparent);
+  border-top: 2px solid var(--gold);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.strip button.lit::before {
+  opacity: 1;
+}
+.strip b {
+  display: block;
+  font: 400 1.32rem/1.1 var(--display);
+  letter-spacing: 0.015em;
+  transition: color 0.2s;
+}
+.strip .lit b {
+  color: var(--gold);
+}
+.strip small {
+  display: block;
+  margin-top: 0.12rem;
+  font-size: 0.86rem;
+  font-weight: 450;
+  color: var(--rose);
+}
+.strip kbd {
+  height: 1.75rem;
+  min-width: 1.75rem;
+  font-size: 0.86rem;
+}
+
+.place-tag {
+  position: absolute;
+  z-index: 3;
+  padding: 0.5rem 0.95rem 0.55rem;
+  background: linear-gradient(rgb(69 23 32 / 95%), rgb(29 8 13 / 95%));
+  border: 1px solid var(--brass);
+  border-radius: 3px;
+  box-shadow: 0 0.5rem 1.6rem rgb(0 0 0 / 60%);
+  transform: translate(1.1rem, -110%);
+}
+.place-tag b {
+  display: block;
+  font: 400 1.25rem/1.2 var(--display);
+}
+.place-tag small {
+  font-size: 0.86rem;
+  color: var(--rose);
+}

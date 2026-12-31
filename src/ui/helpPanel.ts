@@ -1,0 +1,79 @@
+import type { Game } from '../rules/types';
+import { h, keys, segmented } from './dom';
+import { GAMES } from './matchSetup';
+
+const KEYS: [string[], string][] = [
+  [['Mouse'], 'Aim. Resting against the edge of the screen keeps turning'],
+  [['Shift'], 'Hold it for fine aim, for precise shots'],
+  [['Wheel'], 'Power, up is harder. The line on the bar is your last shot'],
+  [['Space'], 'Shoot. A click on the table does the same'],
+  [['Alt', 'Drag'], 'Spin: where the tip hits the ball. Inside the dashed ring it never slips'],
+  [['Alt', 'Wheel'], 'Raise the cue, to jump over a ball or curve round it'],
+  [['R'], 'Reset spin and elevation'],
+  [['C'], 'Chalk the tip. The ring shrinks as it wears off'],
+  [['V'], 'Change view: aim, top, free'],
+  [['Right-drag'], 'Look around'],
+  [['Ctrl', 'Wheel'], 'Zoom'],
+  [['Drag'], 'Move the cue ball, when you have it in hand'],
+  [['Click'], '8-ball: call a ball, then a pocket. Snooker: name a colour or a free ball'],
+  [['S'], 'Call a safety in 8-ball'],
+  [['Enter'], 'Chat, in an online room. Esc closes it'],
+  [['H'], 'Hide or show the keys at the bottom'],
+  [['Esc'], 'Pause, or step back'],
+];
+
+const SHORT: Record<Game, [string, string, string]> = {
+  '8-ball': [
+    'One side has the solids, 1 to 7, the other the stripes, 9 to 15. The first ball potted as called after the break decides who has which.',
+    'Hit one of your own balls first, then pot something or reach a cushion. After a foul the other side puts the cue ball where it likes.',
+    'Every shot is called: a ball and a pocket. Clear your group, then call the 8. Pot it early or in the wrong pocket and the frame is lost.',
+  ],
+  '9-ball': [
+    'Balls 1 to 9. The cue ball always has to hit the lowest one first. Whatever drops after that counts, and you stay at the table.',
+    'Pot the 9 on any legal shot, even the break, and the frame is yours.',
+    'A foul gives the other side ball in hand. Three fouls in a row lose the frame. Right after the break you may push out.',
+  ],
+  snooker: [
+    'Pot a red for 1 point, then a colour for 2 to 7. The colour comes back, and you go on with a red.',
+    'When the reds are gone, the colours go in order: yellow, green, brown, blue, pink, black.',
+    'Miss the ball that is on and the other side gets at least 4 points. They may also make you play the shot again.',
+  ],
+  cutthroat: [
+    'Three players own five balls each: 1 to 5, 6 to 10 and 11 to 15. The player who breaks has the low ones.',
+    'Pot the balls of the other two and keep your own on the table. You go on for as long as you pot.',
+    'Out of balls is out of the game, but a foul by someone else brings one back. The last one with a ball wins.',
+  ],
+};
+
+/** The keys, and each game in three paragraphs. */
+export function helpPanel(game: Game, rules: (game: Game) => void, done: () => void): HTMLElement {
+  const columns = h('div', { class: 'short' });
+  let now = game;
+  const show = (g: Game): void => {
+    now = g;
+    columns.replaceChildren(...SHORT[g].map((t) => h('p', {}, t)));
+  };
+  show(game);
+  return h(
+    'section',
+    { class: 'sheet wide', 'aria-label': 'How to play' },
+    h('h2', {}, 'How to play'),
+    h(
+      'div',
+      { class: 'sheet-body scroll', tabindex: 0 },
+      h(
+        'dl',
+        { class: 'key-list' },
+        ...KEYS.map(([k, v]) => h('div', {}, h('dt', {}, keys(...k)), h('dd', {}, v))),
+      ),
+      h('div', { class: 'games' }, segmented('Game', GAMES, game, show)),
+      columns,
+    ),
+    h(
+      'footer',
+      {},
+      h('button', { click: () => rules(now) }, 'All the rules'),
+      h('button', { class: 'gold', click: done, 'data-focus': true }, 'Done'),
+    ),
+  );
+}

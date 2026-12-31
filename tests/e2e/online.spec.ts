@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { concede, go, rackUp } from './club';
 
 test.setTimeout(150_000);
 const LONG = { timeout: 40_000 };
@@ -30,7 +31,7 @@ async function person(browser: Browser, url = './'): Promise<Page> {
 
 async function create(browser: Browser, name: string): Promise<{ host: Page; code: string }> {
   const host = await person(browser);
-  await host.getByRole('button', { name: 'Play with friends online' }).click();
+  await go(host, 'Online');
   await host.getByLabel('Your name').fill(name);
   await host.getByRole('button', { name: 'Create a room' }).click();
   await expect(host.locator('#code')).toHaveText(/^[A-Z0-9]{6}$/);
@@ -41,7 +42,7 @@ async function create(browser: Browser, name: string): Promise<{ host: Page; cod
 async function join(browser: Browser, code: string, name: string, byLink = true): Promise<Page> {
   const page = await person(browser, byLink ? `./#room=${code}` : './');
   if (!byLink) {
-    await page.getByRole('button', { name: 'Play with friends online' }).click();
+    await go(page, 'Online');
     await page.getByLabel('Room code').fill(code.toLowerCase());
   }
   await page.getByLabel('Your name').fill(name);
@@ -76,10 +77,7 @@ async function shot(pages: Page[], power = 1): Promise<void> {
   await inStep(pages);
 }
 
-async function concede(p: Page): Promise<void> {
-  await p.getByRole('button', { name: 'Concede', exact: true }).click();
-  await p.getByRole('button', { name: 'Yes, concede' }).click();
-}
+const choose = (p: Page, name: string) => p.getByRole('radio', { name, exact: true }).check();
 
 test('two browsers play every game in step, by code and by link', async ({ browser }) => {
   const { host, code } = await create(browser, 'Ann');
@@ -87,25 +85,25 @@ test('two browsers play every game in step, by code and by link', async ({ brows
   await expect(guest.getByRole('button', { name: 'Leave the room' })).toBeVisible(LONG);
   const both = [host, guest];
 
-  await host.getByLabel('Game').selectOption('9-ball');
-  await host.locator('.lobby').getByLabel('Aim help').selectOption('Line');
+  await choose(host, '9-ball');
+  await choose(host, 'Line');
   await expect(guest.locator('.lobby')).toContainText('9-ball');
-  await host.getByRole('button', { name: 'Start match' }).click();
+  await rackUp(host);
   await inStep(both);
   // Two fouls each and a third by the first player: the frame is over.
   for (let i = 0; i < 5; i++) await shot(both);
-  for (const p of both) await expect(p.locator('.choice')).toContainText('won the match, 1–0');
+  for (const p of both) await expect(p.locator('.choice')).toContainText(/takes the match\s*1–0/);
   await host.getByRole('button', { name: 'Back to the lobby' }).click();
 
-  for (const game of ['8-ball', 'snooker']) {
-    await host.getByLabel('Game').selectOption(game);
-    if (game === 'snooker') await host.getByLabel('Reds').selectOption('6 reds');
-    await host.getByRole('button', { name: 'Start match' }).click();
+  for (const game of ['8-ball', 'Snooker']) {
+    await choose(host, game);
+    if (game === 'Snooker') await choose(host, '6');
+    await rackUp(host);
     await inStep(both);
     await shot(both, 18);
     await concede(guest);
     for (const p of both)
-      await expect(p.locator('.choice')).toContainText('Ann won the match', LONG);
+      await expect(p.locator('.choice')).toContainText(/(Ann takes|You take) the match/, LONG);
     await inStep(both);
     await host.getByRole('button', { name: 'Back to the lobby' }).click();
   }
@@ -126,21 +124,21 @@ test('four people: 2v2, cutthroat with a watcher, and no fifth', async ({ browse
   await expect(fifth.locator('#online-message')).toContainText('at most 4 people', LONG);
   await fifth.context().close();
 
-  await host.getByRole('button', { name: 'Start match' }).click();
+  await rackUp(host);
   await inStep(all);
   await expect(host.locator('.team')).toHaveCount(2);
   await shot(all);
   await concede(host);
   await expect(all[1]!.locator('.choice')).toContainText('Waiting for Cy', LONG);
   await all[2]!.getByRole('button', { name: 'Yes, agree' }).click();
-  await expect(all[3]!.locator('.choice')).toContainText('Bo & Di won the match', LONG);
+  await expect(all[3]!.locator('.choice')).toContainText('Bo & Di take the match', LONG);
   await host.getByRole('button', { name: 'Back to the lobby' }).click();
 
-  await host.getByLabel('Game').selectOption('cutthroat');
+  await choose(host, 'Cutthroat');
   await expect(host.getByRole('button', { name: 'Needs exactly 3 players' })).toBeDisabled();
   await all[3]!.getByRole('button', { name: 'Watch' }).click();
   await expect(host.locator('#watchers')).toHaveText('Watching: Di');
-  await host.getByRole('button', { name: 'Start match' }).click();
+  await rackUp(host);
   await inStep(all);
   await expect(all[3]!.locator('.team')).toHaveCount(3);
   const before = await table(host);
@@ -157,8 +155,8 @@ test('chat, a guest reload and a host reload', async ({ browser }) => {
   const guest = await join(browser, code, 'Bo');
   await expect(guest.locator('#code')).toHaveText(code, LONG);
   const both = [host, guest];
-  await host.getByLabel('Game').selectOption('9-ball');
-  await host.getByRole('button', { name: 'Start match' }).click();
+  await choose(host, '9-ball');
+  await rackUp(host);
   await inStep(both);
   await shot(both);
 

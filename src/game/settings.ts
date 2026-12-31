@@ -1,7 +1,22 @@
+import { RECORDS, type RecordId } from '../audio/records';
+import type { Game } from '../rules/types';
+import {
+  BUTTS,
+  DEFAULT_CUE,
+  INLAY_COLOURS,
+  INLAYS,
+  RINGS,
+  SHAFTS,
+  WRAPS,
+  type CueDesign,
+} from './cueDesign';
+
 export type AimHelp = 1 | 2 | 3 | 4 | 5;
 export type Quality = 'low' | 'medium' | 'high';
 
+/** `house` means that every game has its own cloth. */
 export const CLOTHS = {
+  house: '',
   green: '#1b6b45',
   blue: '#1f5f8f',
   burgundy: '#7a2434',
@@ -9,12 +24,62 @@ export const CLOTHS = {
 } as const;
 export type Cloth = keyof typeof CLOTHS;
 
-export const CUES = {
-  maple: { shaft: '#e2c592', butt: '#5a2d18', wrap: '#1c1a19' },
-  ebony: { shaft: '#dcc7a0', butt: '#1d1716', wrap: '#7b2f2a' },
-  ocean: { shaft: '#e6d3ab', butt: '#17404a', wrap: '#d6b25e' },
-} as const;
-export type CueStyle = keyof typeof CUES;
+export const HOUSE_CLOTHS: Record<Game, string> = {
+  '8-ball': '#0f6f8c',
+  '9-ball': '#4f2d70',
+  cutthroat: '#7a2034',
+  snooker: '#17693f',
+};
+export const clothFor = (cloth: Cloth, game: Game): string => CLOTHS[cloth] || HOUSE_CLOTHS[game];
+
+/** Cues that come with the house. */
+export const HOUSE_CUES: readonly (readonly [string, CueDesign])[] = [
+  ['House walnut', DEFAULT_CUE],
+  [
+    'Night shift',
+    {
+      shaft: 'honey',
+      butt: 'ebony',
+      inlay: 'diamonds',
+      inlayColour: 'gold',
+      wrap: 'black',
+      rings: 'brass',
+    },
+  ],
+  [
+    'Deep end',
+    {
+      shaft: 'maple',
+      butt: 'petrol',
+      inlay: 'waves',
+      inlayColour: 'sky',
+      wrap: 'linen',
+      rings: 'silver',
+    },
+  ],
+  [
+    'Red lamp',
+    {
+      shaft: 'smoke',
+      butt: 'oxblood',
+      inlay: 'chevrons',
+      inlayColour: 'ivory',
+      wrap: 'tan',
+      rings: 'copper',
+    },
+  ],
+  [
+    'Blackout',
+    {
+      shaft: 'carbon',
+      butt: 'plum',
+      inlay: 'checks',
+      inlayColour: 'teal',
+      wrap: 'none',
+      rings: 'silver',
+    },
+  ],
+];
 
 export interface Settings {
   /** Degrees of aim per pixel of mouse travel. */
@@ -24,7 +89,7 @@ export interface Settings {
   aimHelp: AimHelp;
   quality: Quality;
   cloth: Cloth;
-  cue: CueStyle;
+  cue: CueDesign;
   reducedMotion: boolean;
   /** Point values printed on the snooker balls. */
   ballLabels: boolean;
@@ -32,6 +97,10 @@ export interface Settings {
   effects: number;
   musicMuted: boolean;
   effectsMuted: boolean;
+  /** What the jukebox plays. */
+  record: RecordId;
+  /** Key hints at the bottom of the screen. */
+  hints: boolean;
 }
 
 export const DEFAULTS: Settings = {
@@ -39,14 +108,16 @@ export const DEFAULTS: Settings = {
   fineFactor: 8,
   aimHelp: 3,
   quality: 'medium',
-  cloth: 'green',
-  cue: 'maple',
+  cloth: 'house',
+  cue: DEFAULT_CUE,
   reducedMotion: false,
   ballLabels: false,
   music: 0.4,
   effects: 0.8,
   musicMuted: false,
   effectsMuted: false,
+  record: RECORDS[0].id,
+  hints: true,
 };
 
 export const LIMITS = {
@@ -59,6 +130,44 @@ const KEY = 'last-frame.settings';
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === 'number' && v >= lo && v <= hi;
+
+/** What the three cues of older versions look like now. */
+const OLD_CUES: Record<string, CueDesign> = {
+  maple: DEFAULT_CUE,
+  ebony: {
+    shaft: 'maple',
+    butt: 'ebony',
+    inlay: 'points',
+    inlayColour: 'ivory',
+    wrap: 'oxblood',
+    rings: 'brass',
+  },
+  ocean: {
+    shaft: 'maple',
+    butt: 'petrol',
+    inlay: 'points',
+    inlayColour: 'gold',
+    wrap: 'tan',
+    rings: 'brass',
+  },
+};
+
+function parseCue(v: unknown): CueDesign {
+  if (typeof v === 'string' && Object.hasOwn(OLD_CUES, v)) return OLD_CUES[v]!;
+  if (typeof v !== 'object' || v === null) return DEFAULT_CUE;
+  const r = v as Record<string, unknown>;
+  const pick = <T extends string>(key: keyof CueDesign, from: readonly T[]): T =>
+    from.includes(r[key] as T) ? (r[key] as T) : (DEFAULT_CUE[key] as T);
+  const keys = <T extends string>(o: Record<T, string>): T[] => Object.keys(o) as T[];
+  return {
+    shaft: pick('shaft', keys(SHAFTS)),
+    butt: pick('butt', keys(BUTTS)),
+    inlay: pick('inlay', INLAYS),
+    inlayColour: pick('inlayColour', keys(INLAY_COLOURS)),
+    wrap: pick('wrap', keys(WRAPS)),
+    rings: pick('rings', keys(RINGS)),
+  };
+}
 
 /** Accepts anything; keeps only the values that are valid. */
 export function parseSettings(text: string | null): Settings {
@@ -76,10 +185,12 @@ export function parseSettings(text: string | null): Settings {
   if ([1, 2, 3, 4, 5].includes(r.aimHelp as number)) s.aimHelp = r.aimHelp as AimHelp;
   if (['low', 'medium', 'high'].includes(r.quality as string)) s.quality = r.quality as Quality;
   if (typeof r.cloth === 'string' && Object.hasOwn(CLOTHS, r.cloth)) s.cloth = r.cloth as Cloth;
-  if (typeof r.cue === 'string' && Object.hasOwn(CUES, r.cue)) s.cue = r.cue as CueStyle;
+  s.cue = parseCue(r.cue);
+  const record = RECORDS.find(({ id }) => id === r.record);
+  if (record) s.record = record.id;
   if (inRange(r.music, LIMITS.music)) s.music = r.music;
   if (inRange(r.effects, LIMITS.effects)) s.effects = r.effects;
-  for (const k of ['reducedMotion', 'ballLabels', 'musicMuted', 'effectsMuted'] as const) {
+  for (const k of ['reducedMotion', 'ballLabels', 'musicMuted', 'effectsMuted', 'hints'] as const) {
     if (typeof r[k] === 'boolean') s[k] = r[k];
   }
   return s;

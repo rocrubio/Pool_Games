@@ -1,0 +1,184 @@
+/* Online: opening or joining a room, and the lobby. */
+.name-plate {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  align-items: center;
+}
+.name-plate input[type='text'] {
+  font: 400 1.5rem/1.2 var(--display);
+}
+.line-card {
+  display: grid;
+  gap: 0.55rem;
+  justify-items: start;
+  padding: 1.3rem 1.4rem 1.4rem;
+  background: rgb(10 3 5 / 38%);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.line-card h3 {
+  font-size: 1.45rem;
+}
+.line-card p {
+  color: #dcc1ae;
+}
+.line-card button {
+  margin-top: 0.3rem;
+  padding: 0.65rem 1.4rem;
+}
+.line-card .row {
+  width: 100%;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.3rem;
+}
+.line-card .row button {
+  flex: none;
+  margin: 0;
+}
+.line-card .code {
+  flex: 1;
+  font: 400 1.6rem/1.2 var(--display);
+  letter-spacing: 0.12em;
+}
+.status {
+  padding: 0.6rem 0.9rem;
+  color: var(--gold);
+  background: rgb(201 151 78 / 14%);
+  border-left: 3px solid var(--gold);
+}
+.status:empty {
+  display: none;
+}
+
+.lobby.sheet {
+  width: min(47rem, 62vw);
+  gap: 1rem;
+  padding-top: 1.7rem;
+}
+.lobby > header {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding-bottom: 1.1rem;
+  border-bottom: 1px solid var(--line);
+}
+.lobby .code {
+  margin-right: 0.8rem;
+}
+.lobby .code small {
+  display: block;
+  color: var(--rose);
+}
+.lobby .code b {
+  display: block;
+  font: 400 2.9rem/1 var(--display);
+  letter-spacing: 0.09em;
+  color: var(--gold);
+  user-select: text;
+}
+.share {
+  display: grid;
+  gap: 0.4rem;
+}
+.share button {
+  padding: 0.3rem 0.8rem;
+}
+.share #link {
+  width: 14.5rem;
+  padding: 0.22rem 0.5rem;
+  font-size: 0.86rem;
+  color: var(--rose);
+}
+.gap {
+  flex: 1;
+}
+.lobby .sheet-body {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+}
+.seats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7rem;
+  list-style: none;
+}
+.seats li {
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  min-width: 0;
+  padding: 0.85rem 0.9rem 0.85rem 1rem;
+  background: linear-gradient(rgb(86 30 41 / 70%), rgb(35 11 16 / 80%));
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.seats li > div {
+  flex: 1;
+  min-width: 0;
+}
+.seats .seat-name {
+  display: block;
+  overflow: hidden;
+  font: 400 1.3rem/1.2 var(--display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seats small {
+  font-size: 0.88rem;
+  color: var(--rose);
+}
+.seats .empty {
+  background: none;
+  border-style: dashed;
+}
+.seats .empty .seat-name {
+  color: var(--rose);
+}
+.seats .empty .medal,
+.chooser .medal:empty {
+  border: 1.5px dashed rgb(201 151 78 / 60%);
+}
+.seats .team-a {
+  border-left: 3px solid var(--gold);
+}
+.seats .team-b {
+  border-left: 3px solid #35d0c8;
+}
+.seats button {
+  padding: 0.38rem 0.8rem;
+}
+.chooser {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.8rem;
+  background: rgb(10 3 5 / 45%);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.chooser button {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  min-width: 5.6rem;
+  padding: 0.65rem 0.6rem 0.5rem;
+}
+.chooser b {
+  font-weight: 600;
+}
+.terms {
+  display: grid;
+  gap: 0.6rem;
+}
+.terms .field > b {
+  font: 400 1.15rem/1.3 var(--display);
+}
+.lobby footer {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.lobby footer .quiet {
+  margin-right: auto;
+}

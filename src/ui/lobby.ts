@@ -1,11 +1,13 @@
-import { CLOTHS, type Cloth } from '../game/settings';
+import type { Cloth } from '../game/settings';
 import { fits } from '../net/hostRoom';
-import { NAME_LENGTH, type RoomSetup, type RoomView } from '../net/protocol';
+import { NAME_LENGTH, type Person, type RoomSetup, type RoomView } from '../net/protocol';
 import { readCode } from '../net/store';
 import { LEVEL_NAMES, LEVELS, type Level } from '../bots/level';
-import { h, select } from './dom';
-import { GAMES, lengths, REDS } from './matchSetup';
-import { AIM_LEVELS } from './practicePanel';
+import { ballIcon } from './ballIcon';
+import { field, h, segmented, sure, swatches, type Options } from './dom';
+import { face } from './face';
+import { AIM_LEVELS, gameName, GAMES, RACES, REDS } from './matchSetup';
+import { CLOTH_OPTIONS } from './settingsPanel';
 
 export interface OnlineActions {
   create(name: string): void;
@@ -23,8 +25,6 @@ export interface OnlineState {
   saved: string | undefined;
 }
 
-const cap = (s: string): string => s[0]!.toUpperCase() + s.slice(1);
-
 /** Create a room or join one. */
 export function onlinePanel(s: OnlineState, on: OnlineActions): HTMLElement {
   const name = h('input', {
@@ -32,42 +32,58 @@ export function onlinePanel(s: OnlineState, on: OnlineActions): HTMLElement {
     maxlength: NAME_LENGTH,
     value: s.name,
     placeholder: 'Player',
+    'aria-label': 'Your name',
+    spellcheck: 'false',
+    'data-focus': true,
   });
   const code = h('input', {
     type: 'text',
+    class: 'code',
     value: s.code,
     placeholder: 'ABC234',
     autocomplete: 'off',
+    spellcheck: 'false',
+    'aria-label': 'Room code or link',
   });
-  const note = h('p', { class: 'note', role: 'status', id: 'online-message' }, s.message);
-  const join = (): void => {
-    const c = readCode(code.value);
-    if (c) on.join(name.value, c);
-    else note.textContent = 'A room code has 6 letters and digits. You can also paste the link.';
-  };
+  const note = h('p', { class: 'status', role: 'status', id: 'online-message' }, s.message);
   const form = h(
     'form',
-    { class: 'stack' },
-    h('label', { class: 'field' }, h('span', {}, 'Your name'), name),
-    h('label', { class: 'field' }, h('span', {}, 'Room code or link'), code),
-    h('button', { class: s.code ? 'primary' : '', type: 'submit', disabled: s.busy }, 'Join room'),
+    { class: 'line-card' },
+    h('h3', {}, 'Join a friend'),
+    h('p', {}, 'Type the code they sent you, or paste the link.'),
+    h(
+      'div',
+      { class: 'row' },
+      code,
+      h('button', { class: s.code ? 'gold' : '', type: 'submit', disabled: s.busy }, 'Join room'),
+    ),
   );
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    join();
+    const c = readCode(code.value);
+    if (c) on.join(name.value, c);
+    else note.textContent = 'A room code has 6 letters and digits. You can also paste the link.';
   });
   return h(
     'section',
-    { class: 'panel menu', 'aria-label': 'Play online' },
-    h('h2', {}, 'Play with friends'),
-    form,
+    { class: 'sheet right online scroll', 'aria-label': 'Play online' },
+    h('h2', {}, 'Play online'),
+    h('p', { class: 'lead' }, 'Up to four people, straight from browser to browser.'),
+    h('label', { class: 'name-plate' }, h('span', {}, 'Your name'), name),
     h(
-      'button',
-      { class: s.code ? '' : 'primary', disabled: s.busy, click: () => on.create(name.value) },
-      s.saved ? `Reopen room ${s.saved}` : 'Create a room',
+      'div',
+      { class: 'line-card' },
+      h('h3', {}, 'Open a room'),
+      h('p', {}, 'You get a code and a link to send. The room is open while this page is.'),
+      h(
+        'button',
+        { class: s.code ? '' : 'gold', disabled: s.busy, click: () => on.create(name.value) },
+        s.saved ? `Reopen room ${s.saved}` : 'Create a room',
+      ),
     ),
+    form,
     note,
-    h('button', { click: on.back }, s.busy ? 'Cancel' : 'Back'),
+    h('footer', {}, h('button', { click: on.back }, s.busy ? 'Cancel' : 'Step back')),
   );
 }
 
@@ -75,21 +91,29 @@ export interface LobbyActions {
   setup(s: Partial<RoomSetup>): void;
   sit(seat: number | null, person?: string): void;
   addBot(seat: number, level: Level): void;
+  /** Opens the list of who can sit on a seat, or closes it. */
+  choose(seat: number | undefined): void;
   start(): void;
   rules(): void;
   settings(): void;
   leave(): void;
 }
 
-export function shareLink(code: string): string {
-  return `${location.origin}${location.pathname}#room=${code}`;
-}
+const shareLink = (code: string): string => `${location.origin}${location.pathname}#room=${code}`;
+
+const picture = (p: Person): HTMLElement =>
+  h(
+    'span',
+    { class: 'medal' },
+    p.bot ? face(p.bot) : ballIcon('pool', 2, [...p.name][0]?.toUpperCase() ?? '?'),
+  );
 
 /** Everyone in the room before a match: seats, watchers and the game settings. */
 export function lobbyPanel(
   room: RoomView,
   you: string,
   status: string,
+  choosing: number | undefined,
   on: LobbyActions,
 ): HTMLElement {
   const { setup, people, seats } = room;
@@ -102,41 +126,44 @@ export function lobbyPanel(
     readonly: true,
     value: shareLink(room.code),
     id: 'link',
+    'aria-label': 'Link to this room',
   });
   link.addEventListener('focus', () => link.select());
-  const copy = h('button', { type: 'button' }, 'Copy link');
-  copy.addEventListener('click', () => {
-    link.select();
-    void navigator.clipboard?.writeText(link.value).then(() => (copy.textContent = 'Copied'));
-  });
 
-  const seatRow = (id: string | null, i: number): HTMLElement => {
+  const seatCard = (id: string | null, i: number): HTMLElement => {
     const p = person(id);
     const team = doubles ? ` · Team ${i % 2 ? 'B' : 'A'}` : '';
-    const label = h('span', { class: 'seat-no' }, `Seat ${i + 1}${team}`);
-    const name = h(
-      'span',
-      { class: p ? 'seat-name' : 'seat-name empty' },
-      p ? p.name + (p.id === you ? ' (you)' : p.connected ? '' : ' (offline)') : 'Empty',
-    );
     const actions: HTMLElement[] = [];
     if (host) {
-      const options: [string, string][] = [
-        ['', 'Empty'],
-        ...people.map((q): [string, string] => [q.id, q.name]),
-        ...LEVELS.map((l): [string, string] => [`+${l}`, `Computer: ${LEVEL_NAMES[l]}`]),
-      ];
-      const move = select(`Player in seat ${i + 1}`, options, id ?? '', (v) => {
-        const level = LEVELS.find((l) => v === `+${l}`);
-        if (level) on.addBot(i, level);
-        else if (v) on.sit(i, v);
-        else if (id) on.sit(null, id);
-      });
-      move.classList.add('bare');
-      actions.push(move);
+      actions.push(
+        h(
+          'button',
+          {
+            'aria-label': `Change seat ${i + 1}`,
+            'aria-expanded': String(choosing === i),
+            click: () => on.choose(choosing === i ? undefined : i),
+          },
+          p ? 'Change' : 'Fill',
+        ),
+      );
     } else if (!p || p.bot) actions.push(h('button', { click: () => on.sit(i) }, 'Sit here'));
     else if (p.id === you) actions.push(h('button', { click: () => on.sit(null) }, 'Watch'));
-    return h('li', {}, label, ...(host ? actions : [name, ...actions]));
+    return h(
+      'li',
+      { class: `${p ? '' : 'empty '}${doubles ? (i % 2 ? 'team-b' : 'team-a') : ''}` },
+      p ? picture(p) : h('span', { class: 'medal' }),
+      h(
+        'div',
+        {},
+        h('small', { class: 'seat-no' }, `Seat ${i + 1}${team}`),
+        h(
+          'b',
+          { class: 'seat-name' },
+          p ? p.name + (p.id === you ? ' (you)' : p.connected ? '' : ' (offline)') : 'Empty',
+        ),
+      ),
+      ...actions,
+    );
   };
 
   const watchers = people.filter((p) => !seats.includes(p.id));
@@ -145,67 +172,134 @@ export function lobbyPanel(
   const ready = filled === taken && fits(setup.game, taken);
   const need = setup.game === 'cutthroat' ? 'exactly 3 players' : '2 or 4 players';
 
-  const field = (label: string, value: string): HTMLElement =>
-    h('p', { class: 'field' }, h('span', {}, label), value);
-  const names = <T extends string | number>(
-    list: readonly (readonly [T, string])[],
-    v: T,
-  ): string => list.find(([k]) => k === v)![1];
-  const cloths = (Object.keys(CLOTHS) as Cloth[]).map((k) => [k, cap(k)] as const);
-  const options = host
-    ? [
-        select('Game', GAMES, setup.game, (game) => on.setup({ game })),
-        ...(setup.game === 'snooker'
-          ? [select('Reds', REDS, setup.reds, (reds) => on.setup({ reds }))]
-          : []),
-        select('Length', lengths(setup.game), setup.bestOf, (bestOf) => on.setup({ bestOf })),
-        select('Aim help', AIM_LEVELS, setup.aimHelp, (aimHelp) => on.setup({ aimHelp })),
-        select('Cloth', cloths, setup.cloth, (cloth) => on.setup({ cloth })),
-      ]
-    : [
-        field('Game', names(GAMES, setup.game)),
-        ...(setup.game === 'snooker' ? [field('Reds', String(setup.reds))] : []),
-        field('Length', names(lengths(setup.game), setup.bestOf)),
-        field('Aim help', names(AIM_LEVELS, setup.aimHelp)),
-        field('Cloth', cap(setup.cloth)),
-      ];
-
   return h(
     'section',
-    { class: 'panel menu lobby scroll', 'aria-label': 'Lobby' },
+    { class: 'sheet right lobby', 'aria-label': 'Lobby' },
     h(
       'header',
-      { class: 'row' },
-      h('h2', {}, 'Room ', h('b', { id: 'code' }, room.code)),
-      h('button', { click: on.rules, class: 'close' }, 'Rules'),
-      h('button', { click: on.settings, class: 'close' }, 'Settings'),
-    ),
-    h('div', { class: 'row' }, link, copy),
-    ...(status ? [h('p', { class: 'warn', role: 'status', id: 'room-status' }, status)] : []),
-    h(
-      'div',
-      { class: 'columns' },
+      {},
+      h('div', { class: 'code' }, h('small', {}, 'Room'), h('b', { id: 'code' }, room.code)),
       h(
         'div',
-        {},
-        h('ol', { class: 'seats' }, ...seats.map(seatRow)),
+        { class: 'share' },
         h(
-          'p',
-          { class: 'note', id: 'watchers' },
-          watchers.length
-            ? `Watching: ${watchers.map((p) => p.name).join(', ')}`
-            : 'Nobody is watching',
+          'div',
+          { class: 'row' },
+          copyButton('Copy code', room.code),
+          copyButton('Copy link', link.value, link),
         ),
+        link,
       ),
-      h('div', { class: 'stack' }, ...options),
+      h('span', { class: 'gap' }),
+      h('button', { class: 'quiet', click: on.rules }, 'Rules'),
+      h('button', { class: 'quiet', click: on.settings }, 'Settings'),
     ),
-    host
-      ? h(
-          'button',
-          { class: 'primary', disabled: !ready, click: on.start },
-          ready ? 'Start match' : `Needs ${need}`,
-        )
-      : h('p', { class: 'note' }, 'The host starts the match.'),
-    h('button', { click: on.leave }, host ? 'Close the room' : 'Leave the room'),
+    h(
+      'div',
+      { class: 'sheet-body scroll' },
+      ...(status ? [h('p', { class: 'status', role: 'status', id: 'room-status' }, status)] : []),
+      h('ol', { class: 'seats' }, ...seats.map(seatCard)),
+      ...(host && choosing !== undefined ? [chooser(room, choosing, on)] : []),
+      h(
+        'p',
+        { class: 'note', id: 'watchers' },
+        watchers.length
+          ? `Watching: ${watchers.map((p) => p.name).join(', ')}`
+          : 'Nobody is watching',
+      ),
+      h('div', { class: 'terms' }, ...terms(setup, host ? on.setup : undefined)),
+    ),
+    h(
+      'footer',
+      {},
+      host
+        ? sure('Close the room', 'Really? Everyone has to leave', on.leave, 'quiet')
+        : h('button', { class: 'quiet', click: on.leave }, 'Leave the room'),
+      host
+        ? h(
+            'button',
+            { class: 'gold', disabled: !ready, click: on.start },
+            ready ? 'Rack them up' : `Needs ${need}`,
+          )
+        : h('p', { class: 'note' }, 'The host starts the match.'),
+    ),
   );
+}
+
+/** Copies some text. `field` is selected too, for browsers that do not allow it. */
+function copyButton(text: string, what: string, field?: HTMLInputElement): HTMLElement {
+  const b = h('button', { type: 'button', title: what }, text);
+  b.addEventListener('click', () => {
+    field?.select();
+    void navigator.clipboard?.writeText(what).then(
+      () => (b.textContent = 'Copied'),
+      () => field?.focus(),
+    );
+  });
+  return b;
+}
+
+/** Who can sit on a seat: people in the room, the regulars, or nobody. */
+function chooser(room: RoomView, seat: number, on: LobbyActions): HTMLElement {
+  const id = room.seats[seat];
+  const then = (f: () => void) => () => {
+    on.choose(undefined);
+    f();
+  };
+  return h(
+    'div',
+    { class: 'chooser', role: 'group', 'aria-label': `Who sits on seat ${seat + 1}` },
+    ...room.people
+      .filter((p) => !p.bot && p.id !== id)
+      .map((p) =>
+        h('button', { click: then(() => on.sit(seat, p.id)) }, picture(p), h('b', {}, p.name)),
+      ),
+    ...LEVELS.map((level) =>
+      h(
+        'button',
+        { click: then(() => on.addBot(seat, level)) },
+        h('span', { class: 'medal' }, face(level)),
+        h('b', {}, LEVEL_NAMES[level]),
+      ),
+    ),
+    ...(id
+      ? [
+          h(
+            'button',
+            { click: then(() => on.sit(null, id)) },
+            h('span', { class: 'medal' }),
+            h('b', {}, 'Empty'),
+          ),
+        ]
+      : []),
+  );
+}
+
+/** What is played. Only the host can change it. */
+function terms(s: RoomSetup, change: ((s: Partial<RoomSetup>) => void) | undefined): HTMLElement[] {
+  const row = <T extends string | number>(
+    label: string,
+    options: Options<T>,
+    value: T,
+    key: keyof RoomSetup,
+  ): HTMLElement =>
+    field(
+      label,
+      change
+        ? segmented(label, options, value, (v) => change({ [key]: v }))
+        : h('b', {}, options.find(([v]) => v === value)![1]),
+    );
+  const cloths = CLOTH_OPTIONS.map(([k, name]) => [k, name] as const);
+  return [
+    change ? row('Game', GAMES, s.game, 'game') : field('Game', h('b', {}, gameName(s.game))),
+    ...(s.game === 'snooker' ? [row('Reds', REDS, s.reds, 'reds')] : []),
+    row('Race to', RACES, s.bestOf, 'bestOf'),
+    row('Aim help', AIM_LEVELS, s.aimHelp, 'aimHelp'),
+    change
+      ? field(
+          'Cloth',
+          swatches<Cloth>('Cloth', CLOTH_OPTIONS, s.cloth, (cloth) => change({ cloth })),
+        )
+      : row('Cloth', cloths, s.cloth, 'cloth'),
+  ];
 }

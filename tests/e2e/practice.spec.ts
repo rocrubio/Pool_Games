@@ -1,22 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
+import { lowQuality, phase, practise, watch } from './club';
 
 const aim = async (p: Page) => Number(await p.locator('body').getAttribute('data-aim'));
-const phase = (p: Page, name: string) =>
-  expect(p.locator('body')).toHaveAttribute('data-phase', name, { timeout: 40_000 });
-
 let errors: string[];
 
 test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript(() => {
-    if (!localStorage.getItem('last-frame.settings')) {
-      localStorage.setItem('last-frame.settings', JSON.stringify({ quality: 'low' }));
-    }
-  });
+  errors = watch(page);
+  await lowQuality(page);
   await page.goto('./');
-  await page.getByRole('button', { name: 'Practice' }).click();
+  await practise(page);
   await page.mouse.move(640, 200);
 });
 test.afterEach(() => expect(errors).toEqual([]));
@@ -46,7 +38,7 @@ test('aims, fine-aims with Shift, and sets power, spin and elevation', async ({ 
   await expect(page.locator('#power')).toHaveText('12%');
   await page.keyboard.down('Alt');
   await page.mouse.wheel(0, -300);
-  await expect(page.locator('#elevation')).toHaveText('9°');
+  await expect(page.locator('#elevation')).toHaveText('Raised 9°');
   await page.mouse.down();
   await page.mouse.move(670, 180);
   await page.mouse.up();
@@ -54,7 +46,7 @@ test('aims, fine-aims with Shift, and sets power, spin and elevation', async ({ 
   await expect(page.locator('.dot')).not.toHaveAttribute('style', /left: 50%/);
   await phase(page, 'aim');
   await page.keyboard.press('r');
-  await expect(page.locator('#elevation')).toHaveText('0°');
+  await expect(page.locator('#elevation')).toHaveText('Level');
   await expect(page.locator('.dot')).toHaveAttribute('style', /left: 50%/);
 
   await page.keyboard.press('v');
@@ -101,10 +93,12 @@ test('removes a ball, puts it back, and keeps settings after a reload', async ({
   await back.click();
   await expect(back).toHaveCount(0);
 
-  await page.getByLabel('Aim help').selectOption('5');
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('radio', { name: 'Full' }).check();
   await page.reload();
-  await page.getByRole('button', { name: 'Practice' }).click();
-  await expect(page.getByLabel('Aim help')).toHaveValue('5');
+  await practise(page);
+  await page.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('radio', { name: 'Full' })).toBeChecked();
 });
 
 test('orbits, zooms, drags the tip, lists the keys and opens the menu', async ({ page }) => {
@@ -136,9 +130,12 @@ test('orbits, zooms, drags the tip, lists the keys and opens the menu', async ({
   await page.mouse.up();
   await expect(page.locator('.dot')).not.toHaveAttribute('style', /left: 50%/);
 
-  await page.getByRole('button', { name: 'Controls' }).click();
-  await expect(page.locator('body')).toContainText('Reset spin and elevation');
+  await expect(page.locator('.hints')).toContainText('Shoot');
+  await page.keyboard.press('h');
+  await expect(page.locator('.hints')).not.toContainText('Shoot');
   await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'How to play' }).click();
+  await expect(page.locator('.key-list')).toContainText('Reset spin and elevation');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
 });
