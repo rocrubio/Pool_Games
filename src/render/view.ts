@@ -1,5 +1,7 @@
 import {
   ACESFilmicToneMapping,
+  Box3,
+  FogExp2,
   PCFShadowMap,
   Plane,
   Raycaster,
@@ -9,6 +11,8 @@ import {
   WebGLRenderer,
   type Material,
   type Mesh,
+  type Object3D,
+  type WebGLRenderTarget,
 } from 'three';
 import type { Table } from '../physics/table';
 import type { Level } from '../bots/level';
@@ -17,17 +21,34 @@ import type { Quality } from '../game/settings';
 import { AimLines } from './aimLines';
 import { BallsView } from './balls';
 import { CameraRig } from './cameras';
-import { CueView } from './cue';
-import { environment, Lounge } from './lounge';
+import { CueView, layCue } from './cue';
+import { Club } from './room/club';
+import { BLOCKS, CUE_LIES, FLOOR_Y, poseOf, type Slot } from './room/plan';
+import { Post } from './room/post';
+import { capture, environment } from './room/reflections';
+import { HAZE, shared } from './room/surface';
+import { TableLight } from './room/tableLight';
 import type { Station } from './station';
 import { TableView } from './table';
 import { BoardTexture, type Board } from './textures';
 
 const QUALITY = {
-  low: { ratio: 0.75, shadow: 0 },
-  medium: { ratio: 1.25, shadow: 1024 },
-  high: { ratio: 2, shadow: 2048 },
+  low: { ratio: 0.75, shadow: 0, samples: 0 },
+  medium: { ratio: 1.25, shadow: 1024, samples: 4 },
+  high: { ratio: 2, shadow: 2048, samples: 4 },
 };
+/** Longest piece of building work between two frames, in milliseconds. */
+const SLICE = 24;
+
+const PLACES = BLOCKS.map((b) => ({
+  place: b.place,
+  box: new Box3(
+    new Vector3(b.x - b.hx, FLOOR_Y, b.z - b.hz),
+    new Vector3(b.x + b.hx, FLOOR_Y + b.h, b.z + b.hz),
+  ),
+}));
+
+const pause = (ms = 0) => new Promise((r) => window.setTimeout(r, ms));
 
 export class View {
   readonly renderer: WebGLRenderer;
@@ -37,12 +58,21 @@ export class View {
   readonly rig: CameraRig;
   table!: TableView;
   balls!: BallsView;
-  private lounge!: Lounge;
+  private readonly club = new Club();
+  private readonly light = new TableLight();
   private readonly board = new BoardTexture();
+  private post: Post | undefined;
   private labels = false;
-  /** Set once the large textures and the room are there. */
   private dressed = false;
+  /** The room is built, lit and shown. */
+  private ready = false;
+  private playing = false;
+  private slot: Slot = 'eight';
   private quality: Quality = 'medium';
+  private last = 0;
+  private time = 0;
+  /** Changes when something that throws a shadow moves. */
+  private pose = 0;
   private readonly ray = new Raycaster();
   private readonly plane = new Plane(new Vector3(0, 1, 0));
 
@@ -53,21 +83,39 @@ export class View {
       powerPreference: 'high-performance',
     });
     this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.14;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.scene.add(this.cue.group, this.cue.hands, this.lines.group);
+    this.renderer.shadowMap.autoUpdate = false;
+    this.scene.background = HAZE.colour;
+    this.scene.fog = new FogExp2(HAZE.colour, HAZE.density);
+    this.scene.add(
+      this.club.group,
+      this.light.group,
+      this.cue.group,
+      this.cue.hands,
+      this.lines.group,
+    );
+    canvas.style.opacity = '0';
+    canvas.style.transition = 'opacity 900ms ease-out';
     this.rig = new CameraRig(table);
+    this.rig.setRoom(this.club.group.position);
     this.setTable(table, [], cloth);
+    this.rig.visit(poseOf('hub', this.slot));
     window.addEventListener('resize', () => this.resize());
+    window.addEventListener('pointermove', (e) => {
+      this.rig.pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      this.rig.pointer.y = 1 - (e.clientY / window.innerHeight) * 2;
+    });
     this.resize();
   }
 
   setTable(table: Table, ids: number[], cloth: string): void {
     if (this.table?.table !== table) {
-      if (this.table) this.discard(this.table.group, this.lounge.group);
+      if (this.table) this.discard(this.table.group);
       this.table = new TableView(table, cloth);
-      this.lounge = new Lounge(table);
-      if (this.dressed) this.furnish();
-      this.scene.add(this.table.group, this.lounge.group);
+      if (this.dressed) this.table.dress();
+      this.scene.add(this.table.group);
+      this.light.setKind(table.spec.kind);
       this.rig.setTable(table);
       this.setQuality(this.quality);
     }
@@ -78,57 +126,137 @@ export class View {
     this.balls = new BallsView(table.spec.kind, table.spec.ballRadius, ids, this.labels);
     this.scene.add(this.balls.group, this.balls.shades);
     this.ids = ids;
+    this.pose = 0;
+    this.anchor();
   }
   private ids: number[] = [];
 
-  /** Adds the room and the fine textures. They take a moment, so the menu comes first. */
+  /** Builds the room. It takes a moment, so it is done in slices and the menu comes first. */
   dress(): void {
     if (this.dressed) return;
     this.dressed = true;
-    this.scene.environment = environment(this.renderer);
-    this.scene.environmentIntensity = 0.55;
-    this.furnish();
-    this.setQuality(this.quality);
-  }
-
-  private furnish(): void {
     this.table.dress();
-    this.lounge.furnish(this.board.texture);
+    void this.build();
   }
 
-  /** Glides to a place in the room. Ignored during a game. */
+  private async build(): Promise<void> {
+    const fonts = ['60px "Abril Fatface"', '600 40px "Figtree Variable"'];
+    const late = new Promise((r) => window.setTimeout(r, 1500));
+    await Promise.race([Promise.all(fonts.map((f) => document.fonts.load(f))), late]).catch(
+      () => undefined,
+    );
+    const work = this.club.build(this.board.texture);
+    for (let done = false; !done; await pause()) {
+      const start = performance.now();
+      while (!done && performance.now() - start < SLICE) done = work.next().done === true;
+    }
+    this.scene.environment = environment(this.renderer);
+    this.scene.environmentIntensity = 0.36;
+    await pause();
+    this.setQuality(this.quality);
+    await this.prepare(this.post?.scene ?? null);
+    await this.reflect();
+    this.pose = 0;
+    this.ready = true;
+    document.body.dataset.room = 'ready';
+    this.renderer.domElement.style.opacity = '1';
+    for (const _ of this.club.invite()) {
+      void _;
+      await pause(120);
+    }
+    document.body.dataset.people = 'ready';
+  }
+
+  /** Has the graphics card ready for a kind of target, so that the first picture does not hang. */
+  private async prepare(target: WebGLRenderTarget | null): Promise<void> {
+    this.renderer.setRenderTarget(target);
+    const done = this.renderer.compileAsync(this.scene, this.rig.camera);
+    this.renderer.setRenderTarget(null);
+    await done.catch(() => undefined);
+  }
+
+  /** What brass and glass show of the room. Low has no use for it. */
+  private async reflect(): Promise<void> {
+    if (this.reflected || this.quality === 'low') return;
+    this.reflected = true;
+    const views = capture(this.renderer, this.scene, this.club.group.position);
+    for (let side = views.next(); ; side = views.next()) {
+      if (side.done) {
+        shared.uEnv.value = side.value;
+        return;
+      }
+      await pause();
+    }
+  }
+  private reflected = false;
+
+  /** Glides to a place in the room. Ends a game, as far as the camera is concerned. */
   visit(place: Station): void {
     this.place = place;
+    this.playing = false;
+    this.cue.stand(undefined);
+    this.anchor();
+    this.rig.visit(poseOf(place, this.slot));
   }
   place: Station = 'hub';
 
   /** Takes a seat at the table of this game; the camera follows the aim from here on. */
   enter(game: RackKind): void {
     this.game = game;
+    this.playing = true;
+    this.hint(undefined);
+    this.anchor();
+    this.rig.visit(undefined);
   }
   game: RackKind = '8-ball';
 
+  /** Moves the room so that the table in use stands at the origin. */
+  private anchor(): void {
+    const { kind } = this.table.table.spec;
+    const nine = this.playing ? this.game === '9-ball' : this.place === '9-ball';
+    const other = this.place === 'cue' || this.place === 'hub';
+    let slot: Slot = kind === 'snooker' ? 'snooker' : nine ? 'nine' : 'eight';
+    // The same table stays in use while walking about.
+    if (!this.playing && other && kind === 'pool' && this.slot === 'nine') slot = 'nine';
+    if (slot === this.slot) return;
+    this.slot = slot;
+    this.club.setSlot(slot);
+    this.rig.setRoom(this.club.group.position);
+    this.club.people.setOpponents(this.levels, slot);
+  }
+
   /** The object in the room under the pointer that leads somewhere. */
   placeAt(clientX: number, clientY: number): Station | undefined {
-    void clientX;
-    void clientY;
-    return undefined;
+    if (!this.ready || this.playing) return undefined;
+    this.aimRay(clientX, clientY);
+    const ray = this.ray.ray.clone();
+    ray.origin.sub(this.club.group.position);
+    const hit = new Vector3();
+    let best = Infinity;
+    let found: Station | undefined;
+    for (const { place, box } of PLACES) {
+      if (!ray.intersectBox(box, hit)) continue;
+      const d = hit.distanceTo(ray.origin);
+      if (d < best) [best, found] = [d, place];
+    }
+    return found;
   }
 
   /** Lights up the object that belongs to a place, or none. */
   hint(place: Station | undefined): void {
-    void place;
+    this.club.hint(place);
   }
 
   /** The regulars in the current match stand by the table; the others stay about the room. */
   setOpponents(levels: readonly Level[]): void {
-    void levels;
+    this.levels = levels;
+    this.club.people.setOpponents(levels, this.slot);
   }
+  private levels: readonly Level[] = [];
 
   /** One of them reacts to what just happened. */
   react(level: Level, mood: 'happy' | 'sad'): void {
-    void level;
-    void mood;
+    this.club.people.react(level, mood);
   }
 
   setBoard(b: Board): void {
@@ -145,23 +273,67 @@ export class View {
 
   setQuality(q: Quality): void {
     this.quality = q;
-    const { ratio, shadow } = QUALITY[q];
+    const { ratio, shadow, samples } = QUALITY[q];
     this.renderer.setPixelRatio(q === 'low' ? ratio : Math.min(window.devicePixelRatio, ratio));
     this.renderer.shadowMap.enabled = shadow > 0;
-    this.lounge.setShadows(shadow);
-    this.lounge.setDetail(q);
+    this.light.setShadows(shadow);
+    this.club.setQuality(q);
     this.table.setBump(this.dressed && q === 'high');
+    this.post?.dispose();
+    this.post = samples ? new Post(samples) : undefined;
+    this.pose = 0;
+    this.resize();
     this.scene.traverse((o) => {
       const m = (o as Mesh).material as Material | undefined;
-      if (m) m.needsUpdate = true;
+      if (m && 'isMeshStandardMaterial' in m) m.needsUpdate = true;
     });
+    if (this.ready) void this.reflect();
   }
 
   render(): void {
-    if (!this.dressed) return;
+    const now = performance.now() / 1000;
+    const dt = Math.min(0.1, Math.max(0, now - this.last));
+    this.last = now;
+    this.time += dt;
+    if (!this.ready) return;
+    const { rig, club, cue, renderer } = this;
     this.balls.settle();
-    this.lounge.setLampsVisible(this.rig.camera.position.y < 1.1);
-    this.renderer.render(this.scene, this.rig.camera);
+    if (this.playing) cue.stand(rig.standing ? rig.camera : undefined);
+    else this.showCue(this.place === 'cue');
+    const eye = rig.camera.position.clone().sub(club.group.position);
+    const ball = this.balls.get(0)?.position ?? new Vector3();
+    club.update(this.time, dt, eye, ball, rig.reducedMotion);
+    this.light.swell(club.swell);
+    renderer.shadowMap.needsUpdate = this.moved();
+    if (this.post) this.post.render(renderer, this.scene, rig.camera);
+    else renderer.render(this.scene, rig.camera);
+  }
+
+  /** Lays the player's cue across the cloth, or puts it away. */
+  private showCue(on: boolean): void {
+    const { group, hands } = this.cue;
+    group.visible = on;
+    hands.visible = false;
+    if (on) layCue(this.cue, new Vector3(...CUE_LIES.tip), new Vector3(...CUE_LIES.butt));
+  }
+
+  /** Whether a ball or the cue moved since the last picture. */
+  private moved(): boolean {
+    let sum = 1;
+    let k = 1;
+    const add = (o: Object3D): void => {
+      if (!o.visible) return;
+      const { x, y, z } = o.position;
+      sum += (x * 1.37 + y * 2.11 + z * 3.17 + 1) * (k *= 1.01);
+    };
+    for (const b of this.balls.group.children) add(b);
+    const { group } = this.cue;
+    add(group);
+    if (group.visible)
+      sum += group.quaternion.x * 7 + group.quaternion.y * 11 + group.quaternion.z * 13;
+    const changed = sum !== this.pose;
+    this.pose = sum;
+    return changed;
   }
 
   /** Where the pointer meets the plane through the ball centres, in table coordinates. */
@@ -196,19 +368,20 @@ export class View {
   private resize(): void {
     const { innerWidth: w, innerHeight: h } = window;
     this.renderer.setSize(w, h);
+    const size = this.renderer.getDrawingBufferSize(new Vector2());
+    this.post?.setSize(size.x, size.y);
+    shared.uScreen.value.copy(size);
     this.rig.camera.aspect = w / h;
     this.rig.camera.updateProjectionMatrix();
   }
 
-  private discard(...groups: import('three').Object3D[]): void {
-    for (const g of groups) {
-      this.scene.remove(g);
-      g.traverse((o) => {
-        const m = o as Mesh;
-        m.geometry?.dispose();
-        // Textures are shared between tables, so only the rest goes.
-        (m.material as Material | undefined)?.dispose();
-      });
-    }
+  private discard(group: Object3D): void {
+    this.scene.remove(group);
+    group.traverse((o) => {
+      const m = o as Mesh;
+      m.geometry?.dispose();
+      // Textures are shared between tables, so only the rest goes.
+      (m.material as Material | undefined)?.dispose();
+    });
   }
 }
