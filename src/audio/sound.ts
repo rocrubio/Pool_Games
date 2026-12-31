@@ -1,10 +1,12 @@
 import type { SimEvent } from '../physics/types';
-import { bar, BEAT, BEATS, hertz, type Note } from './music';
+import type { Ask, Tell } from './audio.worker';
+import { Desk, type Where } from './desk';
+import type { Samples } from './dsp';
+import { OVERLAP } from './instruments';
 import type { RecordId } from './records';
-import * as samples from './samples';
+import { RATE, type Effect } from './samples';
 
-type Effect = Exclude<keyof typeof samples, 'RATE'>;
-type Named = Exclude<Effect, 'roll'>;
+export type Named = Exclude<Effect, 'roll'>;
 
 export interface Volumes {
   /** 0 to 1. */
@@ -14,18 +16,38 @@ export interface Volumes {
   effectsMuted: boolean;
 }
 
+/** Seconds of music computed at a time, and how much is kept ready. */
+const STRETCH = 3;
+const READY = 7;
+
+const seed = (): number => Math.floor(Math.random() * 2 ** 31);
+
 /** All sound. Browsers allow it only after the first click or key, so it starts then. */
 export class Sound {
   private ctx: AudioContext | undefined;
-  private readonly buffers = new Map<Effect, AudioBuffer>();
-  private effects!: GainNode;
-  private music!: GainNode;
-  private rolling!: GainNode;
+  private desk: Desk | undefined;
+  private readonly worker: Worker;
+  /** What the worker sent before there was anywhere to put it. */
+  private early: Tell[] = [];
   private volumes: Volumes = { music: 0, effects: 0, musicMuted: true, effectsMuted: true };
-  private bars = 0;
-  private nextBar = 0;
+  private where: Where = 'hub';
+  private listener: [number, number, number] | undefined;
+
+  private record: RecordId = 'slow-train';
+  private turn = 0;
+  private deck: GainNode | undefined;
+  private playing: AudioBufferSourceNode[] = [];
+  private nextAt = 0;
+  private asked = false;
 
   constructor() {
+    this.worker = new Worker(new URL('./audio.worker.ts', import.meta.url), { type: 'module' });
+    this.worker.onmessage = ({ data }: MessageEvent<Tell>): void => {
+      if (this.desk && !this.early.length) this.receive(data);
+      else this.early.push(data);
+    };
+    this.ask({ type: 'effects', seed: seed() });
+    this.ask({ type: 'room', seed: seed() });
     const start = (): void => {
       window.removeEventListener('pointerdown', start);
       window.removeEventListener('keydown', start);
@@ -41,132 +63,129 @@ export class Sound {
 
   setVolumes(v: Volumes): void {
     this.volumes = v;
-    if (!this.ctx) return;
+    if (!this.ctx || !this.desk) return;
     const now = this.ctx.currentTime;
-    this.effects.gain.setTargetAtTime(v.effectsMuted ? 0 : v.effects ** 1.5, now, 0.03);
-    this.music.gain.setTargetAtTime(v.musicMuted ? 0 : 0.6 * v.music ** 1.5, now, 0.2);
+    const { effects, music } = this.desk;
+    effects.gain.setTargetAtTime(v.effectsMuted ? 0 : 1.35 * v.effects ** 1.5, now, 0.03);
+    music.gain.setTargetAtTime(v.musicMuted ? 0 : 0.72 * v.music ** 1.5, now, 0.2);
+    this.feed();
   }
 
+  /** Plays a sound by name; `gain` 1 is its natural loudness. */
   play(name: Named, gain = 1, rate = 1): void {
-    const buffer = this.buffers.get(name);
-    if (!this.ctx || !buffer || gain < 0.004 || this.ctx.state !== 'running') return;
-    const source = new AudioBufferSourceNode(this.ctx, { buffer, playbackRate: rate });
-    source.connect(new GainNode(this.ctx, { gain: Math.min(1, gain) })).connect(this.effects);
-    source.start();
+    if (!this.running || !(gain > 0)) return;
+    if (name === 'strike') this.desk!.strike(Math.min(1, gain));
+    else this.desk!.hit(name, { gain: Math.min(1.2, gain), rate, force: Math.min(1, gain) });
   }
 
-  /** What is heard when something happens on the table; louder when harder. */
+  /** The cue hits the ball: `power` 0 to 1, `offset` of the tip from the centre in ball radii. */
+  strike(power: number, offset = 0): void {
+    if (this.running) this.desk!.strike(power, offset);
+  }
+
+  /** What is heard when something happens on the table; louder and brighter when harder. */
   event(e: SimEvent): void {
-    const vary = 0.95 + Math.random() * 0.1;
-    if (e.type === 'ball') this.play('click', (e.speed / 4) ** 0.9, vary * (0.92 + 0.03 * e.speed));
-    else if (e.type === 'cushion') this.play('cushion', (e.speed / 5) ** 1.1, vary);
-    else if (e.type === 'pocket') this.play('pocket', 0.35 + e.speed / 6, vary);
-    else if (e.type === 'slate') this.play('cushion', e.speed / 6, 1.5 * vary);
-    else this.play('pocket', 0.8, 0.7);
+    if (this.running) this.desk!.event(e);
+  }
+
+  /** Speed of the fastest ball in metres per second, and how many balls are moving. */
+  roll(speed: number, count = 1): void {
+    this.desk?.roll(speed, count);
+  }
+
+  /** Where the player stands, in table coordinates, and looks (radians, like a shot). */
+  setListener(x: number, y: number, angle: number): void {
+    this.listener = [x, y, angle];
+    this.desk?.setListener(x, y, angle);
   }
 
   /** The room itself: rain, murmur, glasses. On from the first click. */
-  setRoom(where: 'hub' | 'table'): void {
-    void where;
+  setRoom(where: Where): void {
+    if (where === this.where) return;
+    this.where = where;
+    this.desk?.setRoom(where);
   }
 
   /** Puts on a record of the jukebox. */
   setRecord(id: RecordId): void {
-    void id;
+    if (id === this.record && this.turn) return;
+    this.record = id;
+    if (this.ctx) this.putOn();
   }
 
-  /** Speed of the fastest ball, in metres per second. */
-  roll(speed: number): void {
-    if (!this.ctx) return;
-    const gain = Math.min(0.32, speed * 0.13);
-    this.rolling.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.05);
+  private get running(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
+  private ask(message: Ask): void {
+    this.worker.postMessage(message);
   }
 
   private start(): void {
-    const ctx = (this.ctx = new AudioContext());
-    const out = new DynamicsCompressorNode(ctx, { threshold: -14, ratio: 4 });
-    out.connect(ctx.destination);
-    this.effects = new GainNode(ctx, { gain: 0 });
-    this.music = new GainNode(ctx, { gain: 0 });
-    this.effects.connect(out);
-    this.music.connect(out);
-    const names = [
-      'tick',
-      'strike',
-      'click',
-      'miscue',
-      'cushion',
-      'pocket',
-      'chalk',
-      'roll',
-      'applause',
-    ];
-    for (const name of names as Effect[]) {
-      const data = samples[name]();
-      const buffer = ctx.createBuffer(1, data.length, samples.RATE);
-      buffer.copyToChannel(data, 0);
-      this.buffers.set(name, buffer);
-    }
-    this.rolling = new GainNode(ctx, { gain: 0 });
-    const loop = new AudioBufferSourceNode(ctx, { buffer: this.buffers.get('roll')!, loop: true });
-    loop.connect(this.rolling).connect(this.effects);
-    loop.start();
+    this.ctx = new AudioContext({ sampleRate: RATE });
+    this.desk = new Desk(this.ctx, Math.random);
+    this.desk.setRoom(this.where);
+    if (this.listener) this.desk.setListener(...this.listener);
+    this.unpack();
     this.setVolumes(this.volumes);
-    window.setInterval(() => this.compose(), 400);
+    this.putOn();
+    window.setInterval(() => {
+      if (!this.running) return;
+      if (!this.volumes.effectsMuted) this.desk!.tend(this.ctx!.currentTime);
+      this.feed();
+    }, 300);
   }
 
-  // --- music ----------------------------------------------------------------------------
-
-  /** Writes the next bar shortly before it is needed. */
-  private compose(): void {
-    const ctx = this.ctx!;
-    if (ctx.state !== 'running' || this.volumes.musicMuted || this.volumes.music === 0) return;
-    if (this.nextBar < ctx.currentTime) this.nextBar = ctx.currentTime + 0.15;
-    if (this.nextBar > ctx.currentTime + 1.2) return;
-    for (const n of bar(this.bars++, Math.random)) this.note(n, this.nextBar + n.at * BEAT);
-    this.nextBar += BEATS * BEAT;
+  /** Puts the finished sounds on the desk a few at a time, so that the picture never waits. */
+  private unpack(): void {
+    const until = performance.now() + 4;
+    while (this.early.length && performance.now() < until) this.receive(this.early.shift()!);
+    if (this.early.length) window.setTimeout(() => this.unpack(), 0);
   }
 
-  private note(n: Note, at: number): void {
+  private receive(m: Tell): void {
+    const desk = this.desk!;
+    if (m.type === 'effect') desk.load(m.name, m.layer, m.takes);
+    else if (m.type === 'bed') desk.loadBed(m.name, m.rate, m.data);
+    else if (m.turn === this.turn) this.spin(m.left, m.right);
+  }
+
+  // --- the jukebox ----------------------------------------------------------------------------
+
+  /** Fades the old record out and asks for the new one. */
+  private putOn(): void {
     const ctx = this.ctx!;
-    const length = n.beats * BEAT;
-    const envelope = new GainNode(ctx, { gain: 0 });
-    const shape = (peak: number, attack: number, decay: number): void => {
-      envelope.gain.setValueAtTime(0, at);
-      envelope.gain.linearRampToValueAtTime(peak, at + attack);
-      envelope.gain.setTargetAtTime(peak * 0.25, at + attack, decay);
-      envelope.gain.setTargetAtTime(0, at + length, 0.12);
-    };
-    const end = at + length + 0.8;
-    const tone = (type: OscillatorType, hz: number, gain: number): void => {
-      const o = new OscillatorNode(ctx, { type, frequency: hz });
-      o.connect(new GainNode(ctx, { gain })).connect(envelope);
-      o.start(at);
-      o.stop(end);
-    };
-    if (n.voice === 'brush') {
-      const source = new AudioBufferSourceNode(ctx, {
-        buffer: this.buffers.get('chalk')!,
-        playbackRate: 1.6,
-      });
-      envelope.gain.setValueAtTime(n.gain * 0.16, at);
-      envelope.gain.setTargetAtTime(0, at + 0.05, 0.05);
-      source
-        .connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 2500 }))
-        .connect(envelope);
-      source.start(at);
-      source.stop(at + 0.4);
-    } else if (n.voice === 'bass') {
-      shape(n.gain * 0.5, 0.015, 0.5);
-      tone('sine', hertz(n.pitch), 1);
-      tone('triangle', hertz(n.pitch), 0.25);
-    } else {
-      const lead = n.voice === 'lead';
-      shape(n.gain * (lead ? 0.3 : 0.2), lead ? 0.02 : 0.008, lead ? 0.5 : 0.9);
-      tone('sine', hertz(n.pitch), 1);
-      tone('sine', hertz(n.pitch) * 2.003, lead ? 0.12 : 0.22);
-      if (!lead) tone('sine', hertz(n.pitch) * 7, 0.03);
-    }
-    envelope.connect(this.music);
+    const now = ctx.currentTime;
+    this.deck?.gain.setTargetAtTime(0, now, 0.15);
+    this.playing.forEach((s) => s.stop(now + 0.9));
+    this.playing = [];
+    this.deck = this.desk!.deck();
+    this.deck.gain.setTargetAtTime(1, now, 0.12);
+    this.nextAt = 0;
+    this.asked = false;
+    this.ask({ type: 'record', id: this.record, seed: seed(), turn: ++this.turn });
+    this.feed();
+  }
+
+  /** Keeps a few seconds of music ready. */
+  private feed(): void {
+    const ctx = this.ctx!;
+    const { musicMuted, music } = this.volumes;
+    if (this.asked || !this.turn || musicMuted || music === 0) return;
+    if (this.nextAt > ctx.currentTime + READY) return;
+    this.asked = true;
+    // A short first stretch, so that a new record is heard at once.
+    this.ask({ type: 'more', seconds: this.nextAt ? STRETCH : 1, turn: this.turn });
+  }
+
+  private spin(left: Samples, right: Samples): void {
+    const now = this.ctx!.currentTime;
+    this.asked = false;
+    const at = Math.max(this.nextAt, now + 0.04);
+    const source = this.desk!.stretch(this.deck!, left, right, at);
+    source.onended = () => (this.playing = this.playing.filter((s) => s !== source));
+    this.playing.push(source);
+    this.nextAt = at + source.buffer!.duration - OVERLAP;
+    this.feed();
   }
 }
