@@ -524,9 +524,11 @@ Suggested build order (each stage playable and tested):
 - **Round the clock:** 1 to 20 in order, then the bull (outer or inner). Single, double and treble each count as one step. First to finish wins. In a team both throw for one shared number.
 - **Practice:** free throwing with a chosen target (or none), the average of three darts, hits on the target and a reset.
 
+**Decided details.** An early release lands low, a late one high. Shift steadies while it is held, up to 2 seconds, and a shorter hold recovers sooner. In 2v2 the sides take turns to start a leg, always with the same partner first. A bust counts as three darts for 0 in the average. The average is points per three darts at 501, 301 and practice, marks per three darts in cricket, and steps per three darts in round the clock.
+
 **Scoreboard:** scores, legs, whose turn, darts of this visit, averages; in cricket the marks. Called out in words ("Bust: 1 left cannot be finished on a double").
 
-**Regulars:** the same five, with real scatter round a sensible target for the state of the game (finishing doubles, cricket closing and scoring). Averages for three darts at 501 rise clearly: about 25, 35, 45, 60 and 80. They take under 3 seconds a dart and are seen standing at the line.
+**Regulars:** the same five, with real scatter round a sensible target for the state of the game (finishing doubles, cricket closing and scoring). Averages for three darts at 501 rise clearly: about 25, 35, 45, 60 and 80. They throw about one dart a second and are seen standing at the line. Space skips to the end of a regular's visit; the skipped darts count as they would have. Online a skip only shortens the picture for the one who pressed it.
 
 **Online:** the thrower sends release data (aim point, error, seed-free), the host checks turn and ranges, works out the landing and the score, and sends it to all. The aim is streamed like a cue. Watchers see the thrower stand at the line and the dart fly.
 
