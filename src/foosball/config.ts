@@ -162,6 +162,17 @@ export const SWING = {
   stopBounce: 0.2,
 } as const;
 
+/** Space and a shoot key: the players tipped forward, to hold the ball under a foot. */
+export const TILT = {
+  angle: 34 * DEG,
+  /** rad/s, and the angular acceleration the hand presses with, rad/s². */
+  speed: 1.5,
+  accel: 250,
+  /** How fast a tipped bar slides, m/s and m/s². */
+  slideSpeed: 0.08,
+  slideAccel: 0.2,
+} as const;
+
 export const RULES = {
   goals: [3, 5, 7],
   games: [1, 3],

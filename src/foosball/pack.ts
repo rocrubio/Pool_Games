@@ -50,7 +50,7 @@ export function packSim(s: SimState): Uint8Array {
     for (const [key, unit] of BAR_FIELDS) put(Math.min(bar[key], 30), unit);
     view.setUint8(at++, Math.round(bar.power * 255));
     const keys = Number(bar.up) | (Number(bar.down) << 1) | (Number(bar.shoot) << 2);
-    view.setUint8(at++, keys | (Number(bar.fine) << 3) | (bar.mode << 4));
+    view.setUint8(at++, keys | (Number(bar.fine) << 3) | (bar.mode << 4) | (Number(bar.tilt) << 7));
   }
   return out;
 }
@@ -77,7 +77,8 @@ export function unpackSim(bytes: Uint8Array): SimState | undefined {
       down: !!(bits & 2),
       shoot: !!(bits & 4),
       fine: !!(bits & 8),
-      mode: ((bits >> 4) & 3) as SwingMode,
+      mode: Math.min(5, (bits >> 4) & 7) as SwingMode,
+      tilt: !!(bits & 128),
     } as Bar;
   });
   const protect = view.getInt8(5);

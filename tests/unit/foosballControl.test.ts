@@ -209,7 +209,7 @@ describe('keys', () => {
         { role, key: 'down' },
       ]);
     });
-    expect(Object.keys(FOOSBALL_KEYS)).toHaveLength(12);
+    expect(Object.keys(FOOSBALL_KEYS)).toHaveLength(13);
   });
 });
 

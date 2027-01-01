@@ -339,7 +339,7 @@ describe('a kept match', () => {
   it('the state is plain data that another end can go on from', () => {
     const m = start();
     serve(m);
-    const copy = FoosballMatch.from(JSON.parse(JSON.stringify(m.state)) as typeof m.state);
+    const copy = FoosballMatch.from(JSON.parse(JSON.stringify(m.state)))!;
     run(m, 1);
     run(copy, 1);
     expect(copy.state).toEqual(m.state);

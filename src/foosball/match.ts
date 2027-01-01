@@ -92,7 +92,8 @@ export interface FoosEvent extends Omit<SimEvent, 'type'> {
 
 /** One key change from a seat. `t` is match time; left out, it counts now. */
 export interface FoosInput {
-  role: Role;
+  /** Only 'tilt' and 'fine' may leave it out, to mean every bar of the seat. */
+  role?: Role;
   key: BarKey;
   down: boolean;
   fine?: boolean;
@@ -150,6 +151,62 @@ export function readKeptFoosball(v: unknown): KeptFoosball | undefined {
   }
 }
 
+/** How far ahead of the match a key change may be stamped, in seconds. */
+const MAX_AHEAD = 0.1;
+
+const isNumbers = (v: object, keys: readonly string[]): boolean =>
+  keys.every((k) => Number.isFinite((v as Record<string, unknown>)[k]));
+
+const BALL_FIELDS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz'] as const;
+const BAR_FIELDS = ['s', 'v', 'a', 'w', 'held', 'target', 'mode', 'timer', 'power'] as const;
+
+function isFoosState(v: unknown): v is FoosState {
+  try {
+    const s = v as FoosState;
+    const { sim } = s;
+    const seats = seatsFor(s.config).length;
+    const pair = (list: unknown): boolean => Array.isArray(list) && list.length === 2;
+    return (
+      !!readKeptFoosball({ config: s.config, goals: [0, 0], games: [0, 0], seats: s.seats }) &&
+      ['rollin', 'play', 'kickoff', 'between', 'over'].includes(s.phase) &&
+      pair(s.goals) &&
+      pair(s.games) &&
+      [...s.goals, ...s.games].every((n) => Number.isInteger(n) && n >= 0) &&
+      (s.kickoff === 0 || s.kickoff === 1) &&
+      Array.isArray(s.asks) &&
+      s.asks.length === seats &&
+      pair(s.swaps) &&
+      Number.isInteger(s.pausedBy) &&
+      s.pausedBy >= -1 &&
+      s.pausedBy < seats &&
+      isNumbers(s, [
+        'timer',
+        'countdown',
+        'inBox',
+        'still',
+        'holder',
+        'heldFor',
+        'seed',
+        'draws',
+        'rest',
+      ]) &&
+      Number.isInteger(sim.tick) &&
+      sim.tick >= 0 &&
+      isNumbers(sim.ball, BALL_FIELDS) &&
+      [-1, 0, 1].includes(sim.protect) &&
+      isNumbers(sim, ['ghost']) &&
+      sim.bars.length === BARS.length &&
+      sim.bars.every((b) => isNumbers(b, BAR_FIELDS)) &&
+      Array.isArray(sim.queue) &&
+      sim.queue.every(
+        (i) => Number.isInteger(i.bar) && i.bar >= 0 && i.bar < BARS.length && isNumbers(i, ['t']),
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** The authority over a foosball match: takes key changes, runs the table and keeps the rules. */
 export class FoosballMatch {
   private pending: FoosEvent[] = [];
@@ -190,9 +247,9 @@ export class FoosballMatch {
     return match;
   }
 
-  /** Goes on from a state another end sent, or a copy. */
-  static from(state: FoosState): FoosballMatch {
-    return new FoosballMatch(state);
+  /** Goes on from a state another end sent, or a copy. Undefined if it could not go on. */
+  static from(state: unknown): FoosballMatch | undefined {
+    return isFoosState(state) ? new FoosballMatch(state) : undefined;
   }
 
   get time(): number {
@@ -228,9 +285,16 @@ export class FoosballMatch {
   input(seat: number, input: FoosInput): boolean {
     const s = this.state;
     const at = s.seats[seat];
-    if (!at || s.pausedBy >= 0 || !HALF_ROLES[at.half].includes(input.role)) return false;
-    if (!['up', 'down', 'shoot', 'fine'].includes(input.key)) return false;
-    const bar = barIndex(at.side, input.role);
+    if (!at || s.pausedBy >= 0) return false;
+    const held = HALF_ROLES[at.half];
+    if (input.role !== undefined && !held.includes(input.role)) return false;
+    if (!['up', 'down', 'shoot', 'fine', 'tilt'].includes(input.key)) return false;
+    const modifier = input.key === 'tilt' || input.key === 'fine';
+    const roles = input.role !== undefined ? [input.role] : modifier ? held : [];
+    if (!roles.length) return false;
+    // Whatever time the sender gives, it counts now or very soon.
+    const now = this.time;
+    const t = Number.isFinite(input.t) ? Math.min(Math.max(input.t!, now), now + MAX_AHEAD) : now;
     const kicks =
       s.phase === 'kickoff' &&
       !s.rolling &&
@@ -244,13 +308,15 @@ export class FoosballMatch {
       this.emit({ type: 'roll', side: s.kickoff });
       return true;
     }
-    queueInput(s.sim, {
-      t: input.t ?? this.time,
-      bar,
-      key: input.key,
-      down: !!input.down,
-      fine: !!input.fine,
-    });
+    for (const role of roles) {
+      queueInput(s.sim, {
+        t,
+        bar: barIndex(at.side, role),
+        key: input.key,
+        down: !!input.down,
+        fine: !!input.fine,
+      });
+    }
     return true;
   }
 

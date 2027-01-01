@@ -1,4 +1,4 @@
-import { BARS, DT, forwardOf, ROLES, SLIDE, SWING } from './config';
+import { BARS, DT, forwardOf, ROLES, SLIDE, SWING, TILT } from './config';
 import type { Bar, SimEvent, SimInput } from './types';
 
 /*
@@ -15,6 +15,7 @@ export const createBar = (): Bar => ({
   down: false,
   shoot: false,
   fine: false,
+  tilt: false,
   held: 0,
   target: 0,
   mode: 0,
@@ -56,12 +57,19 @@ const swingEnd = (power: number): number =>
 export function applyInput(i: number, bar: Bar, input: SimInput, events?: SimEvent[]): void {
   const half = ROLES[BARS[i]!.role]!.travel / 2;
   bar.fine = input.fine;
+  if (input.key === 'tilt') {
+    bar.tilt = input.down;
+    if (!input.down && bar.mode === 4) bar.mode = 5;
+    return;
+  }
   if (input.key === 'shoot') {
     if (input.down === bar.shoot) return;
     bar.shoot = input.down;
     if (input.down) {
-      bar.mode = 1;
+      bar.mode = bar.tilt ? 4 : 1;
       bar.timer = 0;
+    } else if (bar.mode === 4) {
+      bar.mode = 5;
     } else if (bar.mode === 1) {
       bar.mode = 2;
       bar.power = powerOf(bar.timer);
@@ -81,16 +89,19 @@ export function applyInput(i: number, bar: Bar, input: SimInput, events?: SimEve
     bar.target = clamp(bar.target + (way * SLIDE.tapStep) / scaleOf(bar), half);
   } else if (ran) {
     // A run stops dead: as soon as the hand can bring the bar to rest.
-    bar.target = clamp(bar.s + (bar.v * Math.abs(bar.v)) / (2 * SLIDE.maxAccel), half);
+    bar.target = clamp(bar.s + (bar.v * Math.abs(bar.v)) / (2 * slideAccel(bar)), half);
   }
 }
+
+const slideAccel = (bar: Bar): number => (bar.mode === 4 ? TILT.slideAccel : SLIDE.maxAccel);
 
 /** Lets go of every key, and lowers a wound-up bar without a shot. */
 export function releaseAll(bar: Bar): void {
   if (bar.held > SLIDE.hold) bar.target = bar.s;
-  bar.up = bar.down = bar.shoot = bar.fine = false;
+  bar.up = bar.down = bar.shoot = bar.fine = bar.tilt = false;
   bar.held = 0;
   if (bar.mode === 1) bar.mode = 0;
+  else if (bar.mode === 4) bar.mode = 5;
 }
 
 /** One fixed step of the hand: a held key runs the target on, and the swing's clock goes. */
@@ -100,7 +111,8 @@ export function tickControl(i: number, bar: Bar): void {
   if (way) {
     const before = bar.held;
     bar.held += DT;
-    const run = ((covered(bar.held) - covered(before)) * spec.speed) / scaleOf(bar);
+    let run = ((covered(bar.held) - covered(before)) * spec.speed) / scaleOf(bar);
+    if (bar.mode === 4) run = Math.min(run, TILT.slideSpeed * DT);
     if (run) bar.target = clamp(bar.target + way * run, spec.travel / 2 + SLIDE.overrun);
   }
   if (bar.mode === 1) bar.timer += DT;
@@ -119,8 +131,11 @@ export function stepBar(i: number, bar: Bar, h: number, t: number, events?: SimE
   const way = wayOf(i, bar);
   const feed =
     way && bar.held > SLIDE.hold ? (way * spec.speed * runSpeed(bar.held)) / scaleOf(bar) : 0;
-  const v = feed + approach(bar.target - bar.s, SLIDE.maxAccel, 150);
-  bar.v += clamp((v - bar.v) / Math.max(h, 0.003), SLIDE.maxAccel) * h;
+  // A tipped bar is moved with care, or the ball would be left behind.
+  const most = slideAccel(bar);
+  let v = feed + approach(bar.target - bar.s, most, 150);
+  if (bar.mode === 4) v = clamp(v, TILT.slideSpeed);
+  bar.v += clamp((v - bar.v) / Math.max(h, 0.003), most) * h;
   bar.s += bar.v * h;
   if (Math.abs(bar.s) > half) {
     const end = Math.sign(bar.s);
@@ -150,6 +165,12 @@ export function stepBar(i: number, bar: Bar, h: number, t: number, events?: SimE
   } else if (bar.mode === 3) {
     w = clamp(approach(swingEnd(bar.power) - bar.a, accel, 60), SWING.returnSpeed);
     accel = SWING.brakeAccel;
+  } else if (bar.mode === 4 || bar.mode === 5) {
+    // Slowly, and with a light hand: what it presses on can push back.
+    const goal = bar.mode === 4 ? TILT.angle : 0;
+    accel = TILT.accel;
+    w = clamp(approach(goal - bar.a, accel, 30), TILT.speed);
+    if (bar.mode === 5 && Math.abs(bar.a) < 0.02) bar.mode = 0;
   } else {
     w = clamp(approach(-bar.a, accel, 60), SWING.returnSpeed);
   }

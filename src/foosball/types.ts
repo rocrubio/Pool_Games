@@ -12,8 +12,8 @@ export interface Ball {
   wz: number;
 }
 
-/** 0 hanging, 1 winding up, 2 swinging through, 3 at the end of the swing. */
-export type SwingMode = 0 | 1 | 2 | 3;
+/** 0 hanging, 1 winding up, 2 swinging through, 3 at the end of the swing, 4 tipped, 5 coming back from it. */
+export type SwingMode = 0 | 1 | 2 | 3 | 4 | 5;
 
 /** One bar: where it is, and what the hand on it is doing. */
 export interface Bar {
@@ -28,6 +28,8 @@ export interface Bar {
   down: boolean;
   shoot: boolean;
   fine: boolean;
+  /** Space is held: a shoot key that goes down now tips the players instead of winding them up. */
+  tilt: boolean;
   /** How long the slide has been held one way. */
   held: number;
   /** Where the hand wants the bar. */
@@ -38,7 +40,7 @@ export interface Bar {
   power: number;
 }
 
-export type BarKey = 'up' | 'down' | 'shoot' | 'fine';
+export type BarKey = 'up' | 'down' | 'shoot' | 'fine' | 'tilt';
 
 /** One change of one key. `t` is simulation time in seconds; `fine` is Shift at that moment. */
 export interface SimInput {
