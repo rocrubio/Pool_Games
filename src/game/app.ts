@@ -16,7 +16,8 @@ import { cueName, cuePanel } from '../ui/cuePanel';
 import { Decisions } from '../ui/decisions';
 import { cap, does, h, keys } from '../ui/dom';
 import { helpPanel } from '../ui/helpPanel';
-import { Hub, PLACES } from '../ui/hub';
+import { Hub } from '../ui/hub';
+import { noticePanel } from '../ui/noticePanel';
 import { KeyHints, Messages, ShotHud, type Note } from '../ui/hud';
 import { jukeboxPanel, recordName } from '../ui/jukeboxPanel';
 import {
@@ -25,6 +26,7 @@ import {
   loadSetup,
   saveSetup,
   seatNames,
+  withGame,
   toConfig,
   type SetupChoice,
 } from '../ui/matchSetup';
@@ -49,7 +51,9 @@ import type { Board } from '../render/textures';
 import { View } from '../render/view';
 import { AimGuide } from './aimGuide';
 import { ballOn, practiceBallOn } from './ballOn';
-import { blurFor, Concentration, feeling, type DrinkId } from './drinks';
+import { blurFor, drinkOf, Drinking, feeling, type DrinkId } from './drinks';
+import { Drunkmeter } from '../ui/drunkmeter';
+import { ARM, freeSpot } from '../render/room/plan';
 import { Company } from './company';
 import type { Action, Ask, Play, Snapshot } from './matchCore';
 import { dropGame, keptGame, leaveGame, takeKept } from './keptGames';
@@ -72,6 +76,10 @@ const LONGEST_STEP = 0.1;
 const LONGEST_SKIP = 0.5;
 /** Metres from one footfall to the next. */
 const STEP = 0.68;
+/** Seconds between sips while X stays down. */
+const NEXT_SIP = 0.55;
+/** From this level on walking sways. */
+const SWAY_FROM = 0.6;
 
 const LOOK = new Vector3();
 
@@ -191,13 +199,11 @@ export class App {
     this.decisions = this.makeDecisions();
     this.hub = new Hub({
       go: (place) => this.go(place),
+      take: () => void this.takeGlass(),
       hint: (place) => {
         if (place) this.play('hover');
         this.view.hint(place);
       },
-      settings: () => this.screens.show('settings', 'hub'),
-      help: () => this.screens.show('help', 'hub'),
-      rules: () => this.screens.showRules('basics', undefined, 'hub'),
     });
     this.roam = this.makeRoam();
     this.company = new Company(this.view, this.room);
@@ -207,7 +213,14 @@ export class App {
       (screen) => screen === 'hub' || screen === 'lobby',
     );
     this.table = this.makeTable();
-    ui.append(this.table, this.hub.tag, this.screens.el, this.chat.el, this.room.bar.el);
+    ui.append(
+      this.table,
+      this.hub.tag,
+      this.screens.el,
+      this.meter.el,
+      this.chat.el,
+      this.room.bar.el,
+    );
     this.listen();
     this.controls = this.makeControls();
 
@@ -317,9 +330,15 @@ export class App {
           record: musicMuted || !music ? 'Off' : recordName(id),
           book: `${this.stats.beaten.length} of ${WINS_TO_COLLECT} wins`,
           cue: cueName(cue),
-          feeling: this.tipsy,
         });
       },
+      notice: () =>
+        noticePanel({
+          settings: () => this.screens.show('settings', 'notice'),
+          help: () => this.screens.show('help', 'notice'),
+          room: this.room.room ? () => void this.room.visit('online') : undefined,
+          back: done,
+        }),
       pick: () => {
         const { setup } = this;
         const you = { look: loadYou(), name: loadName() };
@@ -333,7 +352,15 @@ export class App {
               dropGame(setup.game);
               this.screens.redraw('pick');
             },
-            change: (c) => saveSetup((this.setup = c)),
+            change: (c) => {
+              const moved = c.game !== this.setup.game;
+              saveSetup((this.setup = c));
+              // The other game of the purple table: its balls, and what was left of it.
+              if (!moved) return;
+              this.rack(c.game);
+              this.station = c.game;
+              this.screens.redraw('pick');
+            },
             aimHelp: (aimHelp) => change({ aimHelp }),
             start: () => this.startMatch(),
             online: () => {
@@ -342,6 +369,7 @@ export class App {
               this.screens.show('online', 'pick');
             },
             practise: () => this.startPractice(),
+            rules: () => this.screens.showRules(this.setup.game, undefined, 'pick'),
             back: done,
             sound: (kind) => this.play(kind),
           },
@@ -374,63 +402,154 @@ export class App {
             : this.screens.screen === 'you'
               ? 'turn'
               : undefined,
-      use: (place) => this.go(this.room.meant(place)!),
+      use: (place) => this.go(this.meant(place)!),
       over: (place, x, y) => {
         if (this.screens.screen !== 'hub') return;
-        this.hub.over(this.room.meant(place), x, y);
+        this.hub.over(this.meant(place), x, y);
         this.canvas.style.cursor = place && place !== 'hub' ? 'pointer' : '';
       },
       near: (place) => this.showNear(place),
-      moving: (on) => this.hub.walking(on),
+      take: () => this.takeGlass(),
+      sway: () => this.sway(),
     });
   }
 
   private showNear(place: Station | undefined): void {
-    this.hub.near(this.room.meant(place), this.room.isOn(place) ? 'Watch the game' : undefined);
+    this.hub.near(this.meant(place), this.room.isOn(place) ? 'Watch the game' : undefined);
+  }
+
+  /** The purple table stands for whichever of its two games is in play there. */
+  private meant(place: Station | undefined): Station | undefined {
+    if (this.room.room) return this.room.meant(place);
+    return place === '9-ball' ? this.setup.purple : place;
   }
 
   // --- the bar and the mirror -----------------------------------------------------------
 
   private barScreen(): HTMLElement {
-    const now = performance.now() / 1000;
-    return barPanel(this.concentration.glass(now), this.feeling, {
+    return barPanel(this.drinking.hand, this.feeling, {
       order: (id) => this.order(id),
       back: () => this.back(),
     });
   }
 
   private order(id: DrinkId): void {
-    this.concentration.drink(id, performance.now() / 1000);
+    this.drinking.order(id);
     this.view.serve(id);
     window.setTimeout(() => this.sound.play(id === 'beer' ? 'bottle' : 'clink', 0.5), 1900);
     this.screens.redraw('bar');
   }
 
-  /** Keeps the glass and the head up to date, and blurs the picture while lining up a shot. */
+  /** How far from clear the head is now, from 0 to 1: for whoever aims or throws. */
+  get drunkenness(): number {
+    return this.drinking.level(performance.now() / 1000);
+  }
+
+  /** In the club or at a table with nothing open, but never while the shot is yours. */
+  get maySip(): boolean {
+    const { screen } = this.screens;
+    if (screen) return screen === 'hub';
+    if (!this.playing) return false;
+    const mine = !this.match || this.match.canPlay;
+    return !(mine && this.player.resting);
+  }
+
+  private sip(): void {
+    this.lastSip = performance.now() / 1000;
+    if (this.drinking.sip(this.lastSip)) this.sound.play('clink', 0.12);
+  }
+  private lastSip = 0;
+  /** X is held: the rest of the glass follows. */
+  private drinkingUp = false;
+
+  /** X drinks, B puts the glass down or picks one up. */
+  private drinkKey(e: KeyboardEvent): void {
+    if ((e.code !== 'KeyX' && e.code !== 'KeyB') || e.repeat) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.target as HTMLElement).matches?.('input, select, textarea')) return;
+    const { screen } = this.screens;
+    // Keys do nothing while a panel is open.
+    if (screen ? screen !== 'hub' : !this.playing) return;
+    e.preventDefault();
+    if (!this.maySip) return this.say('Not while it is your shot');
+    if (e.code === 'KeyX') {
+      this.drinkingUp = true;
+      this.sip();
+    } else if (this.drinking.hand) this.putDown();
+    else this.takeGlass();
+  }
+
+  private putDown(): void {
+    const others = this.room.others().flatMap((o) => o.standing);
+    const spot = freeSpot(this.roam.walker, [...this.drinking.standing, ...others]);
+    if (!spot) return this.say('Nowhere to put it down within reach');
+    this.drinking.putDown(spot, performance.now() / 1000);
+    this.sound.play('clink', 0.25);
+  }
+
+  /** Our glass that stands within reach, the nearest first. */
+  private get glassInReach(): number | undefined {
+    const { walker } = this.roam;
+    const gap = (g: { x: number; z: number }): number => Math.hypot(g.x - walker.x, g.z - walker.z);
+    if (this.drinking.hand) return undefined;
+    return [...this.drinking.standing].sort((a, b) => gap(a) - gap(b)).find((g) => gap(g) <= ARM)
+      ?.key;
+  }
+
+  private takeGlass(): boolean {
+    const key = this.glassInReach;
+    if (key === undefined || !this.maySip) return false;
+    this.drinking.pickUp(key);
+    this.sound.play('clink', 0.25);
+    return true;
+  }
+
+  /** One short line wherever we are. */
+  private say(text: string): void {
+    if (this.playing) this.messages.say(text, '', 2000);
+    else this.hub.say(text);
+  }
+
+  /** Somebody who has had a few drifts a little as they walk. */
+  private sway(): number {
+    const level = this.drunkenness;
+    if (level < SWAY_FROM || this.settings.reducedMotion) return 0;
+    const t = performance.now() / 1000;
+    return (0.12 + 0.4 * (level - SWAY_FROM)) * (Math.sin(t * 1.7) + 0.4 * Math.sin(t * 3.1));
+  }
+
+  /** Keeps the glasses, the gauge and the head up to date, and blurs the picture to match. */
   private drinkUp(now: number): void {
-    const { concentration } = this;
-    const level = concentration.level(now);
-    this.view.holdGlass(concentration.glass(now), concentration.left(now));
+    const { drinking, view } = this;
+    if (this.drinkingUp && now - this.lastSip > NEXT_SIP) {
+      if (this.maySip && drinking.hand?.sips) this.sip();
+      else this.drinkingUp = false;
+    }
+    drinking.tidy(now);
+    const level = drinking.level(now);
+    view.holdGlass(drinking.hand);
+    view.setShelf([...drinking.standing, ...this.room.others().flatMap((o) => o.standing)]);
+    const { screen } = this.screens;
+    this.meter.update(level, drinking.hand, !screen || screen === 'hub' || screen === 'bar');
+    const key = screen === 'hub' ? this.glassInReach : undefined;
+    const glass = drinking.standing.find((g) => g.key === key);
+    this.hub.glass(glass && drinkOf(glass.id).name.toLowerCase());
     const text = feeling(level);
     if (this.feeling.textContent !== text) this.feeling.textContent = text;
     this.feeling.style.setProperty('--level', `${Math.round(level * 100)}%`);
 
-    const mine = !this.match || this.match.canPlay;
-    const lining = this.playing && !this.screens.screen && mine && this.player.resting;
+    // Lighter in the club than at a table.
     const pulse = this.settings.reducedMotion ? 1 : 0.78 + 0.22 * Math.sin(now * 1.15);
-    const px = lining ? (blurFor(level) * pulse * window.innerHeight) / 1080 : 0;
+    const weight = this.playing ? 1 : 0.45;
+    const px = (blurFor(level) * weight * pulse * window.innerHeight) / 1080;
     const filter = px < 0.15 ? '' : `blur(${px.toFixed(1)}px)`;
     if (filter === this.blurred) return;
     this.blurred = filter;
     this.canvas.style.filter = filter;
   }
-  /** Only worth a line when there is something to feel. */
-  private get tipsy(): string | undefined {
-    const level = this.concentration.level(performance.now() / 1000);
-    return level < 0.04 ? undefined : feeling(level);
-  }
   private blurred = '';
-  private readonly concentration = new Concentration();
+  private readonly drinking = new Drinking();
+  private readonly meter = new Drunkmeter();
   private readonly feeling = h('p', { class: 'feeling', role: 'status' });
 
   /** The mirror shows every choice at once; it only counts once it is done. */
@@ -494,16 +613,13 @@ export class App {
       }
     });
     canvas.addEventListener('pointerdown', () => this.actions.toggle(false));
+    window.addEventListener('keydown', (e) => this.drinkKey(e));
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyX') this.drinkingUp = false;
+    });
+    window.addEventListener('blur', () => (this.drinkingUp = false));
     // Closing the page is leaving the table too.
     window.addEventListener('pagehide', () => this.keepLocal());
-    window.addEventListener('keydown', (e) => {
-      if (this.screens.screen !== 'hub' || e.repeat) return;
-      if (e.ctrlKey || e.metaKey || e.altKey || !/^\d$/.test(e.key)) return;
-      const place = PLACES[(Number(e.key) + 9) % 10];
-      if (!place) return;
-      e.preventDefault();
-      this.go(place);
-    });
   }
 
   // --- moving about the club ------------------------------------------------------------
@@ -538,6 +654,7 @@ export class App {
   /** Something in the room was chosen. */
   private go(place: Station): void {
     this.play('select');
+    this.hub.used();
     if (this.room.room && !this.match && isGame(place)) this.rack(place);
     if (this.room.visit(place)) return;
     switch (place) {
@@ -551,9 +668,10 @@ export class App {
       case 'cue':
       case 'bar':
       case 'you':
+      case 'notice':
         return this.screens.show(place, 'hub');
       default:
-        saveSetup((this.setup = { ...this.setup, game: place }));
+        saveSetup((this.setup = withGame(this.setup, place)));
         this.rack(place);
         this.screens.show('pick', 'hub');
     }
@@ -589,6 +707,8 @@ export class App {
   private station: Station | undefined = 'hub';
 
   private back(): void {
+    // In the club with nothing open there is nothing to step back from.
+    if (this.screens.screen === 'hub') return;
     this.play('back');
     this.screens.dismiss();
   }
@@ -1115,7 +1235,8 @@ export class App {
     this.company.update({
       playing: this.playing,
       walker: this.roam.walker,
-      drink: this.concentration.glass(now / 1000),
+      glass: this.drinking.hand,
+      standing: this.drinking.standing,
       match: this.match,
       shot: { ...from, angle },
     });

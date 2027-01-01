@@ -1,6 +1,6 @@
 import { workerBrain } from '../bots/brain';
 import type { AvatarLook } from '../characters/look';
-import type { DrinkId } from '../game/drinks';
+import type { Held, Standing } from '../game/drinks';
 import type { Action, Play, ShotRequest, Snapshot } from '../game/matchCore';
 import { DEFAULT_ROOM, HostRoom, type SavedRoom } from './hostRoom';
 import { GuestPeer, HostPeer, type LinkState } from './peer';
@@ -54,7 +54,7 @@ export class Online {
   private place: Place | undefined;
   private steppedAt = 0;
   private rested = false;
-  private drink: DrinkId | undefined;
+  private glasses: { hand: Held | null; standing: Standing[] } = { hand: null, standing: [] };
   private lookTimer: number | undefined;
 
   private constructor(
@@ -139,10 +139,15 @@ export class Online {
     if (this.you) this.send({ t: 'walk', place: this.place });
   }
 
-  setDrink(id: DrinkId | undefined): void {
-    if (id === this.drink) return;
-    this.drink = id;
-    if (this.you) this.send({ t: 'drink', id: id ?? null });
+  /** Call it whenever a glass changed, or in every frame: it sends only what is new. */
+  setGlasses(hand: Held | undefined, standing: readonly Standing[]): void {
+    const now = {
+      hand: hand ?? null,
+      standing: standing.map(({ id, sips, x, y, z }) => ({ id, sips, x, y, z })),
+    };
+    if (JSON.stringify(now) === JSON.stringify(this.glasses)) return;
+    this.glasses = now;
+    if (this.you) this.send({ t: 'glasses', ...now });
   }
 
   setLook(look: AvatarLook): void {
@@ -187,7 +192,9 @@ export class Online {
         if (!this.isHost) saveToken(this.code, m.token);
         // A host who reloaded has forgotten what is never saved.
         if (this.place) this.send({ t: 'walk', place: this.place });
-        if (this.drink) this.send({ t: 'drink', id: this.drink });
+        if (this.glasses.hand || this.glasses.standing.length) {
+          this.send({ t: 'glasses', ...this.glasses });
+        }
         return;
       case 'room':
         this.room = m.room;

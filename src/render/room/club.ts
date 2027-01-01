@@ -1,3 +1,4 @@
+import { Shelf } from './shelf';
 import {
   AdditiveBlending,
   BackSide,
@@ -79,6 +80,7 @@ export class Club {
   readonly people = new People();
   readonly guests = new Guests();
   readonly keeper = new Keeper();
+  readonly shelf = new Shelf();
   readonly me = new Me();
   readonly mirror = new Mirror();
   private readonly overhead = new Group();
@@ -98,6 +100,7 @@ export class Club {
   constructor() {
     this.group.add(this.overhead, this.board, this.beams, this.mirror.mesh);
     this.group.add(this.people.group, this.guests.group, this.keeper.group, this.me.group);
+    this.group.add(this.shelf.group);
     for (const s of SLOTS) {
       this.lamps[s] = new Group();
       this.stills[s] = new Group();

@@ -1,24 +1,26 @@
 /** Seconds before a key that stays down starts to run, and until it runs at full speed. */
 export const HOLD = 0.18;
-const RAMP = 1.1;
+export const RAMP = 1.1;
 /** Share of the full speed it starts with. */
 const START = 0.05;
 /** A picture that hangs must not turn into a jump. */
 const LONGEST = 0.5;
 
 /** Distance covered after `t` seconds of holding, at a full speed of 1 per second. */
-function covered(t: number): number {
-  const u = Math.max(0, t - HOLD) / RAMP;
+function covered(t: number, length: number): number {
+  const u = Math.max(0, t - HOLD) / length;
   const ramp = Math.min(1, u);
-  return RAMP * (START * ramp + ((1 - START) * ramp ** 3) / 3 + (u - ramp));
+  return length * (START * ramp + ((1 - START) * ramp ** 3) / 3 + (u - ramp));
 }
 
 export interface AxisOptions {
   keys: Readonly<Record<string, 1 | -1>>;
   /** What one tap moves. */
   step: number;
-  /** Per second, at full speed. */
-  speed(): number;
+  /** Per second, at full speed, before Shift makes it finer. */
+  speed(fine: boolean): number;
+  /** Seconds from starting to run until full speed. */
+  ramp?(fine: boolean): number;
   /** How many times finer everything is with Shift. */
   fineFactor(): number;
   /** `fine` tells whether Shift was down. */
@@ -79,8 +81,9 @@ export class KeyAxis {
   private run(time: number): void {
     const before = this.held;
     this.held += time;
-    const amount = covered(this.held) - covered(before);
-    if (amount) this.o.move((this.way * amount * this.o.speed()) / this.scale, this.fine);
+    const length = this.o.ramp?.(this.fine) ?? RAMP;
+    const amount = covered(this.held, length) - covered(before, length);
+    if (amount) this.o.move((this.way * amount * this.o.speed(this.fine)) / this.scale, this.fine);
   }
 
   /** Starts over: the key has to stay down for a moment before it runs again. */

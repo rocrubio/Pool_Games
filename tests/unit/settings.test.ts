@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CUE } from '../../src/game/cueDesign';
 import { CLOTHS, clothFor, DEFAULTS, parseSettings } from '../../src/game/settings';
-import { botsIn, DEFAULT_SETUP, parseSetup, seatBot, toConfig } from '../../src/ui/matchSetup';
+import {
+  botsIn,
+  DEFAULT_SETUP,
+  parseSetup,
+  seatBot,
+  toConfig,
+  withGame,
+} from '../../src/ui/matchSetup';
 
 describe('settings', () => {
   it('turns an old cue into a design and rejects silly values', () => {
@@ -38,6 +45,13 @@ describe('settings', () => {
     expect(parseSettings('{"aimSpeed":1e9,"fineFactor":"x"}')).toEqual(DEFAULTS);
   });
 
+  it('gives the former default aim speed the new one, once', () => {
+    expect(parseSettings('{"aimSpeed":45}').aimSpeed).toBe(65);
+    expect(parseSettings('{"aimSpeed":45,"aimScale":2}').aimSpeed).toBe(45);
+    expect(parseSettings('{"aimSpeed":50}').aimSpeed).toBe(50);
+    expect(parseSettings(JSON.stringify(parseSettings('{"aimSpeed":45}'))).aimSpeed).toBe(65);
+  });
+
   it('gives every game its own cloth unless one is chosen', () => {
     expect(clothFor('house', 'snooker')).not.toBe(clothFor('house', '8-ball'));
     expect(clothFor('blue', 'snooker')).toBe(CLOTHS.blue);
@@ -58,14 +72,20 @@ describe('the last game chosen', () => {
   it('swaps two regulars instead of seating one twice', () => {
     const c = { ...DEFAULT_SETUP, doubles: true };
     const [, a, b] = botsIn(c);
-    const swapped = botsIn(seatBot(c, 1, b));
+    const swapped = botsIn(seatBot(c, 1, b!));
     expect(swapped.slice(1, 3)).toEqual([b, a]);
   });
 
-  it('always has somebody to play when two are at the table', () => {
-    const c = seatBot({ ...DEFAULT_SETUP, game: 'cutthroat' }, 1, undefined);
-    expect(botsIn(c)[1]).toBeUndefined();
-    expect(botsIn({ ...c, game: '8-ball' })[1]).toBeDefined();
+  it('has somebody from the club on every other seat, whatever an old choice said', () => {
+    const c = parseSetup('{"game":"cutthroat","same":true,"names":["A","B"],"bots":[null,null]}');
+    expect(botsIn(c)).toEqual([undefined, 'medium', 'fair']);
+    expect(c).not.toHaveProperty('same');
+  });
+
+  it('remembers which game the purple table had', () => {
+    const c = withGame(DEFAULT_SETUP, 'cutthroat');
+    expect(parseSetup(JSON.stringify(withGame(c, 'snooker'))).purple).toBe('cutthroat');
+    expect(withGame(c, '9-ball').purple).toBe('9-ball');
   });
 
   it('makes teams for two, three and four', () => {

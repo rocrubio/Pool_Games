@@ -1,6 +1,6 @@
 import { Group, Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { DEFAULT_LOOK, sameLook, type AvatarLook } from '../../characters/look';
-import type { DrinkId } from '../../game/drinks';
+import { SIPS, type DrinkId, type Held } from '../../game/drinks';
 import { makeGlass, type GlassModel } from '../glasses';
 import { Body } from './body';
 import { OWN_LAYER } from './mirror';
@@ -15,6 +15,8 @@ const NEAR = 9.5;
 const HELD = new Vector3(0.158, -0.103, -0.26);
 const SIZE = 0.44;
 const LIFT = 0.55;
+/** Seconds a sip takes. */
+const SIP = 1.1;
 
 interface Walk {
   x: number;
@@ -35,10 +37,12 @@ export class Me {
   private posing = false;
   private spin = 0;
   private drink: DrinkId | undefined;
+  private sips = 0;
   private glass: GlassModel | undefined;
   private lifted = 1;
   private readonly from = new Vector3();
-  private sip = 0;
+  /** Seconds since the glass was last raised. */
+  private since = Infinity;
 
   setLook(look: AvatarLook): void {
     this.look = look;
@@ -63,16 +67,22 @@ export class Me {
     this.glass?.dispose();
     this.drink = id;
     this.glass = id && makeGlass(id);
-    this.body?.carry(id);
+    this.body?.carry(id && { id, sips: this.sips });
     if (!this.glass) return;
     this.group.add(this.glass.group);
     this.lifted = from ? 0 : 1;
     if (from) this.from.copy(from);
-    this.sip = 0;
+    this.since = Infinity;
   }
 
-  fill(k: number): void {
-    this.glass?.fill(k);
+  /** What is in the hand now; one sip less than before and it goes to the lips. */
+  holds(held: Held | undefined, from?: Vector3): void {
+    const sipped = !!held && held.id === this.drink && held.sips < this.sips;
+    this.sips = held?.sips ?? 0;
+    this.hold(held?.id, from);
+    if (sipped) this.since = 0;
+    if (held) this.body?.carry(held);
+    this.glass?.fill(this.sips / SIPS);
   }
 
   private rebuild(wait = PATIENCE): void {
@@ -82,7 +92,7 @@ export class Me {
       const body = new Body(this.look, this.posing ? 0 : OWN_LAYER);
       this.body?.dispose();
       this.body = body;
-      body.carry(this.drink);
+      body.carry(this.drink && { id: this.drink, sips: this.sips });
       this.group.add(body.group);
     }, wait);
   }
@@ -131,13 +141,12 @@ export class Me {
     const { glass } = this;
     if (!glass) return;
     const { group } = glass;
-    group.visible = !!walk || atBar;
+    this.since += dt;
+    // At a table it is only seen while it is drunk from.
+    group.visible = !!walk || atBar || this.since < SIP;
     if (!group.visible) return;
     this.lifted = Math.min(1, this.lifted + dt / LIFT);
-    // A sip every so often, sooner after it was served.
-    if (walk) this.sip += dt;
-    const beat = this.sip < 2 ? 0 : (this.sip - 2) % 19;
-    const up = this.sip < 2 ? 0 : ramp(0, 0.7, beat) * (1 - ramp(1.7, 2.5, beat));
+    const up = ramp(0, 0.3, this.since) * (1 - ramp(SIP - 0.45, SIP, this.since));
     const at = HELD.clone();
     // The menu covers the right side there.
     if (atBar) at.x = -0.045;

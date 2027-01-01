@@ -1,3 +1,4 @@
+import { LEVELS, type Level } from '../bots/level';
 import { parseSetup, seatNames, toConfig, type SetupChoice } from '../ui/matchSetup';
 import type { Game } from '../rules/types';
 import { readSnapshot, type Snapshot } from './matchCore';
@@ -25,6 +26,21 @@ export interface KeptSummary {
 const KEY = 'last-frame.kept';
 type Shelf = Partial<Record<Game, KeptGame>>;
 
+/**
+ * Older versions let several people share a screen. Such a game cannot go on: it either says so,
+ * or a seat other than the first has nobody from the club on it (with two there always was one).
+ */
+function sharedScreen(setup: unknown): boolean {
+  if (typeof setup !== 'object' || setup === null) return false;
+  const { same, doubles, game, bots } = setup as Record<string, unknown>;
+  if (same === true) return true;
+  const seats = game === 'cutthroat' ? 3 : doubles === true ? 4 : 2;
+  if (seats === 2 || !Array.isArray(bots)) return false;
+  return Array.from({ length: seats - 1 }, (_, i) => bots[i + 1] as unknown).some(
+    (b) => !LEVELS.includes(b as Level),
+  );
+}
+
 /** Accepts anything; keeps only games that can really go on. */
 export function parseKept(text: string | null): Shelf {
   const out: Shelf = {};
@@ -38,6 +54,7 @@ export function parseKept(text: string | null): Shelf {
   for (const v of Object.values(raw as Record<string, KeptGame | null>)) {
     const snap = readSnapshot(v?.snap);
     if (!v || !snap || typeof v.id !== 'string' || !Number.isFinite(v.when)) continue;
+    if (sharedScreen(v.setup)) continue;
     const setup = parseSetup(JSON.stringify(v.setup ?? null));
     const { game, bestOf, teams } = snap.match.config;
     const wanted = toConfig(setup);

@@ -1,17 +1,17 @@
 import { parseLook, type AvatarLook } from '../characters/look';
-import type { DrinkId } from '../game/drinks';
+import { isDrink, MOST_STANDING, SIPS, type Held, type Standing } from '../game/drinks';
 import type { Action, Play, ShotRequest, Snapshot } from '../game/matchCore';
 import { CLOTHS, type AimHelp, type Cloth } from '../game/settings';
 import { LEVELS, type Level } from '../bots/level';
 import { CUE } from '../physics/config';
 import type { Shot } from '../physics/types';
-import { ROOM } from '../render/room/plan';
+import { onSurface, ROOM } from '../render/room/plan';
 import { BEST_OF, type BestOf } from '../rules/match';
 import type { Reds } from '../rules/racks';
 import type { Call, Game } from '../rules/types';
 
 /** Raise when messages change in a way older pages cannot read. */
-export const PROTOCOL = 5;
+export const PROTOCOL = 6;
 export const MAX_PEOPLE = 4;
 export const SEATS = 4;
 export const NAME_LENGTH = 16;
@@ -37,7 +37,9 @@ export interface Person {
   bot?: Level;
   look: AvatarLook;
   /** What they hold in their hand. */
-  drink?: DrinkId | undefined;
+  glass?: Held | undefined;
+  /** Their glasses that stand about the room. */
+  standing?: Standing[] | undefined;
 }
 
 /** Where somebody stands, in the coordinates of `render/room/plan.ts`. */
@@ -105,7 +107,8 @@ export type ToHost =
   | { t: 'seat'; seat: number | null; person?: string }
   | { t: 'look'; look: AvatarLook }
   | { t: 'walk'; place: Place }
-  | { t: 'drink'; id: DrinkId | null }
+  /** All their glasses at once, so that nothing can get out of step. */
+  | { t: 'glasses'; hand: Held | null; standing: Standing[] }
   | { t: 'setup'; setup: Partial<RoomSetup> }
   /** Agrees to start, or takes that back. After a match it asks for a rematch. */
   | { t: 'ready'; yes: boolean; rev: number }
@@ -196,7 +199,29 @@ function readPlace(v: unknown): Place | undefined {
   return num(turn, -100, 100) && num(gait, 0, 1) ? { x, z, turn, gait } : undefined;
 }
 
-const isDrink = (v: unknown): v is DrinkId => typeof v === 'string' && /^[a-z-]{1,24}$/.test(v);
+function readHeld(v: unknown): Held | undefined {
+  return isObj(v) && isDrink(v.id) && int(v.sips, 0, SIPS) ? { id: v.id, sips: v.sips } : undefined;
+}
+
+/** A glass stands on a top of the room and nowhere else. */
+function readStanding(v: unknown): Standing | undefined {
+  const held = readHeld(v);
+  if (!held) return undefined;
+  const { x, y, z } = v as Record<string, unknown>;
+  if (typeof x !== 'number' || typeof y !== 'number' || typeof z !== 'number') return undefined;
+  return onSurface({ x, y, z }) ? { ...held, x, y, z } : undefined;
+}
+
+function readGlasses(v: Record<string, unknown>): ToHost | undefined {
+  const hand = v.hand === null ? null : readHeld(v.hand);
+  if (hand === undefined || !Array.isArray(v.standing)) return undefined;
+  if (v.standing.length > MOST_STANDING) return undefined;
+  const standing = v.standing.map(readStanding);
+  return standing.every((g) => g !== undefined)
+    ? { t: 'glasses', hand, standing: standing as Standing[] }
+    : undefined;
+}
+
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64;
 
 const CHOICES = [
@@ -283,8 +308,8 @@ export function readToHost(raw: unknown): ToHost | undefined {
       const place = readPlace(v.place);
       return place && { t: 'walk', place };
     }
-    case 'drink':
-      return v.id === null || isDrink(v.id) ? { t: 'drink', id: v.id } : undefined;
+    case 'glasses':
+      return readGlasses(v);
     case 'ready':
       return typeof v.yes === 'boolean' && int(v.rev, 0, Number.MAX_SAFE_INTEGER)
         ? { t: 'ready', yes: v.yes, rev: v.rev }

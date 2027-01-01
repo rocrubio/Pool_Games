@@ -61,14 +61,14 @@ describe('games kept on this computer', () => {
   });
 
   it('goes on exactly where it was left', () => {
-    const k = game('a', setup({ game: '9-ball', same: true }));
+    const k = game('a', setup({ game: '9-ball' }));
     leaveGame(k);
     const kept = takeKept('9-ball')!;
     expect(kept.snap).toEqual(k.snap);
     const { session, snapshot, stop } = localMatch(
       kept.snap,
-      ['Ann', 'Bo'],
-      [undefined, undefined],
+      ['You', 'Noor'],
+      [undefined, 'medium'],
       () => 1,
       { play: () => undefined, snap: () => undefined, aim: () => undefined },
       () => new Promise(() => undefined),
@@ -100,6 +100,17 @@ describe('games kept on this computer', () => {
     leaveGame({ ...k, snap: { ...k.snap, vote: { what: 'rerack', team: 0, waiting: [1] } } });
     expect(takeKept('8-ball')).toMatchObject({ id: 'c' });
     expect(takeKept('8-ball')!.snap.vote).toBeUndefined();
+  });
+
+  it('silently leaves out what was played with several people at one screen', () => {
+    const old = (k: KeptGame, over: object): string =>
+      JSON.stringify({ '8-ball': { ...k, setup: { ...k.setup, ...over } } });
+    const two = game('a');
+    expect(parseKept(old(two, { same: false, names: ['Ann', 'Bo'] }))['8-ball']).toBeDefined();
+    expect(parseKept(old(two, { same: true }))).toEqual({});
+    const four = game('b', setup({ doubles: true }));
+    expect(parseKept(old(four, { bots: [null, 'medium', null, 'strong'] }))).toEqual({});
+    expect(parseKept(old(four, {}))['8-ball']).toBeDefined();
   });
 
   it('survives anything in storage', () => {

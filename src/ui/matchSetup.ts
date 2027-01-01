@@ -10,20 +10,34 @@ export interface SetupChoice {
   bestOf: BestOf;
   reds: Reds;
   doubles: boolean;
-  /** Everyone plays on this computer, without the regulars. */
-  same: boolean;
-  names: string[];
-  /** Who sits where when the regulars play. Seat 0 is always a person. */
+  /** Which of the two games of the purple table was played there last. */
+  purple: PurpleGame;
+  /** Who sits where. Seat 0 is always the player. */
   bots: (Level | undefined)[];
 }
+
+/** The two games that share the purple table. */
+export type PurpleGame = '9-ball' | 'cutthroat';
+export const PURPLE: Options<PurpleGame> = [
+  ['9-ball', '9-ball'],
+  ['cutthroat', 'Cutthroat'],
+];
+export const onPurple = (game: Game): game is PurpleGame =>
+  game === '9-ball' || game === 'cutthroat';
+
+/** The same choices for another game. */
+export const withGame = (c: SetupChoice, game: Game): SetupChoice => ({
+  ...c,
+  game,
+  ...(onPurple(game) ? { purple: game } : {}),
+});
 
 export const DEFAULT_SETUP: SetupChoice = {
   game: '8-ball',
   bestOf: 1,
   reds: 15,
   doubles: false,
-  same: false,
-  names: ['Player 1', 'Player 2', 'Player 3', 'Player 4'],
+  purple: '9-ball',
   bots: [undefined, 'medium', 'fair', 'strong'],
 };
 
@@ -54,28 +68,17 @@ export const AIM_LEVELS: Options<AimHelp> = [
 export const playersIn = (c: Pick<SetupChoice, 'game' | 'doubles'>): number =>
   c.game === 'cutthroat' ? 3 : c.doubles ? 4 : 2;
 
-/** The regular on each seat that is played. With two at the table there is always one to play. */
+/** The regular on each seat that is played; the player's own seat has none. */
 export function botsIn(c: SetupChoice): (Level | undefined)[] {
-  const n = playersIn(c);
-  const on = (seat: number): Level | undefined =>
-    c.bots[seat] ?? (n === 2 && seat === 1 ? 'medium' : undefined);
-  return Array.from({ length: n }, (_, i) => (c.same ? undefined : on(i)));
+  return Array.from({ length: playersIn(c) }, (_, i) =>
+    i ? (c.bots[i] ?? DEFAULT_SETUP.bots[i]) : undefined,
+  );
 }
 
-/** What everyone at the table is called. Someone who plays alone is simply "You". */
+/** What everyone at the table is called. */
 export function seatNames(c: SetupChoice): string[] {
   const out: string[] = [];
-  const bots = botsIn(c);
-  const alone = bots.filter((b) => !b).length === 1;
-  bots.forEach((level, i) =>
-    out.push(
-      level
-        ? botName(level, out)
-        : alone && c.names[i] === DEFAULT_SETUP.names[i]
-          ? 'You'
-          : c.names[i]!,
-    ),
-  );
+  for (const level of botsIn(c)) out.push(level ? botName(level, out) : 'You');
   return out;
 }
 
@@ -98,9 +101,9 @@ export function toConfig(c: SetupChoice): MatchConfig {
 }
 
 /** Puts a regular on a seat. If they already sit elsewhere, the two seats swap. */
-export function seatBot(c: SetupChoice, seat: number, level: Level | undefined): SetupChoice {
+export function seatBot(c: SetupChoice, seat: number, level: Level): SetupChoice {
   const bots = [...c.bots];
-  const at = level ? bots.slice(0, playersIn(c)).indexOf(level) : -1;
+  const at = bots.slice(0, playersIn(c)).indexOf(level);
   if (at > 0) bots[at] = bots[seat];
   bots[seat] = level;
   return { ...c, bots };
@@ -123,19 +126,14 @@ export function parseSetup(text: string | null): SetupChoice {
   const r = raw as Record<string, unknown>;
   const game = GAMES.find(([g]) => g === r.game);
   if (game) c.game = game[0];
+  const purple = PURPLE.find(([g]) => g === (onPurple(c.game) ? c.game : r.purple));
+  if (purple) c.purple = purple[0];
   if (BEST_OF.includes(r.bestOf as BestOf)) c.bestOf = r.bestOf as BestOf;
   if (REDS.some(([n]) => n === r.reds)) c.reds = r.reds as Reds;
   if (typeof r.doubles === 'boolean') c.doubles = r.doubles;
-  if (typeof r.same === 'boolean') c.same = r.same;
-  const { names, bots } = r;
-  if (Array.isArray(names)) {
-    c.names = c.names.map((d, i) => {
-      const n: unknown = names[i];
-      return typeof n === 'string' && n.trim() ? n.trim().slice(0, 16) : d;
-    });
-  }
+  const { bots } = r;
   if (Array.isArray(bots)) {
-    c.bots = c.bots.map((_, i) => (i ? LEVELS.find((l) => l === bots[i]) : undefined));
+    c.bots = c.bots.map((d, i) => (i ? (LEVELS.find((l) => l === bots[i]) ?? d) : undefined));
   }
   return c;
 }

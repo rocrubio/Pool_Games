@@ -607,16 +607,55 @@ describe('people in the club', () => {
     const { net, people } = table(2);
     const [host, a] = people as [Guest, Guest];
     a.say({ t: 'look', look: { ...DEFAULT_LOOK, hair: 'afro' } });
-    a.say({ t: 'drink', id: 'ginger-beer' });
+    const glass = { id: 'ginger-beer', sips: 4 } as const;
+    const onLedge = { id: 'beer', sips: 0, x: 2, y: 0.302, z: 8.02 } as const;
+    a.say({ t: 'glasses', hand: glass, standing: [onLedge] });
     const seen = () => host.room.people.find((p) => p.id === a.you)!;
-    expect(seen()).toMatchObject({ look: { hair: 'afro' }, drink: 'ginger-beer' });
-    a.say({ t: 'drink', id: null });
-    expect(seen().drink).toBeUndefined();
-    a.say({ t: 'drink', id: 'beer' });
+    expect(seen()).toMatchObject({ look: { hair: 'afro' }, glass, standing: [onLedge] });
+    // Somebody who joins later is shown the glasses too.
+    const late = new Guest(net, 'P3');
+    expect(late.room.people.find((p) => p.id === a.you)).toMatchObject({
+      glass,
+      standing: [onLedge],
+    });
+    a.say({ t: 'glasses', hand: null, standing: [] });
+    expect(seen().glass).toBeUndefined();
+    expect(seen().standing).toBeUndefined();
+    a.say({ t: 'glasses', hand: glass, standing: [onLedge] });
     const h = new Guest(new Net(net.saved), 'P1', { host: true });
     const back = h.room.people.find((p) => p.id === a.you)!;
     expect(back.look.hair).toBe('afro');
-    expect(back.drink).toBeUndefined();
+    expect(back.glass).toBeUndefined();
+    expect(back.standing).toBeUndefined();
+  });
+  it('believes only known drinks, sips from 0 to 6 and glasses that stand on something', () => {
+    const say = (hand: unknown, standing: unknown) =>
+      readToHost(JSON.stringify({ t: 'glasses', hand, standing }));
+    const ok = { id: 'water', sips: 6 };
+    const onLedge = { ...ok, x: 2, y: 0.302, z: 8.02 };
+    expect(say(ok, [onLedge])).toEqual({ t: 'glasses', hand: ok, standing: [onLedge] });
+    expect(say(null, [])).toBeDefined();
+    for (const hand of [
+      undefined,
+      {},
+      { id: 'mead', sips: 1 },
+      { id: 'water', sips: 7 },
+      { id: 'water', sips: -1 },
+      { id: 'water', sips: 1.5 },
+    ]) {
+      expect(say(hand, []), JSON.stringify(hand)).toBeUndefined();
+    }
+    for (const standing of [
+      undefined,
+      [null],
+      [ok],
+      [{ ...onLedge, y: 2 }],
+      [{ ...onLedge, x: 0, y: 0, z: 4.9 }],
+      [{ ...onLedge, x: '2' }],
+      Array.from({ length: 9 }, () => onLedge),
+    ]) {
+      expect(say(null, standing), JSON.stringify(standing)).toBeUndefined();
+    }
   });
   it('refuses nonsense', () => {
     const walk = (place: unknown) => readToHost(JSON.stringify({ t: 'walk', place }));
@@ -634,9 +673,8 @@ describe('people in the club', () => {
       expect(walk(bad)).toBeUndefined();
     }
     for (const m of [
-      { t: 'drink', id: 'A beer' },
-      { t: 'drink', id: 'x'.repeat(25) },
-      { t: 'drink' },
+      { t: 'drink', id: 'beer' },
+      { t: 'glasses' },
       { t: 'look', look: 'tall' },
       { t: 'ready', yes: 1, rev: 0 },
       { t: 'ready', yes: true },

@@ -8,12 +8,14 @@ import { character, difficulty, difficultyName, face, personFace } from './face'
 import {
   AIM_LEVELS,
   botsIn,
-  DEFAULT_SETUP,
   gameName,
+  onPurple,
   playersIn,
+  PURPLE,
   RACES,
   REDS,
   seatBot,
+  withGame,
   type SetupChoice,
 } from './matchSetup';
 import { ago } from './roomWords';
@@ -44,6 +46,7 @@ export interface PickerActions {
   start(): void;
   online(): void;
   practise(): void;
+  rules(): void;
   back(): void;
   sound(kind: 'card' | 'select'): void;
 }
@@ -79,7 +82,7 @@ export class Picker {
 
   /** Where the keyboard starts. */
   focus(): void {
-    const first = this.body.querySelector<HTMLElement>('.card[aria-checked=true], .plate input');
+    const first = this.body.querySelector<HTMLElement>('.card[aria-checked=true]');
     (first ?? this.body.querySelector<HTMLElement>('.start'))?.focus({ preventScroll: true });
   }
 
@@ -97,25 +100,19 @@ export class Picker {
         'header',
         {},
         h('p', {}, h('b', {}, gameName(c.game)), ' ', h('em', {}, LINES[c.game])),
-        h('h1', {}, c.same ? 'Who is playing?' : question(c, this.seat)),
+        h('h1', {}, question(c, this.seat)),
+        ...this.whichGame(),
       ),
       ...this.goOn(),
-      ...(c.same ? [this.plates()] : [...(two(c) ? [] : [this.seats()]), this.cards()]),
+      ...(two(c) ? [] : [this.seats()]),
+      this.cards(),
       h(
         'div',
         { class: 'ways' },
         h('span', {}, 'Or'),
-        this.way(
-          c.same ? 'The regulars' : 'Same screen',
-          c.same ? 'play someone from the club' : 'take turns at this computer',
-          () => {
-            this.set({ ...c, same: !c.same });
-            on.sound('card');
-            this.focus();
-          },
-        ),
         this.way('Play online', 'send a friend the link', on.online),
         this.way('Practise', 'on your own', on.practise),
+        this.way('Rules', `how ${gameName(c.game)} is played`, on.rules),
       ),
       h(
         'div',
@@ -125,6 +122,15 @@ export class Picker {
         h('button', { class: 'gold start', click: on.start }, 'Rack them up'),
       ),
     );
+  }
+
+  /** The purple table takes two games. The app draws the picker again for the other one. */
+  private whichGame(): HTMLElement[] {
+    const { game } = this.c;
+    if (!onPurple(game)) return [];
+    return [
+      segmented('Game on this table', PURPLE, game, (g) => this.set(withGame(this.c, g), false)),
+    ];
   }
 
   private way(title: string, text: string, f: () => void): HTMLElement {
@@ -267,7 +273,7 @@ export class Picker {
   private seats(): HTMLElement {
     const { c } = this;
     const { look, name } = this.state.you;
-    const chip = (i: number): HTMLElement => this.seatChip(i, botsIn(c)[i]);
+    const chip = (i: number): HTMLElement => this.seatChip(i, botsIn(c)[i]!);
     const you = h(
       'span',
       { class: 'seat you' },
@@ -281,23 +287,11 @@ export class Picker {
       h('div', { class: 'team ours' }, you, ...(four ? [h('i', {}, '&'), chip(2)] : [])),
       h('span', { class: 'against' }, 'against'),
       h('div', { class: 'team' }, chip(1), h('i', {}, four ? '&' : 'and'), chip(four ? 3 : 2)),
-      h(
-        'button',
-        {
-          class: 'person quiet',
-          'aria-pressed': String(!c.bots[this.seat]),
-          click: () => {
-            this.set(seatBot(this.c, this.seat, undefined));
-            this.on.sound('select');
-          },
-        },
-        'A friend at this computer',
-      ),
     );
   }
 
-  private seatChip(i: number, level: Level | undefined): HTMLElement {
-    const name = level ? character(level).name : this.c.names[i]!;
+  private seatChip(i: number, level: Level): HTMLElement {
+    const { name } = character(level);
     return h(
       'button',
       {
@@ -309,36 +303,8 @@ export class Picker {
           this.draw();
         },
       },
-      ...(level ? [face(level)] : []),
+      face(level),
       h('b', {}, name),
-    );
-  }
-
-  // --- everyone on this computer ------------------------------------------------------------
-
-  private plates(): HTMLElement {
-    const { c } = this;
-    const n = playersIn(c);
-    return h(
-      'div',
-      { class: 'plates', 'data-count': n },
-      ...c.names.slice(0, n).map((name, i) => {
-        const input = h('input', {
-          type: 'text',
-          maxlength: 16,
-          value: name === DEFAULT_SETUP.names[i] ? '' : name,
-          placeholder: DEFAULT_SETUP.names[i],
-          'aria-label': `Player ${i + 1}`,
-          spellcheck: 'false',
-        });
-        input.addEventListener('input', () => {
-          const names = [...this.c.names];
-          names[i] = input.value.trim() || DEFAULT_SETUP.names[i]!;
-          this.set({ ...this.c, names }, false);
-        });
-        const team = n === 4 ? (i % 2 ? 'Second pair' : 'First pair') : `Seat ${i + 1}`;
-        return h('label', { class: 'plate' }, h('small', {}, team), input);
-      }),
     );
   }
 
@@ -346,7 +312,7 @@ export class Picker {
 
   private key(e: KeyboardEvent): void {
     const t = e.target as HTMLElement;
-    if (e.key === 'Enter' && (t.matches('.card, input') || t === this.el)) {
+    if (e.key === 'Enter' && (t.matches('.card') || t === this.el)) {
       e.preventDefault();
       this.on.start();
       return;

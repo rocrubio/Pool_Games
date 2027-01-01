@@ -21,7 +21,7 @@ import { lobbyPanel, onlinePanel, type OnlineState } from '../ui/lobby';
 import { waitingFor } from '../ui/roomWords';
 import { RoomBar } from '../ui/roomBar';
 import type { Screen, Screens } from '../ui/screens';
-import type { DrinkId } from './drinks';
+import type { Held, Standing } from './drinks';
 import type { Play, Snapshot } from './matchCore';
 import type { MatchSession } from './matchSession';
 import type { RemoteAim } from './remoteAim';
@@ -59,7 +59,8 @@ export interface Other {
   id: string;
   name: string;
   look: AvatarLook;
-  drink: DrinkId | undefined;
+  glass: Held | undefined;
+  standing: readonly Standing[];
   place: Place;
 }
 
@@ -131,10 +132,10 @@ export class RoomClient {
   /** Everyone else who is here now, for the club to draw. Empty without a room. */
   others(): Other[] {
     const people = this.room?.people ?? [];
-    return people.flatMap(({ id, name, look, drink, bot, connected }, i) =>
+    return people.flatMap(({ id, name, look, glass, standing = [], bot, connected }, i) =>
       bot || !connected || id === this.online!.you
         ? []
-        : [{ id, name, look, drink, place: this.places.get(id) ?? arrival(i) }],
+        : [{ id, name, look, glass, standing, place: this.places.get(id) ?? arrival(i) }],
     );
   }
 
@@ -143,9 +144,9 @@ export class RoomClient {
     this.online?.move(place);
   }
 
-  /** What we hold in our hand; undefined once the glass is empty. */
-  setDrink(id: DrinkId | undefined): void {
-    this.online?.setDrink(id);
+  /** What we hold in our hand and what we have put down. */
+  setGlasses(hand: Held | undefined, standing: readonly Standing[]): void {
+    this.online?.setGlasses(hand, standing);
   }
 
   setLook(look: AvatarLook): void {
@@ -185,9 +186,9 @@ export class RoomClient {
     return !!players && !!place && isGame(place) && slotFor(place) === slotFor(setup!.game);
   }
 
-  /** What a table stands for: a pool table on which cutthroat is on offer is not for 8-ball. */
+  /** What a table stands for: the purple one is not for 9-ball while cutthroat is on offer. */
   meant(place: Station | undefined): Station | undefined {
-    return place === '8-ball' && this.room?.setup.game === 'cutthroat' ? 'cutthroat' : place;
+    return place === '9-ball' && this.room?.setup.game === 'cutthroat' ? 'cutthroat' : place;
   }
 
   /** Something in the club was chosen. True if the room deals with it. */
@@ -383,7 +384,7 @@ export class RoomClient {
   private redraw(): void {
     const { online, room } = this;
     if (!online || !room) return;
-    const people = room.people.map((p) => ({ ...p, drink: undefined }));
+    const people = room.people.map((p) => ({ ...p, glass: undefined, standing: undefined }));
     const now = JSON.stringify([{ ...room, people }, this.status]);
     if (now === this.drawn) return;
     this.drawn = now;

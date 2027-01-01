@@ -109,10 +109,29 @@ export interface Drink extends Pour {
 }
 export const drinkOf = (id: DrinkId): Drink => DRINKS.find((d) => d.id === id)!;
 
-/** Seconds until a drink is felt in full, until it is gone again, and until the glass is empty. */
+export const isDrink = (v: unknown): v is DrinkId => DRINKS.some((d) => d.id === v);
+
+/** A full glass holds this many sips. */
+export const SIPS = 6;
+/** A glass and what is left in it. */
+export interface Held {
+  id: DrinkId;
+  sips: number;
+}
+/** A glass that stands somewhere in the room, in room coordinates. */
+export interface Standing extends Held {
+  x: number;
+  y: number;
+  z: number;
+}
+/** Seconds an empty glass stands before it is cleared away. */
+export const CLEAR_AFTER = 60;
+/** More than this many of somebody's glasses do not stand about; the oldest goes. */
+export const MOST_STANDING = 8;
+
+/** Seconds until a sip is felt in full and until it is gone again. */
 const RISE = 12;
 const WEAR = 260;
-const EMPTY = 150;
 /** Seconds of sobering up that one unit of clearing is worth, and how long they take. */
 const CLEARS = 400;
 const CLEARING = 15;
@@ -124,11 +143,12 @@ const smooth = (t: number): number => {
 
 /** How clear the player's head is. All times are in seconds and come from the caller. */
 export class Concentration {
-  private had: { id: DrinkId; strength: number; at: number }[] = [];
+  private had: { strength: number; at: number }[] = [];
 
-  drink(id: DrinkId, now: number): void {
+  /** One sip is a sixth of the drink, for better or for worse. */
+  sip(id: DrinkId, now: number): void {
     this.had = this.had.filter((d) => now - d.at < WEAR + RISE);
-    this.had.push({ id, strength: drinkOf(id).strength, at: now });
+    this.had.push({ strength: drinkOf(id).strength / SIPS, at: now });
   }
 
   /** 0 is clear, 1 is as bad as it gets. */
@@ -146,17 +166,59 @@ export class Concentration {
     }
     return Math.min(1, sum);
   }
+}
 
-  /** What is in the hand right now. */
-  glass(now: number): DrinkId | undefined {
-    const last = this.had[this.had.length - 1];
-    return last && now - last.at < EMPTY ? last.id : undefined;
+/** The player's glasses: the one in the hand, those put down, and what they did to the head. */
+export class Drinking {
+  hand: Held | undefined;
+  private shelf: (Standing & { key: number; since: number })[] = [];
+  private last = 0;
+  private readonly head = new Concentration();
+
+  /** The glasses that stand about. `key` tells one from another for as long as it stands. */
+  get standing(): readonly (Standing & { key: number })[] {
+    return this.shelf;
   }
 
-  /** How full that glass still is, from 1 down to 0. */
-  left(now: number): number {
-    const last = this.had[this.had.length - 1];
-    return last ? Math.min(1, Math.max(0, 1 - (now - last.at) / EMPTY)) : 0;
+  level(now: number): number {
+    return this.head.level(now);
+  }
+
+  /** A new glass, in place of the one in the hand. */
+  order(id: DrinkId): void {
+    this.hand = { id, sips: SIPS };
+  }
+
+  /** False if there is nothing left to drink. */
+  sip(now: number): boolean {
+    const { hand } = this;
+    if (!hand?.sips) return false;
+    this.hand = { id: hand.id, sips: hand.sips - 1 };
+    this.head.sip(hand.id, now);
+    return true;
+  }
+
+  putDown(spot: { x: number; y: number; z: number }, now: number): void {
+    if (!this.hand) return;
+    const { x, y, z } = spot;
+    this.shelf.push({ ...this.hand, x, y, z, key: ++this.last, since: now });
+    if (this.shelf.length > MOST_STANDING) this.shelf.shift();
+    this.hand = undefined;
+  }
+
+  pickUp(key: number): void {
+    const glass = this.shelf.find((g) => g.key === key);
+    if (!glass || this.hand) return;
+    this.hand = { id: glass.id, sips: glass.sips };
+    this.shelf = this.shelf.filter((g) => g !== glass);
+  }
+
+  /** Somebody clears the empty ones away after a while. True if one went. */
+  tidy(now: number): boolean {
+    const left = this.shelf.filter((g) => g.sips > 0 || now - g.since < CLEAR_AFTER);
+    const went = left.length < this.shelf.length;
+    if (went) this.shelf = left;
+    return went;
   }
 }
 

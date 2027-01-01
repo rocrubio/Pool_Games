@@ -1,4 +1,4 @@
-import { KeyAxis } from './heldKeys';
+import { KeyAxis, RAMP } from './heldKeys';
 
 export interface ControlHandlers {
   /** Turns the aim, in degrees. Right is positive. */
@@ -33,6 +33,10 @@ type Mode = 'none' | 'click' | 'tip' | 'orbit' | 'ball';
 
 /** Degrees that one tap turns the aim. */
 export const AIM_STEP = 0.15;
+/** Seconds until the aim runs at full speed; with Shift it takes as long as it always did. */
+const AIM_RAMP = 0.75;
+/** With Shift, no faster than at the former default speed, however fast the aim is set. */
+const FINE_FROM = 45;
 const POWER_STEP = 0.01;
 const POWER_SPEED = 0.55;
 const POWER_PER_NOTCH = 0.04;
@@ -60,7 +64,8 @@ export class Controls {
       new KeyAxis({
         keys: { KeyA: -1, ArrowLeft: -1, KeyD: 1, ArrowRight: 1 },
         step: AIM_STEP,
-        speed: () => on.aimSpeed(),
+        speed: (fine) => (fine ? Math.min(on.aimSpeed(), FINE_FROM) : on.aimSpeed()),
+        ramp: (fine) => (fine ? RAMP : AIM_RAMP),
         fineFactor,
         move: (degrees) => on.aim(degrees),
       }),

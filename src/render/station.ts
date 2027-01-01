@@ -11,5 +11,6 @@ export const STATIONS = [
   'stats',
   'bar',
   'you',
+  'notice',
 ] as const;
 export type Station = (typeof STATIONS)[number];

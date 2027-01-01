@@ -28,7 +28,8 @@ export type Cloth = keyof typeof CLOTHS;
 export const HOUSE_CLOTHS: Record<Game, string> = {
   '8-ball': '#0b5a78',
   '9-ball': '#4a2247',
-  cutthroat: '#6a1626',
+  // Played on the purple table, so it keeps that table's cloth.
+  cutthroat: '#4a2247',
   snooker: '#0b5f38',
 };
 export const clothFor = (cloth: Cloth, game: Game): string => CLOTHS[cloth] || HOUSE_CLOTHS[game];
@@ -85,6 +86,8 @@ export const HOUSE_CUES: readonly (readonly [string, CueDesign])[] = [
 export interface Settings {
   /** Degrees per second that the aim turns while a key is held. */
   aimSpeed: number;
+  /** Which generation of aim speeds the saved one belongs to. */
+  aimScale: number;
   /** How many times finer aim and power move while Shift is held. */
   fineFactor: number;
   aimHelp: AimHelp;
@@ -105,7 +108,8 @@ export interface Settings {
 }
 
 export const DEFAULTS: Settings = {
-  aimSpeed: 45,
+  aimSpeed: 65,
+  aimScale: 2,
   fineFactor: 8,
   aimHelp: 3,
   quality: 'medium',
@@ -128,6 +132,8 @@ export const LIMITS = {
   effects: [0, 1],
 } as const;
 const KEY = 'last-frame.settings';
+/** The default speed of older versions. */
+const FORMER_AIM = 45;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === 'number' && v >= lo && v <= hi;
@@ -137,10 +143,13 @@ function parseAim(r: Record<string, unknown>): Pick<Settings, 'aimSpeed' | 'fine
   const { aimSpeed, sensitivity, fineFactor } = r;
   const [slow, fast] = LIMITS.aimSpeed;
   const old = inRange(sensitivity, [0.03, 0.4])
-    ? clamp(Math.round((DEFAULTS.aimSpeed * sensitivity) / 0.12 / 5) * 5, slow, fast)
-    : DEFAULTS.aimSpeed;
+    ? clamp(Math.round((FORMER_AIM * sensitivity) / 0.12 / 5) * 5, slow, fast)
+    : undefined;
+  let speed = inRange(aimSpeed, LIMITS.aimSpeed) ? aimSpeed : old;
+  // Whoever still had the former default gets the new one, once.
+  if (speed === FORMER_AIM && r.aimScale !== DEFAULTS.aimScale) speed = undefined;
   return {
-    aimSpeed: inRange(aimSpeed, LIMITS.aimSpeed) ? aimSpeed : old,
+    aimSpeed: speed ?? DEFAULTS.aimSpeed,
     fineFactor: inRange(fineFactor, [2, 20])
       ? Math.max(LIMITS.fineFactor[0], fineFactor)
       : DEFAULTS.fineFactor,

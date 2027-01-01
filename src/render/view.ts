@@ -19,7 +19,7 @@ import type { Table } from '../physics/table';
 import type { Level } from '../bots/level';
 import type { RackKind } from '../rules/racks';
 import type { AvatarLook } from '../characters/look';
-import type { DrinkId } from '../game/drinks';
+import type { DrinkId, Held, Standing } from '../game/drinks';
 import type { Quality } from '../game/settings';
 import { AimLines } from './aimLines';
 import { BallsView } from './balls';
@@ -268,6 +268,11 @@ export class View {
 
   // --- drinks ---------------------------------------------------------------------------
 
+  /** The glasses that stand about the room. */
+  setShelf(list: readonly Standing[]): void {
+    this.club.shelf.set(list);
+  }
+
   /** The bartender pours this and puts it on the counter; then it is in your hand. */
   serve(id: DrinkId): void {
     this.club.me.hold(undefined);
@@ -278,16 +283,17 @@ export class View {
 
   private pickUp(): void {
     if (!this.ordered) return;
-    this.club.me.hold(this.ordered, this.club.keeper.take());
+    this.club.me.holds({ id: this.ordered, sips: this.served }, this.club.keeper.take());
     this.ordered = undefined;
   }
 
-  /** The glass in the hand, and how full it is. Without a drink the hand is empty. */
-  holdGlass(id: DrinkId | undefined, left: number): void {
+  /** The glass in the hand. Without one the hand is empty. */
+  holdGlass(held: Held | undefined): void {
+    this.served = held?.sips ?? 0;
     if (this.ordered) return;
-    this.club.me.hold(id);
-    this.club.me.fill(left);
+    this.club.me.holds(held);
   }
+  private served = 0;
 
   /** Takes a seat at the table of this game; the camera follows the aim from here on. */
   enter(game: RackKind): void {
@@ -306,7 +312,8 @@ export class View {
   private anchor(): void {
     const { kind } = this.table.table.spec;
     const game = this.playing ? this.game : this.running;
-    const nine = game ? game === '9-ball' : this.place === '9-ball';
+    const named = game ?? (this.place === '9-ball' || this.place === 'cutthroat' ? this.place : '');
+    const nine = named === '9-ball' || named === 'cutthroat';
     const other = !isTable(this.place);
     let slot: Slot = kind === 'snooker' ? 'snooker' : nine ? 'nine' : 'eight';
     // The same table stays in use while walking about.

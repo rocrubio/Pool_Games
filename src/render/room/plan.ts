@@ -44,7 +44,7 @@ export const SLOTS = Object.keys(TABLES) as Slot[];
 
 /** Which table a game is played on. */
 export const slotFor = (game: RackKind): Slot =>
-  game === 'snooker' ? 'snooker' : game === '9-ball' ? 'nine' : 'eight';
+  game === 'snooker' ? 'snooker' : game === '9-ball' || game === 'cutthroat' ? 'nine' : 'eight';
 
 /** A block of furniture: centre, half size on the floor, and height above the floor. */
 export interface Block extends Spot {
@@ -77,6 +77,8 @@ export const ARMCHAIR = { x: -4.82, z: 3.62, turn: 1.95 } as const;
 export const SIDE_TABLE = { x: -4.72, z: 4.38 } as const;
 export const BOOKCASE = { x: ROOM.west + 0.17, z: 5.15, width: 1.3, h: 1.42 } as const;
 export const READING_LAMP = { x: -5.2, z: 4.2 } as const;
+/** The notice board on its two legs, by the way in. Its face looks east. */
+export const NOTICE = { x: -1.3, z: 7, w: 0.84 } as const;
 /** A full-length mirror. `low` is its lower edge above the floor. */
 export const MIRROR = { x: ROOM.west + 0.055, z: -4.6, w: 0.96, h: 1.96, low: 0.14 } as const;
 
@@ -127,6 +129,7 @@ export const BLOCKS: readonly Block[] = [
   { x: CHALKBOARD.x, z: ROOM.north + 0.05, hx: 0.75, hz: 0.08, h: 2.3, place: 'stats' },
   { x: ROOM.west + 0.08, z: CUE_RACK.z, hx: 0.12, hz: 0.75, h: 2.1, place: 'cue' },
   { x: MIRROR.x, z: MIRROR.z, hx: 0.09, hz: MIRROR.w / 2 + 0.1, h: 2.24, place: 'you' },
+  { x: NOTICE.x, z: NOTICE.z, hx: 0.08, hz: NOTICE.w / 2, h: 1.8, place: 'notice' },
   { x: ARMCHAIR.x, z: ARMCHAIR.z, hx: 0.42, hz: 0.42, h: 1.02 },
   { x: SIDE_TABLE.x, z: SIDE_TABLE.z, hx: 0.2, hz: 0.2, h: 0.56 },
   { x: BOOKCASE.x, z: BOOKCASE.z, hx: 0.17, hz: BOOKCASE.width / 2, h: BOOKCASE.h },
@@ -159,7 +162,7 @@ function over(slot: Slot): Pose {
 /** Camera poses in room coordinates. The cue lies on whichever table is in use. */
 export const POSES: Record<Exclude<Station, 'cue' | 'hub'>, Pose> = {
   '8-ball': over('eight'),
-  cutthroat: over('eight'),
+  cutthroat: over('nine'),
   '9-ball': over('nine'),
   snooker: over('snooker'),
   online: { at: [-3.45, EYE - 0.12, -4.45], look: [-4.12, 0.42, -7.2], fov: 50 },
@@ -167,10 +170,11 @@ export const POSES: Record<Exclude<Station, 'cue' | 'hub'>, Pose> = {
   stats: { at: [3.35, EYE, -5.05], look: [3.35, 0.72, -7.4], fov: 46 },
   bar: { at: [0.02, EYE - 0.1, -4.2], look: [0.78, 0.28, -6.35], fov: 46 },
   you: { at: [-2.28, 0.34, -3.6], look: [-4.7, 0.02, -5.05], fov: 46 },
+  notice: { at: [0.5, EYE - 0.1, 7], look: [-1.3, 0.48, 6.55], fov: 46 },
 };
 
 /** Where you stand when you come in, and how you look about from there. */
-export const START = { x: 3.1, z: 7.15, turn: -2.42, pitch: -0.07 } as const;
+export const START = { x: 3.1, z: 7.15, turn: -2.12, pitch: -0.07 } as const;
 export const WALK_FOV = 52;
 /** What somebody standing at this point with this heading sees. Pitch is up. */
 export function sight(p: { x: number; z: number; turn: number; pitch: number }, y = EYE): Pose {
@@ -193,6 +197,7 @@ export const VISITS: Partial<Record<Station, Stand>> = {
   stats: { x: 3.35, z: -6.1, turn: Math.PI },
   bar: { x: 0.05, z: -4.15, turn: Math.PI },
   you: YOU_SPOT,
+  notice: { x: -0.55, z: 7, turn: -Math.PI / 2 },
 };
 
 /** Close over the cloth, relative to the table in use. */
@@ -316,3 +321,88 @@ export function besideTable(slot: Slot): Stand[] {
   ] as const;
   return spots.map(([x, z]) => ({ x: t.x + x, z: t.z + z, turn: Math.atan2(-x, -z) }));
 }
+
+// --- where a glass can stand ------------------------------------------------------------------
+
+/** A top to put a glass on, never a game table: a strip, or a round one with radius `r`. */
+export type Surface = { y: number } & (
+  { x: number; z: number; r: number } | { west: number; east: number; north: number; south: number }
+);
+
+/** Heights are of the tops themselves. */
+export const SURFACES: readonly Surface[] = [
+  // The bar counter, on the customers' side.
+  {
+    y: FLOOR_Y + 1.09,
+    west: BAR.x - BAR.width / 2 + 0.15,
+    east: BAR.x + BAR.width / 2 - 0.15,
+    north: BAR.front - 0.34,
+    south: BAR.front - 0.08,
+  },
+  // The ledge on the south wall.
+  {
+    y: FLOOR_Y + 1.122,
+    west: LEDGE.x - LEDGE.width / 2 + 0.1,
+    east: LEDGE.x + LEDGE.width / 2 - 0.1,
+    north: ROOM.south - 0.25,
+    south: ROOM.south - 0.1,
+  },
+  ...HIGH_TABLES.map((p) => ({ ...p, y: FLOOR_Y + 1.08, r: 0.23 })),
+  ...LOW_TABLES.map((p) => ({ ...p, y: FLOOR_Y + 0.74, r: 0.21 })),
+  { ...SIDE_TABLE, y: FLOOR_Y + 0.53, r: 0.15 },
+];
+
+/** How far somebody can stretch for a glass, across the floor. */
+export const ARM = 1.05;
+/** Glasses keep this much from each other. */
+const APART = 0.085;
+
+type Point = { x: number; y: number; z: number };
+
+const clampTo = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+
+/** The places on a top, nearest to somebody first. */
+function spotsOn(s: Surface, from: Spot): Point[] {
+  const out: Point[] = [];
+  if ('r' in s) {
+    for (const r of [s.r * 0.75, s.r * 0.25])
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * 2 * Math.PI;
+        out.push({ x: s.x + r * Math.cos(a), y: s.y, z: s.z + r * Math.sin(a) });
+      }
+  } else {
+    const [x, z] = [clampTo(from.x, s.west, s.east), clampTo(from.z, s.north, s.south)];
+    for (let i = 0; i <= 12; i++)
+      for (const side of i ? [-1, 1] : [1]) {
+        const along = x + side * i * APART * 1.1;
+        if (along >= s.west && along <= s.east) out.push({ x: along, y: s.y, z });
+      }
+  }
+  const gap = (p: Point): number => Math.hypot(p.x - from.x, p.z - from.z);
+  return out.sort((a, b) => gap(a) - gap(b));
+}
+
+/** The nearest free spot within reach of somebody, if there is one. */
+export function freeSpot(from: Spot, taken: readonly Point[]): Point | undefined {
+  let best: Point | undefined;
+  let near = ARM;
+  for (const s of SURFACES) {
+    const free = spotsOn(s, from).find((p) =>
+      taken.every((g) => Math.abs(g.y - p.y) > 0.05 || Math.hypot(g.x - p.x, g.z - p.z) >= APART),
+    );
+    if (!free) continue;
+    const gap = Math.hypot(free.x - from.x, free.z - from.z);
+    if (gap <= near) [best, near] = [free, gap];
+  }
+  return best;
+}
+
+/** Whether a glass could really stand here: for what other people tell us. */
+export const onSurface = ({ x, y, z }: Point): boolean =>
+  SURFACES.some(
+    (s) =>
+      Math.abs(y - s.y) < 0.01 &&
+      ('r' in s
+        ? Math.hypot(x - s.x, z - s.z) <= s.r + 0.01
+        : x >= s.west - 0.01 && x <= s.east + 0.01 && z >= s.north - 0.01 && z <= s.south + 0.01),
+  );

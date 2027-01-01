@@ -307,6 +307,47 @@ const darts: Draw = (g, w) => {
   disc(g, c, c, c * 0.035, '#b3262a');
 };
 
+/** What hangs on the notice board by the way in: a title strip and papers held by pins. */
+const notices: Draw = (g, w, h) => {
+  g.fillStyle = '#a9773f';
+  g.fillRect(0, 0, w, h);
+  const rng = createRng(21);
+  for (let i = 0; i < 2500; i++) {
+    g.fillStyle = i % 2 ? 'rgb(90 52 20 / 35%)' : 'rgb(240 200 140 / 25%)';
+    g.fillRect(rng() * w, rng() * h, 3, 3);
+  }
+  g.fillStyle = '#8f1f24';
+  g.fillRect(w * 0.14, h * 0.05, w * 0.72, h * 0.17);
+  line(g, 'NOTICES', w / 2, h * 0.14, `${h * 0.12}px ${DISPLAY}`, '#f6e8c8');
+  const papers = [
+    [0.07, 0.29, 0.4, 0.3, -0.04, '#f4e9cd', 'House rules'],
+    [0.52, 0.27, 0.4, 0.36, 0.05, '#cfe3dc', 'How to play'],
+    [0.1, 0.64, 0.34, 0.29, 0.03, '#f1d9a2', 'Settings'],
+    [0.5, 0.68, 0.43, 0.26, -0.03, '#f4e9cd', 'Friday night'],
+  ] as const;
+  for (const [x, y, pw, ph, turn, paper, title] of papers) {
+    g.save();
+    g.translate(w * (x + pw / 2), h * (y + ph / 2));
+    g.rotate(turn);
+    g.fillStyle = 'rgb(40 20 8 / 35%)';
+    g.fillRect((-w * pw) / 2 + 5, (-h * ph) / 2 + 6, w * pw, h * ph);
+    g.fillStyle = paper;
+    g.fillRect((-w * pw) / 2, (-h * ph) / 2, w * pw, h * ph);
+    line(g, title, 0, (-h * ph) / 2 + h * 0.075, `${h * 0.065}px ${DISPLAY}`, '#33150f', w * pw);
+    g.fillStyle = 'rgb(60 35 20 / 45%)';
+    for (let i = 0; i < 4 && h * (0.14 + i * 0.04) < h * ph - 10; i++) {
+      g.fillRect(
+        -w * pw * 0.4,
+        (-h * ph) / 2 + h * (0.14 + i * 0.04),
+        w * pw * (0.8 - (i % 3) * 0.15),
+        4,
+      );
+    }
+    disc(g, 0, (-h * ph) / 2 + 9, 7, '#b3262a');
+    g.restore();
+  }
+};
+
 const PRINTS = {
   barSign: [1200, 200, barSign],
   labels: [620, 330, recordLabels],
@@ -322,6 +363,7 @@ const PRINTS = {
   photo: [360, 270, photo],
   bottle: [128, 96, plate],
   darts: [256, 256, darts],
+  notices: [420, 360, notices],
 } as const satisfies Record<string, readonly [number, number, Draw]>;
 export type Print = keyof typeof PRINTS;
 

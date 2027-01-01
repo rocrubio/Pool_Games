@@ -1,5 +1,5 @@
-import { DRINKS, type Drink, type DrinkId, type Glass } from '../game/drinks';
-import { h, svg } from './dom';
+import { DRINKS, SIPS, type Drink, type DrinkId, type Glass, type Held } from '../game/drinks';
+import { h, keys, svg } from './dom';
 
 /** Glass and drink inside it, drawn in a 24 by 28 box. */
 const ICONS: Record<Glass, readonly [glass: string, drink: string]> = {
@@ -45,12 +45,12 @@ export interface BarActions {
 
 /** The drinks menu. `feeling` says how you are, and changes while the menu is open. */
 export function barPanel(
-  having: DrinkId | undefined,
+  having: Held | undefined,
   feeling: HTMLElement,
   on: BarActions,
 ): HTMLElement {
   const row = (d: Drink): HTMLElement => {
-    const mine = d.id === having;
+    const mine = d.id === having?.id;
     return h(
       'button',
       {
@@ -64,7 +64,7 @@ export function barPanel(
       ' ',
       h('small', {}, d.text),
       ' ',
-      h('em', {}, mine ? 'In your hand' : effect(d)),
+      h('em', {}, mine ? `In your hand, ${having.sips} of ${SIPS} sips` : effect(d)),
     );
   };
   const all: readonly Drink[] = DRINKS;
@@ -75,7 +75,15 @@ export function barPanel(
       'header',
       {},
       h('h2', {}, 'What will it be?'),
-      h('p', {}, 'A drink blurs your aim for a while.'),
+      h(
+        'p',
+        {},
+        'A drink blurs your aim for a while. Away from the counter, ',
+        keys('X'),
+        ' sips (hold it to drink up) and ',
+        keys('B'),
+        ' puts the glass down.',
+      ),
     ),
     h(
       'div',

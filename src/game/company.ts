@@ -2,7 +2,7 @@ import type { Place } from '../net/protocol';
 import type { Seated } from '../render/room/guests';
 import { VISITS } from '../render/room/plan';
 import type { View } from '../render/view';
-import type { DrinkId } from './drinks';
+import type { Held, Standing } from './drinks';
 import type { MatchSession } from './matchSession';
 import type { RoomClient } from './roomClient';
 import type { Walker } from './walker';
@@ -13,7 +13,8 @@ const FULL_PACE = 3.3;
 interface Now {
   playing: boolean;
   walker: Walker;
-  drink: DrinkId | undefined;
+  glass: Held | undefined;
+  standing: readonly Standing[];
   match: MatchSession | undefined;
   /** Where the cue ball was or is, and which way it goes. */
   shot: { x: number; y: number; angle: number };
@@ -21,7 +22,6 @@ interface Now {
 
 /** Shows the friends in the room in our club, and us in theirs. */
 export class Company {
-  private drink: DrinkId | undefined;
   private shown = false;
 
   constructor(
@@ -37,14 +37,22 @@ export class Company {
         view.seatGuests([]);
       }
       this.shown = false;
-      this.drink = undefined;
       return;
     }
     this.shown = true;
-    view.setGuests(room.others().map(({ place, ...who }) => ({ ...who, at: place })));
+    const others = room.others();
+    view.setGuests(
+      others.map(({ id, name, look, glass, place }) => ({
+        id,
+        name,
+        look,
+        glass,
+        at: place,
+      })),
+    );
     view.seatGuests(this.players(now));
     if (!now.playing) room.move(this.whereabouts(now.walker));
-    if (now.drink !== this.drink) room.setDrink((this.drink = now.drink));
+    room.setGlasses(now.glass, now.standing);
   }
 
   /** Whoever is busy at the bar or the mirror stands there for the others. */

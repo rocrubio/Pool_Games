@@ -12,6 +12,7 @@ import {
   HIGH_TABLES,
   LEDGE,
   LEDGE_STOOLS,
+  NOTICE,
   ROOM,
 } from './plan';
 import type { Print, Region } from './prints';
@@ -177,6 +178,24 @@ function addCueRack(b: Batch): void {
   }
 }
 
+/** A board on two legs by the way in, with a little lamp over its face. */
+function addNoticeBoard(b: Batch, at: Region): void {
+  b.at(NOTICE.x, NOTICE.z, Math.PI / 2);
+  const [w, h, y] = [0.72, 0.62, 1.36];
+  for (const s of [-1, 1]) {
+    const x = s * (w / 2 + 0.06);
+    b.box('wood', [0.055, 1.78, 0.055], DARK, x, 0.89, 0);
+    b.box('wood', [0.07, 0.05, 0.34], DARK, x, 0.025, 0);
+    b.ball('plain', 0.035, BRASS, x, 1.8, 0);
+  }
+  b.box('wood', [w + 0.08, h + 0.08, 0.035], WALNUT, 0, y, 0);
+  b.card('prints', w, h, { colour: '#ffffff', region: at, emit: 0.4 }, 0, y, 0.02);
+  b.rod('plain', [0.028, 0.028], 0.46, BRASS, 0, y + h / 2 + 0.11, 0.1, [0, 0, Math.PI / 2]);
+  b.box('neon', [0.4, 0.01, 0.026], { colour: '#ffdca6', emit: 2.2 }, 0, y + h / 2 + 0.08, 0.098);
+  for (const x of [-0.2, 0.2])
+    b.box('plain', [0.012, 0.012, 0.09], BRASS, x, y + h / 2 + 0.11, 0.05);
+}
+
 function addChalkboard(b: Batch): void {
   b.at(CHALKBOARD.x, CHALKBOARD.z);
   const [w, h, y] = [1.34, 1.05, 1.62];
@@ -258,6 +277,7 @@ function addFestoon(b: Batch): void {
 export function addDecor(b: Batch, at: Record<Print, Region>): void {
   addCueRack(b);
   addChalkboard(b);
+  addNoticeBoard(b, at.notices);
   addFestoon(b);
   addPlant(b, 4.95, 7.05, 1.75, 5);
   addPlant(b, 4.95, -6.75, 1.95, 6);

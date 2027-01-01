@@ -25,7 +25,10 @@ export interface RoamHandlers {
   over(place: Station | undefined, x: number, y: number): void;
   /** What E would use now. */
   near(place: Station | undefined): void;
-  moving(on: boolean): void;
+  /** E picks something up instead, if there is something of ours to pick up. */
+  take(): boolean;
+  /** Sideways drift of somebody who has had a few, -1 to 1. */
+  sway(): number;
 }
 
 /** Walking about the club with keys and mouse. */
@@ -36,7 +39,6 @@ export class Roam {
   private drag: { id: number; x: number; y: number; far: number } | undefined;
   /** What E would use now. */
   near: Station | undefined;
-  private still = true;
 
   constructor(
     private readonly el: HTMLElement,
@@ -65,8 +67,6 @@ export class Roam {
     const walking = this.on.mode() === 'walk';
     // At rest before the next screen and after it.
     this.walker.step(walking ? dt : 0, this.steering(walking), walking ? this.view.crowd : []);
-    const still = !walking || this.walker.speed < 0.15;
-    if (still !== this.still) this.on.moving(!(this.still = still));
     const near =
       walking && !this.view.rig.gliding ? (within(this.walker) ?? this.view.lookedAt()) : undefined;
     if (near !== this.near) this.on.near((this.near = near));
@@ -75,11 +75,10 @@ export class Roam {
   private steering(on: boolean): Steering {
     const has = (way: string): number =>
       on && [...this.held].some((k) => KEYS[k] === way) ? 1 : 0;
-    return {
-      ahead: has('ahead') - has('back'),
-      side: has('right') - has('left'),
-      fast: this.fast,
-    };
+    const ahead = has('ahead') - has('back');
+    const side = has('right') - has('left');
+    // Only while walking, and through the same collisions as every step.
+    return { ahead, side: side + (ahead || side ? this.on.sway() : 0), fast: this.fast };
   }
 
   private readonly keydown = (e: KeyboardEvent): void => {
@@ -89,9 +88,9 @@ export class Roam {
     if (e.code in KEYS) {
       e.preventDefault();
       this.held.add(e.code);
-    } else if (e.code === 'KeyE' && !e.repeat && this.near) {
+    } else if (e.code === 'KeyE' && !e.repeat) {
       e.preventDefault();
-      this.on.use(this.near);
+      if (!this.on.take() && this.near) this.on.use(this.near);
     }
   };
 

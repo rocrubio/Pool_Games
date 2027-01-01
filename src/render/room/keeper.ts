@@ -1,6 +1,6 @@
 import { Group, Vector3 } from 'three';
 import type { AvatarLook } from '../../characters/look';
-import type { DrinkId } from '../../game/drinks';
+import { SIPS, type DrinkId } from '../../game/drinks';
 import { makeGlass, type GlassModel } from '../glasses';
 import { Body } from './body';
 import { FLOOR_Y, KEEPER, SERVED } from './plan';
@@ -88,7 +88,8 @@ export class Keeper {
       KEEPER.z + 0.3 * smooth(BACK, DOWN, s) * (1 - smooth(DOWN, DOWN + 0.5, s)),
     );
     body.group.rotation.y = idle + Math.PI * 0.94 * away;
-    body.carry(serving && s > AWAY + 0.25 && s < DOWN ? this.order : undefined);
+    const pouring = serving && s > AWAY + 0.25 && s < DOWN && this.order;
+    body.carry(pouring ? { id: this.order!, sips: SIPS } : undefined);
     body.lookAt(near && away < 0.3 ? eye : undefined);
     body.update(t, dt, 0);
     if (this.order && s >= DOWN && !this.glass) {

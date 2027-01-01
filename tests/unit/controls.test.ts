@@ -109,6 +109,56 @@ describe('a key that is tapped or held', () => {
   });
 });
 
+describe('aiming with the keys', () => {
+  /** Degrees turned by holding the key for `time` seconds. */
+  const turned = (time: number, fine: boolean, aimSpeed = 65): number => {
+    vi.stubGlobal('window', new EventTarget());
+    let total = 0;
+    let now = 0;
+    const handlers = {
+      enabled: () => true,
+      lining: () => true,
+      aimSpeed: () => aimSpeed,
+      fineFactor: () => 8,
+      aim: (d: number) => (total += d),
+    } as unknown as ControlHandlers;
+    const view = Object.assign(new EventTarget(), { setPointerCapture: () => undefined });
+    const controls = new Controls(view as unknown as HTMLElement, handlers, () => now);
+    const send = (type: string): void => {
+      const e = new Event(type);
+      for (const [k, value] of Object.entries({
+        code: 'KeyD',
+        shiftKey: fine,
+        timeStamp: now * 1000,
+      }))
+        Object.defineProperty(e, k, { value });
+      window.dispatchEvent(e);
+    };
+    send('keydown');
+    while (now < time) {
+      now += 0.01;
+      controls.update();
+    }
+    vi.unstubAllGlobals();
+    return total;
+  };
+
+  it('is much quicker in the first second than it was', () => {
+    // At 45 degrees per second and the former ramp the first second gave about 8 degrees.
+    expect(turned(1, false)).toBeGreaterThan(18);
+    const late = turned(3, false) - turned(2, false);
+    expect(late).toBeGreaterThan(63);
+    expect(late).toBeLessThan(67);
+  });
+
+  it('is as fine with Shift as before', () => {
+    expect(turned(4, true) - turned(3, true)).toBeCloseTo(45 / 8, 1);
+    expect(turned(1, true)).toBeCloseTo(1.07, 1);
+    // Somebody who set it slower still gets a finer Shift.
+    expect(turned(4, true, 30) - turned(3, true, 30)).toBeCloseTo(30 / 8, 1);
+  });
+});
+
 describe('the table controls', () => {
   let now = 0;
   let state = { enabled: true, lining: true };

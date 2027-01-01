@@ -12,6 +12,7 @@ export type Screen =
   | 'cue'
   | 'bar'
   | 'you'
+  | 'notice'
   | 'settings'
   | 'help'
   | 'rules'

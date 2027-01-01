@@ -9,7 +9,7 @@ import {
 } from 'three';
 import { HEIGHT, sameLook, type AvatarLook } from '../../characters/look';
 import type { CueHold } from '../../characters/reach';
-import type { DrinkId } from '../../game/drinks';
+import type { Held } from '../../game/drinks';
 import type { Place } from '../../net/protocol';
 import { Body } from './body';
 import { canvas } from './paint';
@@ -19,7 +19,7 @@ export interface Guest {
   id: string;
   name: string;
   look: AvatarLook;
-  drink?: DrinkId | undefined;
+  glass?: Held | undefined;
   at: Place;
 }
 /** Somebody who plays. `shot` is there for the one whose turn it is. */
@@ -128,7 +128,7 @@ export class Guests {
         body.group.position.set(s.x, FLOOR_Y, s.z);
         body.group.rotation.y = s.turn;
         body.group.visible = gap > hide;
-        body.carry(s.guest.drink);
+        body.carry(s.guest.glass);
         body.bent = !!seat?.shot && Math.abs(speed) < 0.3;
         if (body.bent && cue) this.grasp(s, body, cue, dt);
         else if (!body.bent) s.grip = body.cue = undefined;

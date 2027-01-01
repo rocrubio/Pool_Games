@@ -2,7 +2,7 @@ import { DEFAULT_LOOK, type AvatarLook } from '../characters/look';
 import type { Brain } from '../bots/brain';
 import { BotDriver } from '../bots/driver';
 import { botName, type Level } from '../bots/level';
-import type { DrinkId } from '../game/drinks';
+import type { Held, Standing } from '../game/drinks';
 import { MatchCore, type Action, type ShotRequest, type Snapshot } from '../game/matchCore';
 import { configFor, fits, keptView, type Kept } from './kept';
 import {
@@ -45,7 +45,8 @@ interface Member {
   host: boolean;
   look: AvatarLook;
   conn: Connection | undefined;
-  drink?: DrinkId | undefined;
+  glass?: Held | undefined;
+  standing?: Standing[] | undefined;
   place?: Place | undefined;
   /** Times of recent messages that are limited. */
   recent: Partial<Record<Limited, number[]>>;
@@ -291,7 +292,7 @@ export class HostRoom {
   private dropped(m: Member): void {
     m.conn = undefined;
     m.place = undefined;
-    m.drink = undefined;
+    m.glass = m.standing = undefined;
     this.ready.delete(m.id);
     // Players keep their seat; someone who only watched simply leaves.
     if (!this.seats.includes(m.id) && !m.host) this.remove(m);
@@ -410,8 +411,9 @@ export class HostRoom {
         if (!m.name) return;
         me.name = this.uniqueName(m.name, me);
         return this.announce();
-      case 'drink':
-        me.drink = m.id ?? undefined;
+      case 'glasses':
+        me.glass = m.hand ?? undefined;
+        me.standing = m.standing.length ? m.standing : undefined;
         return this.announce();
       case 'seat':
         return this.sit(me, m);
@@ -650,7 +652,8 @@ export class HostRoom {
           connected: !!m.conn,
           host: m.host,
           look: m.look,
-          ...(m.drink ? { drink: m.drink } : {}),
+          ...(m.glass ? { glass: m.glass } : {}),
+          ...(m.standing ? { standing: m.standing } : {}),
         })),
         ...this.bots.map((b) => ({
           id: b.id,
