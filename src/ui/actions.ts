@@ -35,6 +35,8 @@ export class ActionRow {
   readonly more = h('section', { class: 'more scroll', 'aria-label': 'More', hidden: true });
   readonly opener: HTMLButtonElement;
   private readonly call = h('span', { class: 'call', id: 'call' });
+  private readonly ballOn = h('span', { class: 'ball-on', id: 'ball-on', hidden: true });
+  private onKey = '';
   private readonly tray = h('div', { class: 'tray', 'aria-label': 'Balls off the table' });
   private readonly buttons: Record<
     'safety' | 'push' | 'spot' | 'claim' | 'undo' | 'redo' | 'edit' | 'rerack',
@@ -47,7 +49,7 @@ export class ActionRow {
     const button = (id: string, text: string, f: () => void): HTMLButtonElement =>
       h('button', { id, click: f }, text);
     this.buttons = {
-      safety: h('button', { id: 'safety', click: on.safety }, keys('S'), 'Safety'),
+      safety: h('button', { id: 'safety', click: on.safety }, keys('F'), 'Safety'),
       push: button('push-out', 'Push-out', on.pushOut),
       spot: button('spot', '', on.spotNearest),
       claim: button('claim', 'Claim the frame', on.claim),
@@ -61,12 +63,26 @@ export class ActionRow {
       { class: 'opener', 'aria-expanded': 'false', click: () => this.toggle() },
       'More',
     );
-    this.el.append(this.call, ...Object.values(this.buttons), this.tray);
+    this.el.append(this.ballOn, this.call, ...Object.values(this.buttons), this.tray);
   }
 
   toggle(open = this.more.hidden): void {
     this.more.hidden = !open;
     this.opener.setAttribute('aria-expanded', String(open));
+  }
+
+  /** Names the one ball that has to be hit. `mine` is false while someone else shoots. */
+  showBallOn(kind: 'pool' | 'snooker', id: number | undefined, mine: boolean): void {
+    const key = `${kind} ${id} ${mine}`;
+    if (key === this.onKey) return;
+    this.onKey = key;
+    this.ballOn.hidden = id === undefined;
+    if (id === undefined) return;
+    this.ballOn.classList.toggle('calm', !mine);
+    this.ballOn.replaceChildren(
+      ballIcon(kind, id),
+      h('span', {}, 'Ball on: ', h('b', {}, `the ${kind === 'snooker' ? colourName(id) : id}`)),
+    );
   }
 
   updateMatch(m: MatchSession, busy: boolean): void {
@@ -182,9 +198,7 @@ function callText(m: MatchSession): string {
   const { ball, pocket, safety } = m.call;
   const k = m.state.frame.snooker;
   if (k?.on === 'colour') {
-    return ball === undefined
-      ? 'Aim at a colour or click it'
-      : `Playing the ${colourName(ball)}. Click another colour to change.`;
+    return ball === undefined ? 'Aim at a colour or click it' : 'Click another colour to change';
   }
   if (k) {
     return ball === undefined

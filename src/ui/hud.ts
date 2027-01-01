@@ -9,21 +9,90 @@ export interface Note {
   warning?: boolean;
 }
 
-/** Tip position, elevation and chalk at the bottom left; power on the right. */
+/** The power ring runs over three quarters of the dial, with the number in the gap below. */
+const RING = { radius: 86, sweep: 270 };
+const at = (power: number, radius: number): [number, number] => {
+  const a = ((power * RING.sweep + 135) * Math.PI) / 180;
+  return [100 + radius * Math.cos(a), 100 + radius * Math.sin(a)];
+};
+const arc = (radius: number): string => {
+  const [[x1, y1], [x2, y2]] = [at(0, radius), at(1, radius)];
+  return `M${x1} ${y1} A${radius} ${radius} 0 1 1 ${x2} ${y2}`;
+};
+const tick = (power: number, from: number, to: number): string => {
+  const [[x1, y1], [x2, y2]] = [at(power, from), at(power, to)];
+  return `M${x1} ${y1} L${x2} ${y2}`;
+};
+
+/** One dial: power around the cue ball with the tip on it, and the cue and the chalk beside it. */
 export class ShotHud {
   readonly el: HTMLElement;
-  readonly powerEl: HTMLElement;
+  /** Shift moves the power by less than one percent, so tenths are shown then. */
+  precise = false;
   private readonly dot = h('div', { class: 'dot' });
   private readonly safe = h('div', { class: 'safe' });
   private readonly elevation = h('output', { id: 'elevation' });
   private readonly stick = svg('g', {});
   private readonly power = h('output', { id: 'power' });
-  private readonly fill = h('i', { class: 'fill' });
-  private readonly mark = h('i', { class: 'mark', title: 'Your last shot', hidden: true });
+  private readonly fill = svg('path', { class: 'fill', d: arc(RING.radius), pathLength: 100 });
+  private readonly mark = svg(
+    'g',
+    { class: 'mark', visibility: 'hidden' },
+    svg('title', {}, 'Your last shot'),
+    svg('path', { d: 'M-7 -5 L4 0 L-7 5 Z' }),
+  );
   private readonly chalk = h('output', { id: 'chalk' });
   private readonly cube: HTMLElement;
 
   constructor(onTip: (side: number, top: number) => void, onChalk: () => void) {
+    this.cube = h(
+      'button',
+      { class: 'beside chalk', click: onChalk, 'aria-label': 'Chalk' },
+      h('i', { class: 'cube' }),
+      h('span', {}, h('small', {}, 'Chalk'), this.chalk),
+      keys('C'),
+    );
+    this.el = h(
+      'section',
+      { class: 'shot', 'aria-label': 'Shot' },
+      h(
+        'div',
+        { class: 'dial' },
+        this.ring(),
+        this.ball(onTip),
+        h('div', { class: 'reading' }, this.power, h('small', {}, 'Power')),
+      ),
+      h(
+        'div',
+        { class: 'besides' },
+        h('div', { class: 'beside spin' }, h('span', {}, 'Spin'), keys('Alt', 'Drag')),
+        h(
+          'div',
+          { class: 'beside raise' },
+          this.side(),
+          h('span', {}, h('small', {}, 'Raise'), this.elevation),
+          keys('Alt', 'Wheel'),
+        ),
+        this.cube,
+      ),
+    );
+  }
+
+  private ring(): SVGElement {
+    const ticks = Array.from({ length: 11 }, (_, i) =>
+      tick(i / 10, i % 5 ? RING.radius - 4 : RING.radius - 7, RING.radius + 7),
+    );
+    return svg(
+      'svg',
+      { viewBox: '0 0 200 200', class: 'ring', 'aria-hidden': 'true' },
+      svg('path', { class: 'groove', d: arc(RING.radius) }),
+      this.fill,
+      svg('path', { class: 'ticks', d: ticks.join('') }),
+      this.mark,
+    );
+  }
+
+  private ball(onTip: (side: number, top: number) => void): HTMLElement {
     const tip = h(
       'div',
       { class: 'tip', id: 'tip', title: 'Drag to choose where the tip hits the cue ball' },
@@ -31,7 +100,7 @@ export class ShotHud {
       this.safe,
       this.dot,
     );
-    const pick = (e: PointerEvent) => {
+    const pick = (e: PointerEvent): void => {
       const r = tip.getBoundingClientRect();
       onTip(
         (e.clientX - r.left - r.width / 2) / (r.width / 2),
@@ -45,57 +114,39 @@ export class ShotHud {
     tip.addEventListener('pointermove', (e) => {
       if (tip.hasPointerCapture(e.pointerId)) pick(e);
     });
+    return tip;
+  }
+
+  /** The cue and the ball seen from the side. */
+  private side(): SVGElement {
     this.stick.append(
-      svg('path', { d: 'M2 -1 L64 -2.6 V2.6 L2 1 Z', fill: '#e9cf9c' }),
-      svg('path', { d: 'M44 -2.1 L64 -2.6 V2.6 L44 2.1 Z', fill: '#7a2f22' }),
+      svg('path', { d: 'M2 -1 L40 -2.2 V2.2 L2 1 Z', fill: '#e9cf9c' }),
+      svg('path', { d: 'M28 -1.9 L40 -2.2 V2.2 L28 1.9 Z', fill: '#8a5a2c' }),
       svg('path', { d: 'M0 -1 H3 V1 H0 Z', fill: '#5d9bd0' }),
     );
-    const side = svg(
+    return svg(
       'svg',
-      { viewBox: '0 0 92 44', class: 'side-view', 'aria-hidden': 'true' },
-      svg('path', { d: 'M4 38.5 H90', stroke: '#c9974e', 'stroke-width': 1 }),
-      svg('circle', { cx: 18, cy: 31, r: 7, fill: '#fff3dc' }),
+      { viewBox: '2 2 62 40', class: 'side-view', 'aria-hidden': 'true' },
+      svg('path', { d: 'M4 38.5 H62', stroke: '#c9974e', 'stroke-width': 1.2 }),
+      svg('circle', { cx: 16, cy: 31, r: 7, fill: '#fff3dc' }),
       this.stick,
-    );
-    this.cube = h(
-      'button',
-      { class: 'chalk', click: onChalk, 'aria-label': 'Chalk' },
-      h('i', { class: 'cube' }),
-      this.chalk,
-    );
-    this.el = h(
-      'section',
-      { class: 'shot', 'aria-label': 'Shot' },
-      h('div', { class: 'part' }, h('span', { class: 'cap' }, keys('Alt', 'Drag'), 'Spin'), tip),
-      h(
-        'div',
-        { class: 'part' },
-        h('span', { class: 'cap' }, keys('Alt', 'Wheel'), 'Raise'),
-        h('div', { class: 'raise' }, side, this.elevation),
-      ),
-      h('div', { class: 'part' }, h('span', { class: 'cap' }, keys('C'), 'Chalk'), this.cube),
-    );
-    this.powerEl = h(
-      'section',
-      { class: 'power', 'aria-label': 'Power' },
-      h('div', { class: 'gauge' }, this.fill, this.mark),
-      this.power,
-      keys('Wheel'),
-      h('small', {}, 'up is harder'),
     );
   }
 
   update(s: Shot, chalk: number): void {
     const percent = (v: number): string => `${Math.round(v * 100)}%`;
-    this.power.textContent = percent(s.power);
-    this.fill.style.setProperty('--power', String(s.power));
+    this.power.textContent = this.precise
+      ? `${Math.round(s.power * 1000) / 10}%`
+      : percent(s.power);
+    this.fill.style.strokeDashoffset = String(100 - s.power * 100);
+    this.el.style.setProperty('--power', String(s.power));
     this.chalk.textContent = percent(chalk);
     this.cube.style.setProperty('--level', String(chalk));
     this.cube.classList.toggle('low', chalk < 0.4);
     const degrees = Math.round((s.elevation * 180) / Math.PI);
     this.elevation.textContent = degrees ? `Raised ${degrees}°` : 'Level';
     // The tip touches the ball where the dot is, seen from the side.
-    const [x, y] = [18 + 7 * Math.cos(Math.asin(s.top)), 31 - 7 * s.top];
+    const [x, y] = [16 + 7 * Math.cos(Math.asin(s.top)), 31 - 7 * s.top];
     this.stick.setAttribute('transform', `translate(${x} ${y}) rotate(${-Math.max(2, degrees)})`);
     this.dot.style.left = `${50 + s.side * 50}%`;
     this.dot.style.top = `${50 - s.top * 50}%`;
@@ -103,10 +154,12 @@ export class ShotHud {
     this.safe.style.width = this.safe.style.height = size;
   }
 
-  /** Leaves a line where the last shot was. */
+  /** Leaves a small pointer where the last shot was. */
   remember(power: number): void {
-    this.mark.hidden = false;
-    this.mark.style.setProperty('--power', String(power));
+    const [x, y] = at(power, RING.radius + 7);
+    const turn = power * RING.sweep + 135 + 180;
+    this.mark.setAttribute('transform', `translate(${x} ${y}) rotate(${turn})`);
+    this.mark.setAttribute('visibility', 'visible');
   }
 }
 
@@ -188,12 +241,17 @@ export class KeyHints {
     this.key = key;
     const all: [string[], string][] = [];
     if (s.now === 'shot') {
+      all.push(
+        [['A', 'D'], 'Aim'],
+        [['W', 'S'], 'Power'],
+        [['Shift'], 'Finer'],
+        [['Space'], 'Shoot'],
+      );
       if (s.inHand) all.push([['Drag'], 'Move the cue ball']);
-      all.push([['Space'], 'Shoot'], [['Shift'], 'Fine aim']);
       if (s.spun) all.push([['R'], 'Clear spin']);
     }
     all.push([['V'], 'View']);
-    if (s.now !== 'shot') all.push([['Right-drag'], 'Look around']);
+    if (s.now !== 'shot') all.push([['Drag'], 'Look around']);
     if (s.online) all.push([['Enter'], 'Chat']);
     // With the chat the row is long enough.
     if (s.now === 'shot' && !s.online) all.push([['H'], 'Hide keys']);

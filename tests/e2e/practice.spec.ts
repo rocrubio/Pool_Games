@@ -13,27 +13,45 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(() => expect(errors).toEqual([]));
 
+/** Down and up at once, as a real tap: waiting in between would count as holding. */
+const tap = (page: Page, key: string) =>
+  Promise.all([page.keyboard.down(key), page.keyboard.up(key)]);
+
 test('aims, fine-aims with Shift, and sets power, spin and elevation', async ({ page }) => {
-  const turned = async (px: number) => {
+  const turned = async (key: string) => {
     const a = await aim(page);
-    const at = 640;
-    await page.mouse.move(at + px, 200);
+    await tap(page, key);
     await expect.poll(() => aim(page)).not.toBe(a);
     const b = await aim(page);
-    return Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)));
+    return Math.atan2(Math.sin(b - a), Math.cos(b - a));
   };
-  const coarse = await turned(80);
+  const coarse = await turned('d');
+  expect((coarse * 180) / Math.PI).toBeCloseTo(-0.15, 3);
+  expect(await turned('ArrowLeft')).toBeCloseTo(-coarse, 5);
   const before = await aim(page);
   await page.keyboard.down('Shift');
   await page.waitForTimeout(100);
   expect(await aim(page)).toBe(before);
-  const fine = await turned(0);
-  const held = await aim(page);
+  const fine = await turned('d');
   await page.keyboard.up('Shift');
-  await page.waitForTimeout(100);
-  expect(await aim(page)).toBe(held);
   expect(coarse / fine).toBeCloseTo(8, 1);
 
+  // Holding runs; the mouse alone does nothing.
+  await page.keyboard.down('a');
+  await page.waitForTimeout(700);
+  await page.keyboard.up('a');
+  const held = await aim(page);
+  expect(held - before).toBeGreaterThan(0.01);
+  await page.mouse.move(900, 300);
+  await page.waitForTimeout(100);
+  expect(await aim(page)).toBe(held);
+
+  await tap(page, 'w');
+  await tap(page, 'ArrowUp');
+  await expect(page.locator('#power')).toHaveText('2%');
+  await tap(page, 's');
+  await tap(page, 'ArrowDown');
+  await expect(page.locator('#power')).toHaveText('0%');
   await page.mouse.wheel(0, -300);
   await expect(page.locator('#power')).toHaveText('12%');
   await page.keyboard.down('Alt');
@@ -55,12 +73,15 @@ test('aims, fine-aims with Shift, and sets power, spin and elevation', async ({ 
 
 test('shoots, chalks, undoes, and ignores input while balls move', async ({ page }) => {
   await page.keyboard.press('Space');
-  await expect(page.locator('.toast')).toHaveText('Scroll up to add power');
+  await expect(page.locator('.toast')).toHaveText('Hold W or scroll up for power');
   await page.mouse.wheel(0, -300);
   await page.mouse.click(640, 200);
+  await page.waitForTimeout(300);
+  await phase(page, 'aim');
+  await page.keyboard.press('Space');
   await phase(page, 'roll');
   const a = await aim(page);
-  await page.mouse.move(700, 200);
+  await page.keyboard.press('d');
   expect(await aim(page)).toBe(a);
   await phase(page, 'aim');
   await expect(page.locator('#chalk')).not.toHaveText('100%');
@@ -109,9 +130,9 @@ test('orbits, zooms, drags the tip, lists the keys and opens the menu', async ({
   await page.waitForTimeout(2500);
   const start = await picture();
   const a = await aim(page);
-  await page.mouse.down({ button: 'right' });
+  await page.mouse.down();
   await page.mouse.move(760, 230, { steps: 4 });
-  await page.mouse.up({ button: 'right' });
+  await page.mouse.up();
   await page.waitForTimeout(1000);
   const turned = await picture();
   expect(turned).not.toBe(start);
@@ -138,4 +159,11 @@ test('orbits, zooms, drags the tip, lists the keys and opens the menu', async ({
   await expect(page.locator('.key-list')).toContainText('Reset spin and elevation');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
+});
+
+test('names and marks the lowest ball in 9-ball', async ({ page }) => {
+  await expect(page.locator('#ball-on')).toBeHidden();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('radio', { name: '9-ball' }).check();
+  await expect(page.locator('#ball-on')).toHaveText('1Ball on: the 1');
 });

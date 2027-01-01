@@ -61,9 +61,16 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+const FLAT_VERTEX = `
+varying vec2 vAt;
+void main() {
+  vAt = position.xz;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
 const RING_FRAGMENT = `
 uniform vec3 tint;
-uniform float opacity, ratio, corners, width;
+uniform float opacity, ratio, corners, width, parts;
 varying vec2 vAt;
 void main() {
   // One unit is the ball's radius.
@@ -72,6 +79,11 @@ void main() {
   float w = width * ratio * 0.5;
   float grade = max(fwidth(r), 1e-5);
   float a = clamp(w + 0.5 - abs(r - 1.0) / grade, 0.0, 1.0);
+  // Gaps between the parts of a broken ring.
+  if (parts > 0.0) {
+    float along = abs(fract(atan(vAt.y, vAt.x) / 6.2832 * parts) - 0.5);
+    a *= 1.0 - smoothstep(0.37, 0.4, along);
+  }
   a = max(a, 0.09 * (1.0 - smoothstep(0.9, 1.0, r)));
   if (corners > 0.0) {
     vec2 q = abs(vAt);
@@ -86,6 +98,78 @@ void main() {
   gl_FragColor = vec4(tint, a);
   #include <colorspace_fragment>
 }`;
+
+/** The ball that has to be hit: a solid gold band on the cloth with a slow glow around it. */
+const HALO_FRAGMENT = `
+uniform float strength, beat, ratio;
+varying vec2 vAt;
+void main() {
+  // One unit is the ball's radius; the band runs just outside the ball.
+  float r = length(vAt);
+  float px = max(fwidth(r), 1e-5);
+  float half_ = max(0.13, 1.3 * ratio * px);
+  float band = clamp((half_ - abs(r - 1.5)) / px + 0.5, 0.0, 1.0);
+  float glow = exp(-5.0 * abs(r - 1.5)) * (0.3 + 0.35 * beat);
+  float wave = exp(-pow((r - 1.62 - 0.85 * beat) / 0.09, 2.0)) * (1.0 - beat) * beat * 1.9;
+  float edge = 1.0 - smoothstep(2.5, 2.95, r);
+  float a = max(band, (glow + wave) * edge) * strength;
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(mix(vec3(1.0, 0.42, 0.05), vec3(1.0, 0.48, 0.07), band), a);
+  #include <colorspace_fragment>
+}`;
+
+/** A small drop of brass that hangs over that ball on the screen, whatever stands in front. */
+const DROP_VERTEX = `
+uniform vec2 screen;
+uniform float ratio, radius, lift;
+varying vec2 vAt;
+varying float vPixel;
+void main() {
+  vec4 c = projectionMatrix * modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  float ball = radius * projectionMatrix[1][1] * screen.y * 0.5 / c.w;
+  float size = clamp(ball * 0.66, 11.0 * ratio, 19.0 * ratio);
+  vec2 at = position.xy * size * 1.3 + vec2(0.0, ball * 1.12 + size * (1.15 + 0.3 * lift));
+  // At the edge of the screen it still tells which way to turn.
+  // Out at the side it stays above the dial and the notes.
+  float low = abs(c.x) > 0.97 * c.w ? -0.2 : -0.9;
+  vec2 middle = c.w > 0.0 ? clamp(c.xy / c.w, vec2(-0.97, low), vec2(0.97, 0.7)) : vec2(9.0);
+  gl_Position = vec4(middle + at / screen * 2.0, 0.0, 1.0);
+  vAt = position.xy * 1.3;
+  vPixel = 1.0 / size;
+}`;
+
+const DROP_FRAGMENT = `
+uniform float strength;
+varying vec2 vAt;
+varying float vPixel;
+void main() {
+  // A round head that runs to a point below.
+  vec2 p = vec2(abs(vAt.x), vAt.y + 0.92);
+  float head = 0.56, tall = 1.36, b = head / tall, c = sqrt(1.0 - b * b);
+  float k = dot(p, vec2(b, c));
+  float d = k < 0.0 ? length(p)
+    : k > c * tall ? length(p - vec2(0.0, tall)) - head
+    : dot(p, vec2(c, -b));
+  float body = clamp(0.5 - (d + 0.12) / vPixel, 0.0, 1.0);
+  float rim = clamp(0.5 - d / vPixel, 0.0, 1.0);
+  // Lit from the upper left, like everything of brass in the room.
+  vec3 gold = mix(vec3(0.55, 0.16, 0.01), vec3(1.0, 0.47, 0.06), smoothstep(-0.9, 0.7, vAt.y - vAt.x * 0.5));
+  gold += vec3(0.5, 0.36, 0.2) * (1.0 - smoothstep(0.05, 0.3, length(vAt - vec2(-0.17, 0.6))));
+  vec3 dark = vec3(0.012, 0.03, 0.027);
+  float a = rim * strength;
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(mix(dark, gold, body), a);
+  #include <colorspace_fragment>
+}`;
+
+export interface OnMark {
+  x: number;
+  y: number;
+  /** Someone else is at the table: fainter and slower. */
+  calm: boolean;
+  /** No pulse at all. */
+  still: boolean;
+}
 
 interface Stroke {
   /** Flat x, y list. */
@@ -168,10 +252,75 @@ export class AimLines {
   private readonly ray = this.lines();
   private readonly paths = this.lines();
   private readonly ghost = this.ring(CREAM, 0.85, 1.5, true);
-  private readonly marker = this.ring('#ffcf86', 0.95, 2.2, false);
+  private readonly marker = this.ring(CREAM, 0.95, 2.6, false, 4);
+  private readonly pulse = {
+    strength: { value: 1 },
+    beat: { value: 0 },
+    lift: { value: 0 },
+    radius: { value: 0.03 },
+  };
+  private readonly halo = this.makeHalo();
+  private readonly drop = this.makeDrop();
+  private on: OnMark | undefined;
 
   constructor() {
-    this.group.add(this.paths, this.ray, this.ghost, this.marker);
+    this.group.add(this.halo, this.paths, this.ray, this.ghost, this.marker, this.drop);
+  }
+
+  /** Marks the one ball that has to be hit. */
+  showOn(at: OnMark | undefined, R: number): void {
+    this.on = at;
+    this.halo.visible = this.drop.visible = !!at;
+    if (!at) return;
+    this.halo.position.copy(v3(at.x, at.y, HEIGHT * 0.8));
+    this.halo.scale.setScalar(R);
+    this.drop.position.copy(v3(at.x, at.y, R));
+    this.pulse.radius.value = R;
+    this.pulse.strength.value = at.calm ? 0.55 : 1;
+  }
+
+  /** Breathes by itself while it is drawn. */
+  private beat(): void {
+    const { on, pulse } = this;
+    if (!on || on.still) {
+      pulse.beat.value = 0.35;
+      pulse.lift.value = 0;
+      return;
+    }
+    const t = (performance.now() / 1000) * (on.calm ? 0.32 : 0.55);
+    pulse.beat.value = 0.5 - 0.5 * Math.cos(2 * Math.PI * t);
+    pulse.lift.value = on.calm ? 0 : Math.sin(2 * Math.PI * t);
+  }
+
+  private makeHalo(): Mesh {
+    const { strength, beat } = this.pulse;
+    const material = new ShaderMaterial({
+      vertexShader: FLAT_VERTEX,
+      fragmentShader: HALO_FRAGMENT,
+      uniforms: { strength, beat, ratio: this.ratio },
+      transparent: true,
+      depthWrite: false,
+    });
+    return this.overlay(new Mesh(new PlaneGeometry(6, 6).rotateX(-Math.PI / 2), material));
+  }
+
+  private makeDrop(): Mesh {
+    const { strength, lift, radius } = this.pulse;
+    const material = new ShaderMaterial({
+      vertexShader: DROP_VERTEX,
+      fragmentShader: DROP_FRAGMENT,
+      uniforms: { strength, lift, radius, ratio: this.ratio, screen: this.screen },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const m = this.overlay(new Mesh(new PlaneGeometry(2, 2), material));
+    m.renderOrder = 5;
+    m.onBeforeRender = (r) => {
+      this.measure(r);
+      this.beat();
+    };
+    return m;
   }
 
   /** `stubs` adds the short direction marks of level 3. */
@@ -242,13 +391,9 @@ export class AimLines {
     return this.overlay(new Mesh(new BufferGeometry(), this.line));
   }
 
-  private ring(colour: string, opacity: number, width: number, corners: boolean): Mesh {
+  private ring(colour: string, opacity: number, width: number, corners: boolean, parts = 0): Mesh {
     const material = new ShaderMaterial({
-      vertexShader: `varying vec2 vAt;
-        void main() {
-          vAt = position.xz;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }`,
+      vertexShader: FLAT_VERTEX,
       fragmentShader: RING_FRAGMENT,
       uniforms: {
         ratio: this.ratio,
@@ -256,6 +401,7 @@ export class AimLines {
         opacity: { value: opacity },
         width: { value: width },
         corners: { value: corners ? 1 : 0 },
+        parts: { value: parts },
       },
       transparent: true,
       depthWrite: false,

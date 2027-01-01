@@ -1,4 +1,4 @@
-/* Screens beside the room: a wine-red sheet on one side, the club on the other. */
+/* Screens beside the room: a bottle-green sheet on one side, the club on the other. */
 .sheet {
   position: absolute;
   display: flex;
@@ -6,8 +6,8 @@
   gap: 1.1rem;
   padding: 1.8rem 2.6rem 1.3rem;
   background:
-    radial-gradient(ellipse 70% 60% at 0 0, rgb(110 36 48 / 38%), transparent),
-    linear-gradient(115deg, #3a1019, #1f090e 55%, #14060a);
+    radial-gradient(ellipse 70% 60% at 0 0, rgb(58 116 104 / 38%), transparent),
+    linear-gradient(115deg, #1d4039, #112824 55%, #0b1a18);
   box-shadow: 0 0 5rem rgb(0 0 0 / 75%);
   pointer-events: auto;
 }
@@ -42,7 +42,7 @@
   padding-right: 1rem;
 }
 .sheet .lead {
-  color: #e7cfb9;
+  color: #e3dcc4;
   font-size: 1.05rem;
 }
 .sheet footer {
@@ -71,7 +71,7 @@
   gap: 0.6rem;
 }
 .note {
-  color: var(--rose);
+  color: var(--muted);
 }
 
 /* --- settings ------------------------------------------------------------------------------ */
@@ -123,20 +123,20 @@
 .tabs {
   display: flex;
   width: fit-content;
-  background: rgb(10 3 5 / 62%);
+  background: rgb(3 12 11 / 62%);
   border-radius: 3px;
 }
 .tabs button {
-  color: var(--rose);
+  color: var(--muted);
   background: none;
   border-color: transparent;
   box-shadow: none;
 }
-.tabs button:hover:not(:disabled) {
+.tabs button:hover:not(:disabled, [aria-selected='true']) {
   color: var(--cream);
 }
 .tabs button[aria-selected='true'] {
-  color: #2a0f0c;
+  color: var(--on-light);
   font-weight: 650;
   background: var(--cream);
 }
@@ -161,7 +161,7 @@
 }
 .rules-body .example {
   margin-top: 0.5rem;
-  color: #dcc1ae;
+  color: #d3d2bd;
 }
 .rules-body .example b {
   color: var(--gold);
@@ -185,7 +185,7 @@
   align-content: center;
   justify-items: center;
   gap: 0.35rem;
-  background: radial-gradient(ellipse at center, rgb(42 11 16 / 72%), rgb(10 4 6 / 84%));
+  background: radial-gradient(ellipse at center, rgb(16 44 39 / 72%), rgb(4 14 12 / 84%));
   backdrop-filter: blur(5px);
   pointer-events: auto;
 }
@@ -241,7 +241,7 @@
   margin-top: 0.25rem;
   font-size: 0.93rem;
   font-weight: 450;
-  color: #dcc0ab;
+  color: #d3d2bd;
 }
 .record kbd {
   position: absolute;
@@ -280,7 +280,7 @@
 }
 .record[aria-pressed='true'] {
   color: var(--cream);
-  background: linear-gradient(#6e2a33, #451720);
+  background: linear-gradient(#3a746a, #21463f);
   border-color: var(--gold);
   box-shadow: 0 0 1.3rem rgb(255 180 80 / 40%);
 }
@@ -306,7 +306,7 @@
   padding: 0.75rem 0.9rem 0.6rem;
   text-align: left;
   background-image: none;
-  background-color: rgb(10 3 5 / 45%);
+  background-color: rgb(3 12 11 / 45%);
 }
 .house-cues button[aria-pressed='true'] {
   background: var(--cream);
@@ -350,8 +350,8 @@
   position: absolute;
   inset: -0.75rem;
   z-index: -1;
-  background: linear-gradient(#5a1822, #330c13);
-  border: 1px solid #120406;
+  background: linear-gradient(#1d5a4a, #0f3028);
+  border: 1px solid #071512;
   border-radius: 6px;
 }
 .page {
@@ -494,8 +494,8 @@
 }
 .book button.gold {
   color: var(--cream);
-  background: linear-gradient(#5b1c27, #33101a);
-  border-color: #2a0b10;
+  background: linear-gradient(#21564a, #123229);
+  border-color: #0b1f1a;
   outline-color: #7c5527;
   box-shadow: none;
 }

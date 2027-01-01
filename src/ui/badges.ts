@@ -1,5 +1,7 @@
 import type { MatchSession } from '../game/matchSession';
+import { lookKey } from '../game/you';
 import type { Level } from '../bots/level';
+import type { AvatarLook } from '../characters/look';
 import { ballsOf, groupName } from '../rules/cutthroat';
 import { groupOf } from '../rules/eightBall';
 import { lowestBall } from '../rules/nineBall';
@@ -7,7 +9,7 @@ import { colourName, pointsLeft } from '../rules/snooker';
 import type { On, Team } from '../rules/types';
 import { ballIcon } from './ballIcon';
 import { cap, h } from './dom';
-import { face } from './face';
+import { face, personFace } from './face';
 
 export const onText = (on: On): string =>
   on === 'red' ? 'a red' : on === 'colour' ? 'any colour' : `the ${colourName(on)}`;
@@ -22,8 +24,14 @@ export class Badges {
   private state: unknown;
   private who = '';
 
-  update(m: MatchSession | undefined, levels: readonly (Level | undefined)[]): void {
-    const who = m ? m.names.join('|') + levels.join() : '';
+  /** `looks` are the players' own people, by seat, as far as they are known. */
+  update(
+    m: MatchSession | undefined,
+    levels: readonly (Level | undefined)[],
+    looks: readonly (AvatarLook | undefined)[] = [],
+  ): void {
+    const known = looks.map((l) => (l ? lookKey(l) : '')).join();
+    const who = m ? `${m.names.join('|')} ${levels.join()} ${known}` : '';
     // This runs while the player aims, so do nothing unless the match has moved on.
     if (m && m.state === this.state && who === this.who) return;
     this.state = m?.state;
@@ -32,7 +40,7 @@ export class Badges {
     this.el.dataset.count = String(teams.length);
     while (this.el.childElementCount > teams.length) this.el.lastElementChild!.remove();
     teams.forEach((_, t) => {
-      const el = badge(m!, t, levels);
+      const el = badge(m!, t, { levels, looks });
       if (this.shown[t] === el.outerHTML && this.el.children[t]) return;
       this.shown[t] = el.outerHTML;
       const old = this.el.children[t];
@@ -60,7 +68,12 @@ export class Badges {
   }
 }
 
-function badge(m: MatchSession, t: Team, levels: readonly (Level | undefined)[]): HTMLElement {
+interface People {
+  levels: readonly (Level | undefined)[];
+  looks: readonly (AvatarLook | undefined)[];
+}
+
+function badge(m: MatchSession, t: Team, people: People): HTMLElement {
   const { state } = m;
   const { frame, score, config } = state;
   const going = state.winner === undefined && frame.phase !== 'over';
@@ -74,10 +87,11 @@ function badge(m: MatchSession, t: Team, levels: readonly (Level | undefined)[])
   const el = h(
     'div',
     { class: active ? 'badge team active' : 'badge team', 'data-score': score[t] },
-    medal(m, t, levels),
+    medals(m, t, people),
     h(
       'div',
       { class: 'who' },
+      ...(side(m, t) ? [h('small', { class: 'side' }, side(m, t))] : []),
       h('strong', {}, ...names),
       h('small', { class: 'state', ...(k && active ? { id: 'snooker' } : {}) }, stateText(m, t)),
       ...balls(m, t),
@@ -98,21 +112,50 @@ function badge(m: MatchSession, t: Team, levels: readonly (Level | undefined)[])
   return el;
 }
 
-/** The portrait of a regular, or a ball with the player's initial. */
-function medal(m: MatchSession, t: Team, levels: readonly (Level | undefined)[]): HTMLElement {
-  const { frame, config } = m.state;
-  const seats = config.teams[t]!;
-  const seat = seats.includes(m.seat) ? m.seat : seats[0]!;
+/** In pairs nobody should have to guess who plays with whom. */
+function side(m: MatchSession, t: Team): string {
+  const seats = m.state.config.teams[t]!;
+  if (seats.length < 2 || m.mine.length !== 1) return '';
+  return seats.includes(m.mine[0]!) ? 'Your side' : 'Against you';
+}
+
+/** Everyone on a side, whoever shoots in front. */
+function medals(m: MatchSession, t: Team, people: People): HTMLElement {
+  const seats = m.state.config.teams[t]!;
+  const first = seats.includes(m.seat) ? m.seat : seats[0]!;
+  const others = seats.filter((s) => s !== first);
+  return h(
+    'span',
+    { class: seats.length > 1 ? 'medals pair' : 'medals' },
+    medal(m, t, first, people, true),
+    ...others.map((s) => medal(m, t, s, people, false)),
+  );
+}
+
+/** A portrait, or a ball with the player's initial. */
+function medal(
+  m: MatchSession,
+  t: Team,
+  seat: number,
+  { levels, looks }: People,
+  front: boolean,
+): HTMLElement {
+  const { frame } = m.state;
   const level = levels[seat];
+  const look = looks[seat];
   const group = frame.groups?.[t];
   const id = group ? (group === 'solids' ? 3 : 11) : SIDE_BALLS[t]!;
   const kind = frame.game === 'snooker' ? 'snooker' : 'pool';
   const initial = [...(m.names[seat] ?? '?')][0]!.toUpperCase();
-  const small = level && group ? [ballIcon('pool', id, '')] : [];
+  const small = front && (level || look) && group ? [ballIcon('pool', id, '')] : [];
   return h(
     'span',
     { class: 'medal' },
-    level ? face(level) : ballIcon(kind, kind === 'pool' ? id : t ? 19 : 1, initial),
+    level
+      ? face(level)
+      : look
+        ? personFace(look, m.names[seat] ?? '?')
+        : ballIcon(kind, kind === 'pool' ? id : t ? 19 : 1, initial),
     ...small,
   );
 }

@@ -33,17 +33,21 @@ import { Picker } from '../ui/picker';
 import { rulesPanel } from '../ui/rulesPanel';
 import { Screens, type Screen } from '../ui/screens';
 import { settingsPanel } from '../ui/settingsPanel';
+import { youPanel } from '../ui/youPanel';
 import { Sound } from '../audio/sound';
 import { wakeBrain, workerBrain } from '../bots/brain';
 import type { Level } from '../bots/level';
+import type { AvatarLook } from '../characters/look';
 import { AimState } from '../input/aim';
 import { Controls } from '../input/controls';
+import { loadName, saveName } from '../net/store';
 import { playShot, type ShotOutcome } from '../physics/shot';
 import type { Ball, Shot } from '../physics/types';
 import type { Station } from '../render/station';
 import type { Board } from '../render/textures';
 import { View } from '../render/view';
 import { AimGuide } from './aimGuide';
+import { ballOn, practiceBallOn } from './ballOn';
 import type { Action, Ask, Play, Snapshot } from './matchCore';
 import { localMatch, MatchSession } from './matchSession';
 import { PracticeSession } from './practice';
@@ -54,8 +58,8 @@ import { restPull, ShotPlayer, type Motion, type Point } from './shotPlayer';
 import { breakAfter, clearAll, loadStats, noStats, record, saveStats, type Stats } from './stats';
 import { TablePointer } from './tablePointer';
 import { uiSound, type UiSound } from './uiSounds';
+import { loadYou, saveYou } from './you';
 
-const POWER_PER_NOTCH = 0.04;
 const DEGREES_PER_NOTCH = 3;
 const CHALK_TIME = 0.7;
 /** Longest step for cameras and keys, and for shots, which only skip ahead in a recording. */
@@ -216,7 +220,6 @@ export class App {
       { class: 'table' },
       this.badges.el,
       this.messages.banner,
-      this.hud.powerEl,
       this.decisions.el,
       h(
         'div',
@@ -302,19 +305,25 @@ export class App {
       },
       pick: () => {
         const { setup } = this;
-        const picker = new Picker(setup, this.settings.aimHelp, {
-          change: (c) => saveSetup((this.setup = c)),
-          aimHelp: (aimHelp) => change({ aimHelp }),
-          start: () => this.startMatch(),
-          online: () => {
-            const { game, bestOf, reds } = this.setup;
-            this.room.wanted = { game, bestOf, reds };
-            this.screens.show('online', 'pick');
+        const you = { look: loadYou(), name: loadName() };
+        const picker = new Picker(
+          setup,
+          { aimHelp: this.settings.aimHelp, you },
+          {
+            you: () => this.screens.show('you', 'pick'),
+            change: (c) => saveSetup((this.setup = c)),
+            aimHelp: (aimHelp) => change({ aimHelp }),
+            start: () => this.startMatch(),
+            online: () => {
+              const { game, bestOf, reds } = this.setup;
+              this.room.wanted = { game, bestOf, reds };
+              this.screens.show('online', 'pick');
+            },
+            practise: () => this.startPractice(),
+            back: done,
+            sound: (kind) => this.play(kind),
           },
-          practise: () => this.startPractice(),
-          back: done,
-          sound: (kind) => this.play(kind),
-        });
+        );
         return picker.el;
       },
       online: () => this.room.joinScreen(),
@@ -322,6 +331,7 @@ export class App {
       jukebox: () => jukeboxPanel(this.settings, (s) => this.changeAndRedraw(s, 'jukebox'), done),
       stats: () => this.bookScreen(),
       cue: () => cuePanel(this.settings.cue, (cue) => this.changeAndRedraw({ cue }, 'cue'), done),
+      you: () => youPanel(loadYou(), loadName(), { show: saveYou, name: saveName, done }),
       settings: () => settingsPanel(this.settings, change, done),
       help: () =>
         helpPanel(this.game, (game) => this.screens.showRules(game, undefined, 'help'), done),
@@ -333,11 +343,17 @@ export class App {
   private makeControls(): Controls {
     return new Controls(this.canvas, {
       enabled: () => this.playing && !this.screens.screen,
-      aim: (px, fine) =>
-        this.edit(() =>
-          this.aim.turn(px, this.settings.sensitivity, fine, this.settings.fineFactor),
-        ),
-      power: (n) => this.edit(() => this.aim.addPower(n * POWER_PER_NOTCH)),
+      lining: () =>
+        this.player.resting && !this.pointer.held && (!this.match || this.match.canPlay),
+      aimSpeed: () => this.settings.aimSpeed,
+      fineFactor: () => this.settings.fineFactor,
+      aim: (degrees) => this.edit(() => this.aim.turn(degrees)),
+      power: (change, fine) =>
+        this.edit(() => {
+          this.aim.addPower(change);
+          this.hud.precise = fine;
+        }),
+      powerRests: () => this.edit(() => this.aim.roundPower()),
       elevation: (n) => this.edit(() => this.aim.raise(n * DEGREES_PER_NOTCH)),
       tip: (dx, dy) =>
         this.edit(() => this.aim.setTip(this.aim.side + dx / 90, this.aim.top - dy / 90)),
@@ -453,7 +469,11 @@ export class App {
         ? this.setup.game
         : screen === 'lobby'
           ? 'online'
-          : screen === 'settings' || screen === 'help' || screen === 'rules' || screen === 'pause'
+          : screen === 'you' ||
+              screen === 'settings' ||
+              screen === 'help' ||
+              screen === 'rules' ||
+              screen === 'pause'
             ? undefined
             : screen;
     if (!station || station === this.station) return;
@@ -776,7 +796,7 @@ export class App {
       case 'KeyR':
         this.edit(() => this.aim.reset());
         return true;
-      case 'KeyS':
+      case 'KeyF':
         this.edit(() => this.match?.toggleSafety());
         return true;
       case 'KeyV':
@@ -873,7 +893,7 @@ export class App {
       }
     }
     if (this.aim.power <= 0) {
-      this.messages.say('Scroll up to add power');
+      this.messages.say('Hold W or scroll up for power');
       return;
     }
     const { x, y } = this.session.ball(0)!;
@@ -919,7 +939,7 @@ export class App {
     const passed = Math.max(0, (now - this.last) / 1000);
     const dt = Math.min(LONGEST_STEP, passed);
     this.last = now;
-    this.controls.update(dt);
+    this.controls.update();
     this.readInbox();
 
     const other = this.otherAim(dt);
@@ -985,6 +1005,7 @@ export class App {
     view.cue.setChalk(session.chalk);
     view.setBoard(this.board);
     if (this.playing) this.refreshTable(aiming);
+    this.markBallOn(aiming);
     Object.assign(document.body.dataset, {
       phase: this.player.phase.name,
       aim: aim.angle.toFixed(6),
@@ -1007,11 +1028,35 @@ export class App {
     } else this.guide.clear(called.pocket);
   }
 
+  /** Shows which ball has to be hit, on the cloth and in words, when there is only one. */
+  private markBallOn(aiming: boolean): void {
+    const { match, session, practice } = this;
+    const { table, balls } = session;
+    const shown = this.playing && aiming && !this.editing && !this.asking;
+    const id = !shown
+      ? undefined
+      : match
+        ? ballOn(match.state, match.call)
+        : practiceBallOn(practice.rack, balls);
+    const mine = !match || match.canPlay;
+    const still = this.settings.reducedMotion;
+    this.guide.markOn(id === undefined ? undefined : { id, table, balls, calm: !mine, still });
+    this.actions.showBallOn(table.spec.kind, id, mine);
+  }
+
+  /** The player's own person, on their seat. With several people at one screen nobody is "you". */
+  private get looks(): (AvatarLook | undefined)[] {
+    const { match } = this;
+    if (match?.mine.length !== 1) return [];
+    const [seat] = match.mine;
+    return match.names.map((_, i) => (i === seat ? loadYou() : undefined));
+  }
+
   private refreshTable(aiming: boolean): void {
     const { match } = this;
     if (match) {
       this.actions.updateMatch(match, !aiming);
-      this.badges.update(match, this.levels);
+      this.badges.update(match, this.levels, this.looks);
     } else {
       this.actions.updatePractice(this.practice, this.editing, !aiming, this.settings.aimHelp);
       this.badges.practice(

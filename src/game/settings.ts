@@ -1,4 +1,5 @@
 import { RECORDS, type RecordId } from '../audio/records';
+import { clamp } from '../physics/dmath';
 import type { Game } from '../rules/types';
 import {
   BUTTS,
@@ -82,9 +83,9 @@ export const HOUSE_CUES: readonly (readonly [string, CueDesign])[] = [
 ];
 
 export interface Settings {
-  /** Degrees of aim per pixel of mouse travel. */
-  sensitivity: number;
-  /** How many times slower the aim turns while Shift is held. */
+  /** Degrees per second that the aim turns while a key is held. */
+  aimSpeed: number;
+  /** How many times finer aim and power move while Shift is held. */
   fineFactor: number;
   aimHelp: AimHelp;
   quality: Quality;
@@ -104,7 +105,7 @@ export interface Settings {
 }
 
 export const DEFAULTS: Settings = {
-  sensitivity: 0.12,
+  aimSpeed: 45,
   fineFactor: 8,
   aimHelp: 3,
   quality: 'medium',
@@ -121,8 +122,8 @@ export const DEFAULTS: Settings = {
 };
 
 export const LIMITS = {
-  sensitivity: [0.03, 0.4],
-  fineFactor: [2, 20],
+  aimSpeed: [15, 120],
+  fineFactor: [4, 20],
   music: [0, 1],
   effects: [0, 1],
 } as const;
@@ -130,6 +131,21 @@ const KEY = 'last-frame.settings';
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === 'number' && v >= lo && v <= hi;
+
+/** Older versions turned the aim with the mouse, in degrees per pixel, and allowed a factor of 2. */
+function parseAim(r: Record<string, unknown>): Pick<Settings, 'aimSpeed' | 'fineFactor'> {
+  const { aimSpeed, sensitivity, fineFactor } = r;
+  const [slow, fast] = LIMITS.aimSpeed;
+  const old = inRange(sensitivity, [0.03, 0.4])
+    ? clamp(Math.round((DEFAULTS.aimSpeed * sensitivity) / 0.12 / 5) * 5, slow, fast)
+    : DEFAULTS.aimSpeed;
+  return {
+    aimSpeed: inRange(aimSpeed, LIMITS.aimSpeed) ? aimSpeed : old,
+    fineFactor: inRange(fineFactor, [2, 20])
+      ? Math.max(LIMITS.fineFactor[0], fineFactor)
+      : DEFAULTS.fineFactor,
+  };
+}
 
 /** What the three cues of older versions look like now. */
 const OLD_CUES: Record<string, CueDesign> = {
@@ -180,8 +196,7 @@ export function parseSettings(text: string | null): Settings {
   }
   if (typeof raw !== 'object' || raw === null) return s;
   const r = raw as Record<string, unknown>;
-  if (inRange(r.sensitivity, LIMITS.sensitivity)) s.sensitivity = r.sensitivity;
-  if (inRange(r.fineFactor, LIMITS.fineFactor)) s.fineFactor = r.fineFactor;
+  Object.assign(s, parseAim(r));
   if ([1, 2, 3, 4, 5].includes(r.aimHelp as number)) s.aimHelp = r.aimHelp as AimHelp;
   if (['low', 'medium', 'high'].includes(r.quality as string)) s.quality = r.quality as Quality;
   if (typeof r.cloth === 'string' && Object.hasOwn(CLOTHS, r.cloth)) s.cloth = r.cloth as Cloth;

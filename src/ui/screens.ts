@@ -10,6 +10,7 @@ export type Screen =
   | 'jukebox'
   | 'stats'
   | 'cue'
+  | 'you'
   | 'settings'
   | 'help'
   | 'rules'

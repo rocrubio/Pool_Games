@@ -1,8 +1,9 @@
-import { LEVELS } from '../bots/level';
+import { LEVELS, type Level } from '../bots/level';
+import type { AvatarLook } from '../characters/look';
 import type { AimHelp } from '../game/settings';
 import type { Game } from '../rules/types';
-import { h, segmented } from './dom';
-import { character, face, stars } from './face';
+import { h, segmented, sure } from './dom';
+import { character, difficulty, difficultyName, face, personFace } from './face';
 import {
   AIM_LEVELS,
   botsIn,
@@ -22,7 +23,27 @@ const LINES: Record<Game, string> = {
   cutthroat: 'Five balls each. The last one with a ball left wins.',
 };
 
+/** A game that was left and can go on. */
+export interface KeptGame {
+  names: readonly string[];
+  /** Frames won by each side, or the score as it should be read. */
+  score: readonly number[] | string;
+}
+
+export interface PickerState {
+  aimHelp: AimHelp;
+  /** The player's own person. */
+  you: { look: AvatarLook; name: string };
+  /** The game that was left at this table, if there is one. */
+  kept?: KeptGame | undefined;
+}
+
 export interface PickerActions {
+  /** Goes on with the kept game, or throws it away. */
+  resume?(): void;
+  drop?(): void;
+  /** Opens the mirror. */
+  you(): void;
   change(c: SetupChoice): void;
   aimHelp(level: AimHelp): void;
   start(): void;
@@ -34,8 +55,11 @@ export interface PickerActions {
 
 const two = (c: SetupChoice): boolean => playersIn(c) === 2;
 
-const seatTitle = (c: SetupChoice, i: number): string =>
-  c.game !== 'cutthroat' && playersIn(c) === 4 && i === 2 ? 'Partner' : 'Opponent';
+/** With four at the table, seat 2 plays on our side. */
+const withUs = (c: SetupChoice, i: number): boolean => playersIn(c) === 4 && i === 2;
+
+const question = (c: SetupChoice, seat: number): string =>
+  withUs(c, seat) ? 'Who do you want on your side?' : 'Who do you want to play against?';
 
 /** Choosing a game and who to play. It lies on the cloth of its table. */
 export class Picker {
@@ -46,7 +70,7 @@ export class Picker {
 
   constructor(
     private c: SetupChoice,
-    private readonly aimHelp: AimHelp,
+    private readonly state: PickerState,
     private readonly on: PickerActions,
   ) {
     this.el = h(
@@ -77,25 +101,26 @@ export class Picker {
       h(
         'header',
         {},
-        h('h1', {}, gameName(c.game)),
-        h('em', {}, LINES[c.game]),
-        ...(c.same || two(c) ? [] : [this.seats()]),
+        h('p', {}, h('b', {}, gameName(c.game)), ' ', h('em', {}, LINES[c.game])),
+        h('h1', {}, c.same ? 'Who is playing?' : question(c, this.seat)),
       ),
-      c.same ? this.plates() : this.cards(),
+      ...this.goOn(),
+      ...(c.same ? [this.plates()] : [...(two(c) ? [] : [this.seats()]), this.cards()]),
       h(
         'div',
         { class: 'ways' },
+        h('span', {}, 'Or'),
         this.way(
           c.same ? 'The regulars' : 'Same screen',
-          c.same ? 'Pick someone from the club' : 'Take turns at this computer',
+          c.same ? 'play someone from the club' : 'take turns at this computer',
           () => {
             this.set({ ...c, same: !c.same });
             on.sound('card');
             this.focus();
           },
         ),
-        this.way('Play online', 'Send a friend the link', on.online),
-        this.way('Practise', 'On your own, move any ball', on.practise),
+        this.way('Play online', 'send a friend the link', on.online),
+        this.way('Practise', 'on your own', on.practise),
       ),
       h(
         'div',
@@ -109,6 +134,28 @@ export class Picker {
 
   private way(title: string, text: string, f: () => void): HTMLElement {
     return h('button', { click: f }, h('b', {}, title), ' ', h('em', {}, text));
+  }
+
+  /** The game that was left here comes first. */
+  private goOn(): HTMLElement[] {
+    const { kept } = this.state;
+    const { resume, drop } = this.on;
+    if (!kept || !resume) return [];
+    const score = typeof kept.score === 'string' ? kept.score : kept.score.join('–');
+    return [
+      h(
+        'div',
+        { class: 'kept' },
+        h(
+          'button',
+          { class: 'gold', click: resume },
+          h('b', {}, 'Go on with your game'),
+          ' ',
+          h('span', {}, `${kept.names.join(' against ')}${score ? `, ${score}` : ''}`),
+        ),
+        ...(drop ? [sure('Throw it away', 'Really throw it away?', drop, 'quiet')] : []),
+      ),
+    ];
   }
 
   private options(): HTMLElement[] {
@@ -149,93 +196,124 @@ export class Picker {
             ),
           ]
         : []),
-      option('Aim help', segmented('Aim help', AIM_LEVELS, this.aimHelp, this.on.aimHelp)),
+      option('Aim help', segmented('Aim help', AIM_LEVELS, this.state.aimHelp, this.on.aimHelp)),
     ];
   }
 
   // --- the regulars -----------------------------------------------------------------------
 
+  /** You on one side, the people to choose from on the other. */
   private cards(): HTMLElement {
     const bots = botsIn(this.c);
     const chosen = bots[this.seat];
-    const alone = two(this.c);
     return h(
       'div',
-      { class: 'cards', role: 'radiogroup', 'aria-label': 'Who to play' },
-      ...LEVELS.map((level) => {
-        const { name, line, stars: n } = character(level);
-        const at = bots.indexOf(level);
-        return h(
-          'button',
-          {
-            class: at > 0 ? 'card seated' : 'card',
-            role: 'radio',
-            'aria-checked': String(level === chosen),
-            tabindex: level === (chosen ?? LEVELS[0]) ? 0 : -1,
-            'aria-label': name,
-            click: () => this.pick(level),
-          },
-          face(level),
-          h('b', {}, name),
-          stars(n),
-          h('p', {}, line),
-          ...(at > 0 && !alone ? [h('span', { class: 'seat-mark' }, seatTitle(this.c, at))] : []),
-        );
-      }),
+      { class: 'match-up' },
+      this.own(),
+      h('span', { class: 'against' }, withUs(this.c, this.seat) ? 'with' : 'against'),
+      h(
+        'div',
+        { class: 'cards', role: 'radiogroup', 'aria-label': question(this.c, this.seat) },
+        ...LEVELS.map((level) => this.card(level, bots.indexOf(level), chosen)),
+      ),
     );
   }
 
-  private pick(level: (typeof LEVELS)[number], move = true): void {
+  private own(): HTMLElement {
+    const { look, name } = this.state.you;
+    return h(
+      'section',
+      { class: 'own', 'aria-label': 'You' },
+      personFace(look, name || 'You'),
+      h('b', {}, 'You'),
+      ...(name ? [h('span', {}, name)] : []),
+      h('button', { click: this.on.you }, 'Change your look'),
+    );
+  }
+
+  private card(level: Level, at: number, chosen: Level | undefined): HTMLElement {
+    const { name, line } = character(level);
+    const mark = withUs(this.c, at) ? 'With you' : 'Against you';
+    return h(
+      'button',
+      {
+        class: `card${at > 0 ? ' seated' : ''}${withUs(this.c, at) ? ' ours' : ''}`,
+        role: 'radio',
+        'aria-checked': String(level === chosen),
+        tabindex: level === (chosen ?? LEVELS[0]) ? 0 : -1,
+        'aria-label': `${name}, ${difficultyName(level)}`,
+        'data-level': level,
+        click: () => this.pick(level),
+      },
+      face(level),
+      h('b', {}, name),
+      difficulty(level),
+      h('p', {}, line),
+      ...(at > 0 && !two(this.c) ? [h('span', { class: 'seat-mark' }, mark)] : []),
+    );
+  }
+
+  private pick(level: Level, move = true): void {
     this.set(seatBot(this.c, this.seat, level));
     this.on.sound('card');
-    const card = this.body.querySelector<HTMLElement>('.card[aria-checked=true]');
     // On a table for more, the next card goes to the next seat.
     if (move && !two(this.c)) {
       this.seat = (this.seat % (playersIn(this.c) - 1)) + 1;
       this.draw();
     }
-    (this.body.querySelector<HTMLElement>(`.card[aria-label=${card?.ariaLabel}]`) ?? card)?.focus({
-      preventScroll: true,
-    });
+    this.body
+      .querySelector<HTMLElement>(`.card[data-level=${level}]`)
+      ?.focus({ preventScroll: true });
   }
 
   /** Who sits where, when more than one other person plays. */
   private seats(): HTMLElement {
     const { c } = this;
+    const { look, name } = this.state.you;
+    const chip = (i: number): HTMLElement => this.seatChip(i, botsIn(c)[i]);
+    const you = h(
+      'span',
+      { class: 'seat you' },
+      personFace(look, name || 'You'),
+      h('b', {}, 'You'),
+    );
+    const four = playersIn(c) === 4;
     return h(
       'div',
-      { class: 'seat-chips' },
-      ...botsIn(c).flatMap((level, i) => {
-        if (i === 0) return [];
-        const name = level ? character(level).name : c.names[i]!;
-        return [
-          h(
-            'button',
-            {
-              'aria-pressed': String(i === this.seat),
-              'aria-label': `${seatTitle(c, i)}: ${name}`,
-              click: () => {
-                this.seat = i;
-                this.draw();
-              },
-            },
-            h('small', {}, seatTitle(c, i)),
-            h('b', {}, name),
-          ),
-        ];
-      }),
+      { class: 'line-up' },
+      h('div', { class: 'team ours' }, you, ...(four ? [h('i', {}, '&'), chip(2)] : [])),
+      h('span', { class: 'against' }, 'against'),
+      h('div', { class: 'team' }, chip(1), h('i', {}, four ? '&' : 'and'), chip(four ? 3 : 2)),
       h(
         'button',
         {
-          class: 'person',
+          class: 'person quiet',
           'aria-pressed': String(!c.bots[this.seat]),
           click: () => {
             this.set(seatBot(this.c, this.seat, undefined));
             this.on.sound('select');
           },
         },
-        'A person here',
+        'A friend at this computer',
       ),
+    );
+  }
+
+  private seatChip(i: number, level: Level | undefined): HTMLElement {
+    const name = level ? character(level).name : this.c.names[i]!;
+    return h(
+      'button',
+      {
+        class: 'seat',
+        'aria-pressed': String(i === this.seat),
+        'aria-label': `${withUs(this.c, i) ? 'On your side' : 'Against you'}: ${name}`,
+        click: () => {
+          this.seat = i;
+          this.draw();
+        },
+      },
+      ...(level ? [face(level)] : []),
+      h('b', {}, name),
     );
   }
 

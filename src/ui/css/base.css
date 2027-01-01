@@ -1,12 +1,19 @@
 :root {
   --ink: #12070a;
-  --wine: #2a0b10;
-  --wine-light: #451720;
+  /* Bottle green for everything that lies over the room. */
+  --panel: #16302b;
+  --panel-deep: #0b1a18;
+  --panel-light: #21463f;
+  --leather: #1d5a4a;
   --brass: #c9974e;
   --gold: #ffcf86;
   --cream: #ffe9c7;
-  --rose: #c4a798;
-  --danger: #ff7a5e;
+  /* Quieter text: 4.5:1 and more on every panel. */
+  --muted: #b9c6b5;
+  --rose: var(--muted);
+  /* Text on cream, brass and gold. */
+  --on-light: #10211d;
+  --danger: #ff8a6e;
   --line: rgb(201 151 78 / 38%);
   --display: 'Abril Fatface', 'Playfair Display', Georgia, serif;
   --ease: cubic-bezier(0.2, 0.75, 0.25, 1);
@@ -73,7 +80,7 @@ button {
   font: inherit;
   font-weight: 550;
   color: var(--cream);
-  background: linear-gradient(#4a1a23, #2c0d13);
+  background: linear-gradient(#24504a, #132c28);
   border: 1px solid var(--line);
   border-radius: 3px;
   padding: 0.5em 1em;
@@ -89,7 +96,7 @@ button {
 }
 button:hover:not(:disabled) {
   border-color: var(--brass);
-  background-image: linear-gradient(#5b212b, #371118);
+  background-image: linear-gradient(#2f635b, #1a3a35);
 }
 button:active:not(:disabled) {
   transform: translateY(1px);
@@ -98,13 +105,16 @@ button:disabled {
   opacity: 0.45;
   cursor: default;
 }
+button[aria-pressed='true']:hover:not(:disabled) {
+  background-image: none;
+}
 button[aria-pressed='true'] {
-  color: #2a0f0c;
+  color: var(--on-light);
   background: var(--cream);
   border-color: var(--cream);
 }
 button.gold {
-  color: #2a0f0c;
+  color: var(--on-light);
   font-weight: 700;
   background: linear-gradient(#fff3dc, #ffd08a);
   border: 1px solid #fff6e4;
@@ -131,7 +141,7 @@ button.link {
   box-shadow: none;
 }
 button.quiet {
-  color: var(--rose);
+  color: var(--muted);
 }
 button.quiet:hover:not(:disabled) {
   color: var(--cream);
@@ -150,7 +160,7 @@ button.gold:focus-visible {
 input[type='text'] {
   font: inherit;
   color: var(--cream);
-  background: rgb(10 3 5 / 60%);
+  background: rgb(3 12 11 / 60%);
   border: 1px solid var(--line);
   border-radius: 3px;
   padding: 0.5em 0.8em;
@@ -159,7 +169,7 @@ input[type='text'] {
   user-select: text;
 }
 input::placeholder {
-  color: #a08779;
+  color: #9aab9f;
 }
 
 kbd {
@@ -171,7 +181,7 @@ kbd {
     650 0.78em/1.45 'Figtree Variable',
     sans-serif;
   color: var(--cream);
-  background: rgb(18 7 10 / 82%);
+  background: rgb(6 19 17 / 82%);
   border: 1px solid rgb(201 151 78 / 70%);
   border-radius: 3px;
 }
@@ -194,7 +204,7 @@ kbd {
   display: inline-flex;
   width: fit-content;
   max-width: 100%;
-  background: rgb(10 3 5 / 62%);
+  background: rgb(3 12 11 / 62%);
   border-radius: 3px;
   pointer-events: auto;
 }
@@ -216,7 +226,7 @@ kbd {
 .segments span {
   display: block;
   padding: 0.42em 0.85em;
-  color: var(--rose);
+  color: var(--muted);
   border-radius: 3px;
   white-space: nowrap;
   transition:
@@ -227,7 +237,7 @@ kbd {
   color: var(--cream);
 }
 .segments input:checked + span {
-  color: #2a0f0c;
+  color: var(--on-light);
   font-weight: 650;
   background: var(--cream);
 }
@@ -264,7 +274,7 @@ kbd {
 }
 .swatches .none {
   background:
-    linear-gradient(135deg, transparent 47%, var(--danger) 47% 53%, transparent 53%), #1d0a0e;
+    linear-gradient(135deg, transparent 47%, var(--danger) 47% 53%, transparent 53%), #0b1a18;
   border: 1px solid var(--line);
 }
 
@@ -276,7 +286,7 @@ kbd {
 }
 .slider output {
   text-align: right;
-  color: var(--rose);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 input[type='range'] {
@@ -327,9 +337,9 @@ input[type='range']::-moz-range-thumb {
   width: 1.15em;
   height: 1.15em;
   border: 1px solid var(--brass);
-  background: rgb(10 3 5 / 60%);
+  background: rgb(3 12 11 / 60%);
   transform: rotate(45deg) scale(0.86);
-  box-shadow: inset 0 0 0 0.22em rgb(18 7 10);
+  box-shadow: inset 0 0 0 0.22em rgb(6 19 17);
   transition: background-color 0.18s;
 }
 .toggle input:checked + i {
@@ -411,21 +421,61 @@ input[type='range']::-moz-range-thumb {
   object-fit: cover;
   object-position: 50% 14%;
 }
-.stars {
-  display: inline-flex;
-  gap: 0.32em;
-}
-.stars i,
 .frames i {
   width: 0.56em;
   height: 0.56em;
   background: rgb(255 233 199 / 22%);
   transform: rotate(45deg);
 }
-.stars i.lit,
 .frames i.lit {
   background: linear-gradient(135deg, #ffe0a0, #e09a36);
   box-shadow: 0 0 0.5em rgb(255 180 80 / 70%);
+}
+/* How hard someone is to beat. */
+.difficulty {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  width: 100%;
+}
+.difficulty small {
+  grid-column: span 2;
+  font-size: 0.78em;
+  color: var(--muted);
+}
+.difficulty strong {
+  font-weight: 650;
+  line-height: 1.15;
+}
+.difficulty .steps {
+  display: flex;
+  align-items: end;
+  gap: 0.16em;
+  height: 1.15em;
+}
+.steps i {
+  width: 0.3em;
+  height: calc(34% + var(--n) * 16%);
+  border-radius: 1px;
+  background: rgb(255 233 199 / 24%);
+}
+.steps i.lit {
+  background: linear-gradient(#ffe0a0, #e09a36);
+}
+.steps i:nth-child(1) {
+  --n: 0;
+}
+.steps i:nth-child(2) {
+  --n: 1;
+}
+.steps i:nth-child(3) {
+  --n: 2;
+}
+.steps i:nth-child(4) {
+  --n: 3;
+}
+.steps i:nth-child(5) {
+  --n: 4;
 }
 
 /* A ball or a portrait in a brass ring. */
@@ -443,7 +493,7 @@ input[type='range']::-moz-range-thumb {
   height: 100%;
   border-radius: 50%;
   box-shadow:
-    0 0 0 2px #1a0a0d,
+    0 0 0 2px #0a1715,
     0 0 0 3.5px var(--brass);
 }
 .medal > .face {
