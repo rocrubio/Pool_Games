@@ -556,6 +556,7 @@ Suggested build order (each stage playable and tested):
 - All bars work at the same time and independently. Nothing is chosen automatically.
 - **Slide:** a tap moves the bar an exact small step (about 4 mm) at once; held, it speeds up smoothly to a fast slide (wall to wall in about a quarter of a second). Shift makes both about 4 times finer. It stops dead on release, without drifting. Independent of the frame rate, with the time stamps of the keys as in `heldKeys.ts`.
 - **Shoot:** holding swings the players back and up, further the longer it is held (full after about 0.6 s), and while raised far enough the ball passes beneath. Releasing swings them through: the strength follows from how far they were wound up. A tap is a soft touch for passes. After the swing they come back to hanging straight by themselves. The swing forward ends at about 80 to 100°, so a bar can never spin.
+- **Tilt:** Space held while a shoot key goes down tips that bar's players slowly forward instead of winding them up, so that they can hold the ball still under a foot, drag it or let it roll. Letting go of the shoot key or of Space brings them back gently, with no shot and no wind-up until the shoot key is pressed again. Space alone does nothing. It works on several bars at once. With the keys there must be a way to bring a ball from behind the heels to the front of the players.
 - Dragging the mouse looks around, the wheel zooms. Esc pauses. H hides the key hints. T asks for the swap in 2v2.
 - 1v1: all four bars. 2v2: one plays defence (keeper and defence bars), the other attack (midfield and attack bars), with the keys above. Chosen before the match; either partner presses T to ask for a swap, the other T to agree; it happens at the next stop of play (at once if play is stopped). Computer partners always agree.
 
@@ -575,18 +576,19 @@ Extremely realistic physics is the main point of this game. Own engine in `src/f
 - First to 3, 5 or 7 goals; best of 1 or 3 games. Starts on 5 and 1. Sides stay the same.
 - **Goal:** the ball has dropped into the goal box and stays there. If it comes out of the goal again it is no goal and play goes on.
 - **First ball of each game:** rolls in through the hole in the side wall at the middle line with a small random push.
-- **After a goal:** the ball lies still behind the midfield bar of the side that conceded. When the player of that midfield presses its shoot key, it rolls gently to the feet of the middle midfielder. Until one of that side's players has touched it, no one on the other side can touch or stop it and no goal can be scored. That press does not also wind up a shot.
+- **After a goal:** the ball lies still behind the midfield bar of the side that conceded. When the player of that midfield presses its shoot key, it rolls gently to just in front of the middle midfielder, past that player without touching. Until one of that side's players has touched it, no one on the other side can touch or stop it and no goal can be scored. That press does not also wind up a shot.
+- **Breaks:** 1.5 seconds before a ball comes in through the side hole, 4 seconds between two games.
 - **Dead ball:** still for about 3 seconds where no player can reach it, or off the table: it comes in through the side hole again. A ball somebody can reach stays theirs, but after 15 seconds without leaving one bar it is a dead ball too.
 - **Pause:** Esc stops play for everyone, with who did it shown. Any player can go on, after a countdown of 3.
 - Play is stopped: before the first ball, between goal and kick-off, while paused and between games.
 
 ### 16.5 Regulars
 
-The five regulars play either side and either half, also as partners. They use the same bars with the same limits, see only the present ball with a reaction delay, and get better from Tilly to Vesper in reaction, precision, shot strength, passing and blocking. In simulated 1v1 matches to 5 the strongest beats the weakest at least 9 times in 10, each beats the one below more often than not, and every pair produces goals. They wait a natural moment before kicking off.
+The five regulars play either side and either half, also as partners. They use the same bars with the same limits, see only the present ball with a reaction delay, and get better from Tilly to Vesper in reaction, precision, shot strength, passing and blocking. The weakest plays like a real beginner: slow and not precise, but always taking part. In simulated 1v1 matches to 5 the strongest beats the weakest about 8 times in 10, each beats the one below more often than not, and every pair produces goals, with at least two goals for every dead ball. They wait a natural moment before kicking off.
 
 ### 16.6 Modes and network
 
-- Online 1v1 and 2v2, against the regulars, practice (alone, the other side's bars still; a key puts the ball back in the middle).
+- Online 1v1 and 2v2, against the regulars, practice (alone, the other side's bars still; R brings the ball back; it comes in through the side hole then and after a goal).
 - The host runs the physics in real time and sends the state about 30 times a second, compact; goals and stops are sent reliably. Players send the changes of their keys at once, with a number. A guest's own bars move at once on their own screen and are brought together gently with the host; the ball and the other bars are carried forward with the same physics and corrected smoothly, without visible jumps at 100 ms of delay. The host checks sender, bar and values.
 - If the page of the host is hidden or hangs, play pauses. A player who drops pauses the match as in 9.3; a computer player can take over.
 - Kept games keep the score and go on with a fresh ball through the side hole.
