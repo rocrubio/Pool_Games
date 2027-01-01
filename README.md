@@ -83,5 +83,5 @@ npm ci
 npm run dev
 ```
 
-Checks: `npm run typecheck`, `npm run lint`, `npm run test`, `npm run test:e2e`, `npm run build`.
+Checks: `npm run typecheck`, `npm run lint`, `npm run test`, `npm run test:ladder`, `npm run test:e2e`, `npm run build`.
 The end-to-end tests need a browser once: `npx playwright install chromium`.

@@ -16,6 +16,7 @@
     "lint": "eslint . --max-warnings 0 && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
+    "test:ladder": "vitest run --config vitest.ladder.config.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

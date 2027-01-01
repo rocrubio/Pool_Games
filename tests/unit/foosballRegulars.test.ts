@@ -1,33 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { createFoosBot, FoosballMatch, playFoos, thinkFoos } from '../../src/foosball';
-import { play, tally } from './foosballLadderHelp';
+import {
+  createFoosBot,
+  FOOSBALL_SKILL,
+  FoosballMatch,
+  playFoos,
+  thinkFoos,
+} from '../../src/foosball';
 
 const LEVELS = ['easy', 'fair', 'medium', 'strong', 'hard'] as const;
 
+// How the levels compare is measured apart, by `npm run test:ladder`.
 describe('the regulars at foosball', () => {
-  it('each against itself scores two goals or more for every dead ball', () => {
-    for (const level of LEVELS) {
-      const t = tally();
-      play(level, level, 1, t);
-      console.log(level, level, t);
-      expect(t.goals).toBeGreaterThanOrEqual(5);
-      expect(t.goals).toBeGreaterThanOrEqual(2 * t.dead);
+  it('each level is better than the one below in every number of its hand and eye', () => {
+    const skills = LEVELS.map((level) => FOOSBALL_SKILL[level]);
+    for (let i = 1; i < skills.length; i++) {
+      const [worse, better] = [skills[i - 1]!, skills[i]!];
+      for (const key of ['reaction', 'error', 'lapse', 'holdBeyond', 'tapGap'] as const) {
+        expect(better[key], key).toBeLessThan(worse[key]);
+      }
+      for (const key of ['lead', 'foresight'] as const) {
+        expect(better[key], key).toBeGreaterThan(worse[key]);
+      }
+      expect(better.wind[0]).toBeGreaterThan(worse.wind[0]);
+      expect(better.wind[1]).toBeGreaterThan(worse.wind[1]);
     }
-  }, 900_000);
+  });
 
-  it('every other pair produces goals', () => {
-    for (const [a, b] of [
-      ['medium', 'easy'],
-      ['strong', 'easy'],
-      ['strong', 'fair'],
-      ['hard', 'fair'],
-      ['hard', 'medium'],
-    ] as const) {
-      const t = tally();
-      play(a, b, 2, t, 3);
-      expect(t.goals).toBeGreaterThanOrEqual(3);
+  it('the weakest takes part with all four bars, and goals are scored', () => {
+    const match = FoosballMatch.start(
+      { mode: '1v1', goals: 3, games: 1, computer: [true, true] },
+      4,
+    );
+    const bots = [createFoosBot(0, 'easy', 1), createFoosBot(1, 'strong', 2)];
+    const moved = new Set<number>();
+    let goals = 0;
+    while (match.state.phase !== 'over' && match.time < 900) {
+      for (const e of playFoos(match, bots, 0.1)) if (e.type === 'goal') goals++;
+      match.barsOf(0).forEach((i) => {
+        if (match.state.sim.bars[i]!.s !== 0) moved.add(i);
+      });
     }
-  }, 900_000);
+    expect(moved.size).toBe(4);
+    expect(goals).toBeGreaterThanOrEqual(3);
+    expect(match.state.phase).toBe('over');
+  });
 
   it('play a whole 2 against 2 match', () => {
     const match = FoosballMatch.start(

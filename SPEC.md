@@ -65,6 +65,7 @@ Commits use the repo-local git identity already configured (`rocrubio` with the 
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint, zero warnings |
 | `npm run test` | Vitest, single run |
+| `npm run test:ladder` | The long simulated matches that compare the regulars; a CI job of its own |
 | `npm run test:e2e` | Playwright, starts its own servers, including a local PeerJS server so tests do not depend on the public broker |
 
 ### 3.2 Layout

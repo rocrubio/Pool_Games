@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { play, tally } from './foosballLadderHelp';
+import { play, tally } from './help';
 
 describe('the strongest regular against the weakest', () => {
   /*
