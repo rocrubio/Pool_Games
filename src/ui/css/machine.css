@@ -197,6 +197,13 @@
   outline-offset: 3px;
 }
 
+/* The real controls stay on top of the keys, knobs and rockers that are drawn under them. */
+.cab .segments input,
+.cab .swatches input,
+.cab .toggle input {
+  z-index: 1;
+}
+
 /* --- a bank of keys, as on a jukebox -------------------------------------------------------- */
 
 .cab .segments,

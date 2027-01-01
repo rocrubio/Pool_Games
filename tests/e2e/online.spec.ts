@@ -10,7 +10,7 @@ import {
   table,
 } from './club';
 
-test.setTimeout(150_000);
+test.setTimeout(900_000);
 const errors: string[] = [];
 test.beforeEach(() => void (errors.length = 0));
 test.afterEach(async ({ browser }) => {

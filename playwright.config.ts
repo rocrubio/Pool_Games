@@ -5,6 +5,8 @@ const PEER_PORT = '9017';
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
+  // Software rendering takes its time: a screen can be several pictures away.
+  expect: { timeout: 60_000 },
   workers: 1,
   forbidOnly: !!process.env.CI,
   use: {

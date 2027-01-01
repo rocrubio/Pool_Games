@@ -40,6 +40,10 @@ test('aims, fine-aims with Shift, and sets power, spin and elevation', async ({ 
   await page.keyboard.down('a');
   await page.waitForTimeout(700);
   await page.keyboard.up('a');
+  // The last of the turn is applied with the next picture.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
   const held = await aim(page);
   expect(held - before).toBeGreaterThan(0.01);
   await page.mouse.move(900, 300);

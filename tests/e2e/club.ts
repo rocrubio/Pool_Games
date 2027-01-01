@@ -40,23 +40,35 @@ const named = (page: Page, name: PlaceName): Promise<boolean> =>
       name,
     );
 
-/** Where on the screen the name tag of a place comes up, looking the way one looks now. */
+/**
+ * Where on the screen the name tag of a place comes up, looking the way one looks now. The sweep
+ * runs in the page, one pointer move after another: the software renderer takes a whole frame
+ * for each move of the real mouse. What is found is then pointed at with the mouse.
+ */
 async function spot(page: Page, name: PlaceName): Promise<[number, number] | undefined> {
-  const { width, height } = page.viewportSize()!;
-  // Rows from the middle outwards: that is where the things of the room are.
-  for (const fy of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.9]) {
-    for (let fx = 0.06; fx < 0.96; fx += 0.06) {
-      const [x, y] = [Math.round(width * fx), Math.round(height * fy)];
-      await page.mouse.move(x, y);
-      if (!(await named(page, name))) continue;
-      // The view may still be on its way back from somewhere: look again once it has stood.
-      await page.waitForTimeout(500);
-      await page.mouse.move(x + 1, y);
-      await page.mouse.move(x, y);
-      if (await named(page, name)) return [x, y];
+  const found = await page.evaluate((wanted) => {
+    const view = document.querySelector('#view')!;
+    const tag = document.querySelector<HTMLElement>('.place-tag')!;
+    // Rows from the middle outwards: that is where the things of the room are.
+    for (const fy of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.9]) {
+      for (let fx = 0.04; fx < 0.97; fx += 0.04) {
+        const [x, y] = [Math.round(innerWidth * fx), Math.round(innerHeight * fy)];
+        if (document.elementFromPoint(x, y) !== view) continue;
+        view.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y }));
+        if (!tag.hidden && tag.querySelector('b')?.textContent === wanted) {
+          return [x, y] as const;
+        }
+      }
     }
-  }
-  return undefined;
+    return undefined;
+  }, name);
+  if (!found) return undefined;
+  const [x, y] = found;
+  // The view may still be on its way back from somewhere: look again once it has stood.
+  await page.waitForTimeout(700);
+  await page.mouse.move(x + 1, y);
+  await page.mouse.move(x, y);
+  return (await named(page, name)) ? [x, y] : undefined;
 }
 
 /** Turns the view by dragging across the room, about a quarter turn. */
@@ -77,7 +89,7 @@ async function walk(page: Page): Promise<void> {
 
 /** Looks for a thing in the room, turning and walking if need be, and points at it. */
 export async function find(page: Page, name: PlaceName): Promise<[number, number]> {
-  await expect(page.locator('.hub')).toBeVisible();
+  await expect(page.locator('.hub')).toBeVisible({ timeout: 40_000 });
   await expect(page.locator('body')).toHaveAttribute('data-room', 'ready', { timeout: 40_000 });
   // The sign of the opening lies over the room for a moment.
   await expect(page.locator('#opening')).toHaveCount(0, { timeout: 40_000 });
@@ -91,10 +103,31 @@ export async function find(page: Page, name: PlaceName): Promise<[number, number
   throw new Error(`Nothing called ${name} to be seen in the club`);
 }
 
+/** What opens at each place. */
+const OPENS: Record<PlaceName, RegExp> = {
+  '8-ball': /^New game: 8-ball$/,
+  '9-ball': /^New game: (9-ball|Cutthroat)$/,
+  Snooker: /^New game: Snooker$/,
+  'The phone': /^(Play online|Lobby)$/,
+  Jukebox: /^Jukebox$/,
+  'House book': /^House book$/,
+  'Your cue': /^Your cue$/,
+  'The bar': /^The bar$/,
+  You: /^You$/,
+  'Notice board': /^Notice board$/,
+};
+
 /** Goes somewhere as a player does: finds it and clicks it once its name shows. */
 export async function go(page: Page, name: PlaceName): Promise<void> {
-  await page.mouse.click(...(await find(page, name)));
-  await expect(page.locator('.hub')).toHaveCount(0);
+  const there = page.getByRole('region', { name: OPENS[name] }).first();
+  // A view that was still moving can put something else under the click: step back and again.
+  for (let tries = 0; ; tries++) {
+    await page.mouse.click(...(await find(page, name)));
+    await expect(page.locator('.hub')).toHaveCount(0);
+    if (tries === 2 || (await there.isVisible())) break;
+    await home(page);
+  }
+  await expect(there).toBeVisible();
 }
 
 /** Back to walking about, one step at a time. */
@@ -141,7 +174,7 @@ export async function concede(page: Page): Promise<void> {
 
 // --- friends: each in a browser of their own ----------------------------------------------
 
-export const LONG = { timeout: 40_000 };
+export const LONG = { timeout: 120_000 };
 
 /** A separate browser profile, like a friend on another computer. */
 export async function person(
@@ -175,7 +208,7 @@ export async function create(
   await go(host, 'The phone');
   await host.getByLabel('Your name').fill(name);
   await host.getByRole('button', { name: 'Create a room' }).click();
-  await expect(host.locator('#code')).toHaveText(/^[A-Z0-9]{6}$/);
+  await expect(host.locator('#code')).toHaveText(/^[A-Z0-9]{6}$/, LONG);
   await expect(host.locator('#room-status')).toHaveCount(0, LONG);
   return { host, code: (await host.locator('#code').textContent())! };
 }
@@ -229,7 +262,22 @@ export async function shot(pages: Page[], power = 1): Promise<Page> {
   return shooter!;
 }
 
-/** Everyone who has a seat presses "I'm ready". */
+/**
+ * Everyone who has a seat presses "I'm ready", until the game is on. A press made before the latest
+ * news has arrived does not count, and the button then comes back.
+ */
 export async function allReady(pages: Page[]): Promise<void> {
   for (const p of pages) await p.getByRole('button', { name: "I'm ready" }).click(LONG);
+  await expect
+    .poll(async () => {
+      let waiting = false;
+      for (const p of pages) {
+        if (!(await p.locator('.lobby').isVisible())) continue;
+        waiting = true;
+        const again = p.getByRole('button', { name: "I'm ready" });
+        if (await again.isVisible()) await again.click({ timeout: 5000 }).catch(() => undefined);
+      }
+      return waiting;
+    }, LONG)
+    .toBe(false);
 }

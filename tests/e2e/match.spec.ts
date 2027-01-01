@@ -2,8 +2,10 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { allReady, concede, create, inStep, join, LONG, phase, shot } from './club';
 
 // Two people who press the keys are needed, so each test is a room with friends in it.
-test.setTimeout(240_000);
-const SIZE = { width: 1280, height: 720 };
+test.setTimeout(900_000);
+// Small windows draw faster; only the test that clicks pockets needs the large one.
+const SIZE = { width: 960, height: 560 };
+const LARGE = { width: 1280, height: 720 };
 
 const errors: string[] = [];
 test.beforeEach(() => void (errors.length = 0));
@@ -13,18 +15,28 @@ test.afterEach(async ({ browser }) => {
 });
 
 /** A room with everyone in it and the game chosen, not yet started. */
-async function friends(browser: Browser, names: string[], game: string): Promise<Page[]> {
+async function friends(
+  browser: Browser,
+  names: string[],
+  game: string,
+  size = SIZE,
+): Promise<Page[]> {
   const [first, ...rest] = names;
-  const { host, code } = await create(browser, errors, first!, SIZE);
+  const { host, code } = await create(browser, errors, first!, size);
   const pages = [host];
   for (const name of rest) {
-    const p = await join(browser, errors, code, name, true, SIZE);
+    const p = await join(browser, errors, code, name, true, size);
     await expect(p.locator('#code')).toHaveText(code, LONG);
     pages.push(p);
   }
   // The third of cutthroat has to sit down.
   for (const p of pages.slice(2)) await p.getByRole('button', { name: 'Sit here' }).first().click();
   await host.getByRole('radio', { name: game, exact: true }).check();
+  // A "ready" pressed before the latest news has arrived does not count.
+  for (const p of pages) {
+    await expect(p.getByRole('radio', { name: game, exact: true })).toBeChecked(LONG);
+    for (const name of names) await expect(p.locator('.lobby')).toContainText(name, LONG);
+  }
   return pages;
 }
 
@@ -33,11 +45,18 @@ const start = async (pages: Page[]): Promise<void> => {
   await inStep(pages);
 };
 
+/** The one whose turn it is, once the news has reached that browser. */
 const mine = async (pages: Page[]): Promise<Page> => {
-  for (const p of pages) {
-    if ((await p.locator('body').getAttribute('data-turn')) === 'mine') return p;
-  }
-  throw new Error('nobody is at the table');
+  let found: Page | undefined;
+  await expect
+    .poll(async () => {
+      for (const p of pages) {
+        if ((await p.locator('body').getAttribute('data-turn')) === 'mine') found = p;
+      }
+      return !!found;
+    }, LONG)
+    .toBe(true);
+  return found!;
 };
 
 test('9-ball: fouls, Why? link, warning, three fouls and a rematch', async ({ browser }) => {
@@ -66,7 +85,7 @@ test('9-ball: fouls, Why? link, warning, three fouls and a rematch', async ({ br
 });
 
 test('8-ball: break options, calling a ball and pocket, safety, concede', async ({ browser }) => {
-  const pages = await friends(browser, ['Ann', 'Bo'], '8-ball');
+  const pages = await friends(browser, ['Ann', 'Bo'], '8-ball', LARGE);
   await start(pages);
   const breaker = await shot(pages);
   const page = pages.find((p) => p !== breaker)!;
@@ -92,7 +111,7 @@ test('8-ball: break options, calling a ball and pocket, safety, concede', async 
     Array.from({ length: (to - from) / 6 }, (_, i) => from + i * 6);
   // Aims past the balls, or the game would fill in the pocket by itself.
   await page.keyboard.down('d');
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(600);
   await page.keyboard.up('d');
   await expect(page.locator('#call')).toHaveText('Call: click a ball');
   const x = await sweep(range(820, 940), 350);

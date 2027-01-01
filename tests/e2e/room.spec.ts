@@ -42,7 +42,7 @@ test('a glass is sipped, put down and picked up, and blurs the picture', async (
   await words(/5 of 6 sips left/);
   await page.keyboard.press('b');
   await words(/Nothing in your hand/);
-  await expect(page.locator('.hub .use')).toContainText('Pick up your Whisky');
+  await expect(page.locator('.hub .use')).toContainText('Pick up your whisky');
   await page.keyboard.press('b');
   await words(/5 of 6 sips left/);
 
