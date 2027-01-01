@@ -127,6 +127,9 @@ export const FOOSBALL_SKILL: Record<Level, Skill> = {
   },
 };
 
+/** After this long on one bar even the weakest sees that the ball is stuck, seconds. */
+const STUCK = 5;
+
 /** How often a regular looks and acts, seconds. */
 const THINK = 0.01;
 
@@ -152,6 +155,11 @@ interface Hand {
   behind: number;
   /** The winding times still to be tried, and the best so far. */
   plan?: { left: number[]; wind: number; score: number };
+  /**
+   * Fetching a ball from behind the feet: slid aside by `aside`, then wound up for `wind` seconds
+   * and more, slid back and let go.
+   */
+  trick?: { aside: number; wind: number; down: boolean; at: number; until: number };
   /** Not minding this bar for the moment. */
   away: boolean;
 }
@@ -318,13 +326,16 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
       y = role === KEEPER ? cover : cover + (ballY > 0 ? -0.035 : 0.035);
     }
     // The keeper leaves its goal only for a ball at its feet well to one side.
-    if (role === KEEPER && (Math.abs(rel) > RULES.reach || Math.abs(ballY) < 0.13)) {
+    const stuck = inPlay && s.holder === i && s.heldFor > STUCK && moving < 0.3;
+    if (role === KEEPER && !stuck && (Math.abs(rel) > RULES.reach || Math.abs(ballY) < 0.13)) {
       y += (clamp(y, GOAL.width / 2 - 0.035) - y) * skill.guard;
     }
 
     const striking = inPlay && rel > 0.006 && rel < 0.064 && moving < 1.2;
     const offset = isBehind(rel) ? 0.02 * (ballY > 0 ? 1 : -1) : 0;
-    const wanted = y - offset + bot.drift[role]!;
+    let wanted = stuck ? ballY : y - offset + bot.drift[role]!;
+    const { trick } = h;
+    if (trick) wanted = trick.down && now >= trick.at ? ballY : ballY + trick.aside;
 
     // The player that has least far to go.
     let target = bar.s;
@@ -334,7 +345,7 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
       const miss = Math.abs(wanted - o - t) * 10 + Math.abs(t - bar.s);
       if (miss < far) [far, target] = [miss, t];
     }
-    const err = h.away ? 0 : target - bar.s;
+    const err = h.away && !stuck && !trick ? 0 : target - bar.s;
 
     // The slide keys.
     const press = (way: number): 'up' | 'down' => (way * dir > 0 ? 'up' : 'down');
@@ -369,6 +380,28 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
       );
     });
 
+    if (trick) {
+      const still = s.holder === i && moving < 0.6 && now < trick.until;
+      const there = !h.key && Math.abs(err) < 0.012;
+      if (!trick.down) {
+        if (!still) h.trick = undefined;
+        else if (there) {
+          trick.down = true;
+          trick.at = now + trick.wind;
+          send(role, 'shoot', true);
+        }
+      } else if (!still || (there && now >= trick.at)) {
+        send(role, 'shoot', false);
+        h.trick = undefined;
+        h.ready = h.behind = 0;
+      }
+      continue;
+    }
+    if (stuck && isBehind(rel) && !h.why && !h.plan) {
+      const aside = (random(bot) < 0.5 ? -1 : 1) * (0.04 + 0.02 * random(bot));
+      h.trick = { aside, wind: 0.06 + 0.2 * random(bot), down: false, at: 0, until: now + 3 };
+      continue;
+    }
     if (h.plan) {
       // One try at a time, so that no moment costs much.
       const next = h.plan.left.pop();
@@ -415,7 +448,7 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
       h.release = now + seconds;
       send(role, 'shoot', true);
     };
-    if (h.away) continue;
+    if (h.away && !stuck) continue;
     if (inPlay && role > 1 && mateShoots && rel < -0.08 && skill.lead >= 0.6) lift('clear', 1.2);
     else if (
       inPlay &&
@@ -433,7 +466,7 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
       (role > 1 ||
         skill.lead < 0.5 ||
         Math.abs(ballY) > GOAL.width / 2 + 0.04 ||
-        now - h.behind > 7)
+        now - h.behind > 3)
     ) {
       // It cannot be struck forward from there: winding back knocks it away.
       h.behind = 0;

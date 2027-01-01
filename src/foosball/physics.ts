@@ -217,6 +217,9 @@ function solveStatic(ball: Ball, touch: Touch, events: SimEvent[] | undefined, t
  * The ball against one part of a player on bar `i`. The surface moves with the slide and the swing,
  * and the bar, pushed back with its own mass and inertia, gives a little.
  */
+/** Up to this upward part of a contact's direction, it is taken as nearly a flat face. */
+const FLAT_BELOW = 0.6;
+
 function hitPlayer(
   i: number,
   bar: Bar,
@@ -231,9 +234,18 @@ function hitPlayer(
   const { side, role, x } = BARS[i]!;
   const spec = ROLES[role]!;
   const dir = forwardOf(side);
-  const nx = (ball.x - c.x) / c.d;
-  const ny = (ball.y - c.y) / c.d;
-  const nz = (ball.z - c.z) / c.d;
+  let nx = (ball.x - c.x) / c.d;
+  let ny = (ball.y - c.y) / c.d;
+  let nz = (ball.z - c.z) / c.d;
+  // The faces of a moulded player stand upright: one met a little low does not throw the ball up,
+  // as the round shape it is reckoned with would.
+  if (nz > 0 && nz < FLAT_BELOW) {
+    nz *= nz / FLAT_BELOW;
+    const len = Math.hypot(nx, ny, nz);
+    nx /= len;
+    ny /= len;
+    nz /= len;
+  }
 
   // The point of the player's surface, seen from the axis: forward and up.
   const ex = dir * (c.x + nx * c.radius - x);
@@ -254,6 +266,9 @@ function hitPlayer(
       mz -= into * sz;
     }
   }
+
+  // Wedged against it, the ball does not spurt out upwards: the bar takes the whole blow.
+  if (mx * mx + my * my + mz * mz < 0.25) mx = my = mz = 0;
 
   const gn = nx * tx + nz * tz;
   const ballShare = (mx * mx + my * my + mz * mz) / M;
