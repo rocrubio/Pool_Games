@@ -52,6 +52,10 @@
   font-weight: 600;
   border-radius: 2rem;
 }
+/* The plate of an online room hangs there too. */
+body:has(.room-bar:not([hidden])) .welcome {
+  top: 6.2rem;
+}
 .say {
   bottom: 24%;
   padding: 0.4rem 1.2rem 0.5rem;

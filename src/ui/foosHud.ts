@@ -144,7 +144,9 @@ export class FoosHud {
     if (s.phase === 'over') text = '';
     else if (who.away) text = 'Waiting for a player to come back';
     else if (count) text = String(count);
-    else if (s.pausedBy >= 0) text = `Paused by ${name(s.pausedBy)}`;
+    // A regular never asks for a pause: it was the host who only watches.
+    else if (s.pausedBy >= 0)
+      text = who.levels[foosSeat(s.pausedBy, n)] ? 'Paused' : `Paused by ${name(s.pausedBy)}`;
     else if (s.phase === 'kickoff' && !s.rolling) {
       text =
         s.seats[at]?.side === s.kickoff && s.seats[at].half !== 'defence'

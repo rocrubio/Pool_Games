@@ -77,6 +77,12 @@ export class SidePicker {
     this.seat = Math.min(this.seat, others.length - 1);
     const name = kind === 'darts' ? 'Darts' : 'Foosball';
     const goOn = this.goOn();
+    // With two to a side, every other seat from ours is our partner's.
+    const choosing = levels.flatMap((l, i) => (l ? [i] : []))[this.seat] ?? 0;
+    const partner =
+      levels.length === 4 &&
+      (kind === 'foosball' || c.darts.pairs) &&
+      choosing % 2 === mySeat(kind, c) % 2;
     const way = (text: string, more: string, f: () => void): HTMLElement =>
       h('button', { click: f }, h('b', {}, text), ' ', h('em', {}, more));
     this.body.replaceChildren(
@@ -84,7 +90,7 @@ export class SidePicker {
         'header',
         {},
         h('p', {}, h('b', {}, name), ' ', h('em', {}, LINES[kind])),
-        title('Who do you want to play with?', 'h1'),
+        title(partner ? 'Who do you want to play with?' : 'Who do you want to play against?', 'h1'),
       ),
       ...goOn,
       ...(others.length > 1 ? [this.lineUp(levels)] : []),

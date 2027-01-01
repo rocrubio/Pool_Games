@@ -486,8 +486,7 @@ export class HostRoom {
   private play(me: Member, m: SideMessage): void {
     let seat = this.seatOf(me);
     // With only computers playing, the host moves the match on.
-    const moves =
-      (m.t === 'act' && m.a.k === 'next') || m.t === 'dartNext' || (m.t === 'fpause' && !m.yes);
+    const moves = (m.t === 'act' && m.a.k === 'next') || m.t === 'dartNext' || m.t === 'fpause';
     if (seat < 0 && me.host && moves && this.players?.every((id) => this.bot(id))) seat = 0;
     if (seat >= 0) this.match?.message(seat, m);
   }

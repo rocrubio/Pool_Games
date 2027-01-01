@@ -59,6 +59,8 @@ export interface RoomPort {
   leave(): void;
   /** Settings of the room or who sits where changed. */
   changed(): void;
+  /** We have come into a room, as the `i`th of the people in it. */
+  arrive(i: number): void;
 }
 
 /** Somebody else in the room, as the club shows them. */
@@ -384,6 +386,10 @@ export class RoomClient {
     if (arrived) {
       this.joining = { ...this.joining, busy: false, message: '' };
       history.replaceState(null, '', `#room=${r.code}`);
+    }
+    if (arrived) {
+      const people = r.people.filter((p) => !p.bot);
+      this.port.arrive(people.findIndex((p) => p.id === this.online!.you));
     }
     const seated = this.online!.seat >= 0;
     if (r.players) {

@@ -181,6 +181,13 @@ export const POSES: Record<Exclude<Station, 'cue' | 'hub'>, Pose> = {
 
 /** Where you stand when you come in, and how you look about from there. */
 export const START = { x: 3.1, z: 7.15, turn: -2.12, pitch: -0.07 } as const;
+/**
+ * Where the people of a room come in, in the order they joined: a line off to the side of the way
+ * they look, so that nobody has another's head in front of them.
+ */
+export const ARRIVALS = [START, { x: 3.55, z: 6.2 }, { x: 3.6, z: 5.15 }, { x: 3.65, z: 4.1 }].map(
+  ({ x, z }) => ({ x, z, turn: START.turn }),
+);
 export const WALK_FOV = 52;
 /** What somebody standing at this point with this heading sees. Pitch is up. */
 export function sight(p: { x: number; z: number; turn: number; pitch: number }, y = EYE): Pose {

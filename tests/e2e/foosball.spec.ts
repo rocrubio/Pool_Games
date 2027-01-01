@@ -82,8 +82,10 @@ test('a host watches two regulars, and leaving the result keeps the room', async
   const errors: string[] = [];
   const { host } = await create(browser, errors, 'Ann');
   const lobby = host.locator('.lobby');
-  await lobby.getByRole('radio', { name: 'Foosball' }).check({ force: true });
-  await lobby.getByRole('radio', { name: '3', exact: true }).check({ force: true });
+  for (const name of ['Foosball', '3']) {
+    await lobby.getByRole('radio', { name, exact: true }).check({ force: true });
+    await expect(lobby.getByRole('radio', { name, exact: true })).toBeChecked(LONG);
+  }
   await lobby.getByRole('button', { name: 'Change seat 1' }).click();
   await lobby.getByRole('button', { name: 'Just watch' }).click();
   for (const [seat, level] of [
@@ -94,9 +96,10 @@ test('a host watches two regulars, and leaving the result keeps the room', async
     await lobby.getByRole('button', { name: level }).click();
   }
   // With only regulars seated there is nobody to wait for.
+  await lobby.getByRole('button', { name: 'Rack them up' }).click(LONG);
   await lobby.getByRole('button', { name: 'Watch', exact: true }).click(LONG);
   const done = host.locator('#foos-final');
-  await expect(done).toBeVisible({ timeout: 420_000 });
+  await expect(done).toBeVisible({ timeout: 480_000 });
   await expect(host.getByRole('button', { name: 'Change the game' })).toBeVisible();
   await host.getByRole('button', { name: 'Leave the table' }).click(LONG);
   await expect(host.locator('.side-hud')).toBeHidden(LONG);

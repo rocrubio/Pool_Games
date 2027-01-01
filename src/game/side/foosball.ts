@@ -189,7 +189,8 @@ export class FoosballGame implements SideGame {
 
   paused(on: boolean): void {
     if (on) this.letGo();
-    if (this.at >= 0) {
+    // The host who only watches regulars stops and starts their match too.
+    if (this.at >= 0 || this.who.referee) {
       this.link.send({ t: 'fpause', yes: on });
     }
   }

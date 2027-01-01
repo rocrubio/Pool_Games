@@ -348,6 +348,30 @@ describe('foosball in a room', () => {
     expect((net.room.current as FoosMatch).state.pausedBy).toBe(-1);
   });
 
+  it('stops the match of regulars when the watching host asks or hides the page', () => {
+    const net = new Net({ game: 'foosball', foos });
+    const host = new Guest(net, 'Ann', { host: true });
+    for (const seat of [0, 1]) host.say({ t: 'seat', seat });
+    for (const seat of [0, 1]) host.say({ t: 'bot', seat, level: 'fair' });
+    host.ready();
+    net.run(1);
+    const match = net.room.current as FoosMatch;
+    for (const stop of [
+      () => host.say({ t: 'fpause', yes: true }),
+      // What the page does when it is hidden: the host has no seat.
+      () => match.pauseForAll(-1),
+    ]) {
+      stop();
+      const { tick } = host.foos.sim;
+      net.run(1);
+      expect(match.state.pausedBy).toBeGreaterThanOrEqual(0);
+      expect(host.foos.sim.tick).toBe(tick);
+      host.say({ t: 'fpause', yes: false });
+      net.run(5);
+      expect(match.state.pausedBy).toBe(-1);
+    }
+  });
+
   it('answers only so many pings', () => {
     const net = new Net({});
     const guest = new Guest(net, 'Ann', { host: true });

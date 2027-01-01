@@ -86,10 +86,13 @@ test('9-ball: fouls, Why? link, warning, three fouls and a rematch', async ({ br
   await page.locator('.banner').evaluate((el) => ((el as HTMLElement).hidden = true));
 
   for (let i = 0; i < 3; i++) await shot(pages);
-  await expect(page.locator('#hint')).toContainText('A third loses the frame');
+  // Who breaks is drawn by lot, and the warning is for whoever shoots now.
+  const loser = await mine(pages);
+  await expect(loser.locator('#hint')).toContainText('A third loses the frame');
   await shot(pages);
   await expect(page.locator('#last')).toContainText('Third foul in a row');
-  await expect(page.locator('.choice')).toContainText(/takes the match\s*1–0/);
+  // "Bo takes the match" on one screen, "You take the match" on the other.
+  await expect(page.locator('.choice')).toContainText(/takes? the match\s*1–0/);
   await page.getByRole('button', { name: 'Rematch' }).click();
   await pages[1]!.getByRole('button', { name: 'Rematch' }).click(LONG);
   await expect(page.locator('.team[data-score="0"]')).toHaveCount(2, LONG);

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { GIRTH, stuck, Walker, type Steering } from '../../src/game/walker';
-import { ROOM, START, TABLES } from '../../src/render/room/plan';
+import { ARRIVALS, ROOM, START, TABLES } from '../../src/render/room/plan';
 
 const keys = (ahead: number, side = 0, fast = false): Steering => ({ ahead, side, fast });
 const walk = (w: Walker, seconds: number, to: Steering, people = [] as never[]): void => {
@@ -15,6 +15,19 @@ const dice = (seed: number) => (): number => {
 describe('walking', () => {
   test('starts on free floor', () => {
     expect(stuck(START)).toBe(false);
+  });
+
+  test('the people of a room come in apart on free floor', () => {
+    for (const a of ARRIVALS) expect(stuck(a)).toBe(false);
+    for (const [i, a] of ARRIVALS.entries()) {
+      for (const b of ARRIVALS.slice(i + 1)) {
+        expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(1);
+        // Neither stands in the middle of what the other looks at.
+        const [dx, dz] = [b.x - a.x, b.z - a.z];
+        const ahead = (dx * Math.sin(a.turn) + dz * Math.cos(a.turn)) / Math.hypot(dx, dz);
+        expect(Math.abs(ahead)).toBeLessThan(0.5);
+      }
+    }
   });
 
   test('goes where the eyes look, and to the right of it', () => {

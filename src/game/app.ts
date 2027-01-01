@@ -69,7 +69,7 @@ import { AimGuide } from './aimGuide';
 import { ballOn, practiceBallOn } from './ballOn';
 import { blurFor, drinkOf, Drinking, feeling, type DrinkId } from './drinks';
 import { Drunkmeter } from '../ui/drunkmeter';
-import { ARM, freeSpot } from '../render/room/plan';
+import { ARRIVALS, ARM, freeSpot } from '../render/room/plan';
 import { Company } from './company';
 import type { Action, Ask, Play, Snapshot } from './matchCore';
 import { dropGame, keptGame, leaveGame, takeKept } from './keptGames';
@@ -219,6 +219,11 @@ export class App {
           this.endSide();
         },
         leave: () => this.leave(),
+        arrive: (i) => {
+          const at = ARRIVALS[i];
+          // Only whoever has not set off yet.
+          if (at && !this.roam.walker.walked) this.roam.walker.place(at.x, at.z, at.turn);
+        },
         changed: () => {
           this.applySettings();
           this.placeOpponents();

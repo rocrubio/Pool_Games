@@ -205,8 +205,9 @@ export class Guests {
     tag.visible = on && k > 0.02;
     if (!tag.visible) return;
     tag.material.opacity = k;
-    const tall = HEIGHT[s.guest.look.height] * 1.84;
-    tag.position.set(s.x, FLOOR_Y + tall + 0.13, s.z);
+    // At darts and foosball the camera is close and looks down: the tag sits just over the hair.
+    const over = s.guest.at ? 1.81 : 1.97;
+    tag.position.set(s.x, FLOOR_Y + HEIGHT[s.guest.look.height] * over, s.z);
     // About the same size on screen from two metres on.
     const size = 0.026 * Math.max(1.6, Math.min(gap, 6)) * (camera.fov / 50);
     tag.scale.set(size * (tag.userData.wide as number), size, 1);

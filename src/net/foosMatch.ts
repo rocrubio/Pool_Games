@@ -135,7 +135,8 @@ export class FoosMatch implements RoomMatch {
   pauseForAll(seat = 0): void {
     const s = this.state;
     if (s.config.mode === 'practice' || this.over || (s.pausedBy >= 0 && !s.countdown)) return;
-    this.match.pause(this.seatOf(seat));
+    // A host who only watches has no seat: the table takes it as the first one's.
+    this.match.pause(this.seatOf(Math.max(0, seat)));
     this.flush();
     this.publish();
   }

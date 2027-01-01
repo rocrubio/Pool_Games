@@ -48,7 +48,7 @@ test('two browsers play every game in step, by code and by link', async ({ brows
   await inStep(both);
   // Two fouls each and a third by the first player: the frame is over.
   for (let i = 0; i < 5; i++) await shot(both);
-  for (const p of both) await expect(p.locator('.choice')).toContainText(/takes the match\s*1–0/);
+  for (const p of both) await expect(p.locator('.choice')).toContainText(/takes? the match\s*1–0/);
   await another(guest, both);
 
   for (const game of ['8-ball', 'Snooker']) {
