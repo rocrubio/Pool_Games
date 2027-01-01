@@ -589,7 +589,7 @@ The five regulars play either side and either half, also as partners. They use t
 
 ### 16.6 Modes and network
 
-- Online 1v1 and 2v2, against the regulars, practice (alone, the other side's bars still; R brings the ball back; it comes in through the side hole then and after a goal).
+- Online 1v1 and 2v2, against the regulars, practice (alone, the other side's players lifted out of the way so that the whole table is free; R brings the ball back; it comes in through the side hole then and after a goal).
 - The host runs the physics in real time and sends the state about 30 times a second, compact; goals and stops are sent reliably. Players send the changes of their keys at once, with a number. A guest's own bars move at once on their own screen and are brought together gently with the host; the ball and the other bars are carried forward with the same physics and corrected smoothly, without visible jumps at 100 ms of delay. The host checks sender, bar and values.
 - If the page of the host is hidden or hangs, play pauses. A player who drops pauses the match as in 9.3; a computer player can take over.
 - Kept games keep the score and go on with a fresh ball through the side hole.
