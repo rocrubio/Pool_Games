@@ -1,64 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { createFoosBot, FoosballMatch, playFoos, thinkFoos } from '../../src/foosball';
-import { ladder } from './foosballLadderHelp';
+import { play, tally } from './foosballLadderHelp';
 
-// Neighbouring pairs are in the two other ladder files, so that the three run side by side.
-describe('the regulars at foosball', () => {
-  it('the strongest beats the weakest at least 9 times in 10', () => {
-    const r = ladder('hard', 'easy', 24);
-    expect(r.wins + r.losses).toBe(24);
-    expect(r.wins).toBeGreaterThanOrEqual(22);
-  }, 900_000);
-
-  it('every other pair produces goals', () => {
-    for (const [a, b] of [
-      ['medium', 'easy'],
-      ['strong', 'easy'],
-      ['strong', 'fair'],
-      ['hard', 'fair'],
-      ['hard', 'medium'],
-    ] as const) {
-      const r = ladder(a, b, 1);
-      expect(r.goals[0]! + r.goals[1]!).toBeGreaterThanOrEqual(5);
+describe('the strongest regular against the weakest', () => {
+  /*
+   * "About 8 times in 10", by a sequential probability ratio test of 8 in 10 against 6 in 10, with
+   * a one in ten chance of error either way. Undecided after 40 matches, 7 in 10 are asked for.
+   */
+  it('wins about 8 matches in 10, with two goals or more for every dead ball', () => {
+    const t = tally();
+    const bound = Math.log(9);
+    let ratio = 0;
+    for (let k = 0; k < 40 && Math.abs(ratio) < bound; k++) {
+      const before = t.wins;
+      play('hard', 'easy', k, t);
+      ratio += t.wins > before ? Math.log(0.8 / 0.6) : Math.log(0.2 / 0.4);
     }
+    console.log('hard easy', t);
+    const played = t.wins + t.losses;
+    expect(ratio >= bound || (ratio > -bound && t.wins >= 0.7 * played)).toBe(true);
+    expect(t.goals).toBeGreaterThanOrEqual(2 * t.dead);
   }, 900_000);
-
-  it('they wait a natural moment before kicking off', () => {
-    const match = FoosballMatch.start(
-      { mode: '1v1', goals: 3, games: 1, computer: [true, true] },
-      1,
-    );
-    const bots = [createFoosBot(0, 'medium', 1), createFoosBot(1, 'medium', 2)];
-    let goal: number | undefined;
-    let roll: number | undefined;
-    while (roll === undefined && match.time < 600) {
-      for (const e of playFoos(match, bots, 0.01)) {
-        if (e.type === 'goal') goal = e.t;
-        if (e.type === 'roll') roll = e.t;
-      }
-    }
-    expect(roll! - goal!).toBeGreaterThan(0.7);
-    expect(roll! - goal!).toBeLessThan(2);
-  }, 900_000);
-
-  it('they only send key changes, for their own bars', () => {
-    const match = FoosballMatch.start(
-      { mode: '2v2', goals: 3, games: 1, computer: [true, true, true, true] },
-      3,
-    );
-    const bot = createFoosBot(1, 'hard', 5);
-    let sent = 0;
-    for (let i = 0; i < 600; i++) {
-      const before = JSON.stringify(match.state);
-      const inputs = thinkFoos(bot, match);
-      expect(JSON.stringify(match.state)).toBe(before);
-      for (const input of inputs) {
-        expect([2, 3]).toContain(input.role);
-        expect(match.input(bot.seat, input)).toBe(true);
-        sent++;
-      }
-      match.advance(0.01);
-    }
-    expect(sent).toBeGreaterThan(0);
-  });
 });

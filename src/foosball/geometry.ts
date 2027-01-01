@@ -98,9 +98,16 @@ export function nearestPart(i: number, bar: Bar, ball: Ball, all?: (c: Closest) 
       const dy = ball.y - cy;
       const dz = ball.z - cz;
       const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      const c = { d, x: cx, y: cy, z: cz, radius: p.radius };
-      all?.(c);
-      if (d - p.radius < best.d - best.radius) Object.assign(best, c);
+      // Called very often: nothing is made for a part that cannot matter.
+      if (all && d < p.radius + BALL.radius + 0.005)
+        all({ d, x: cx, y: cy, z: cz, radius: p.radius });
+      if (d - p.radius < best.d - best.radius) {
+        best.d = d;
+        best.x = cx;
+        best.y = cy;
+        best.z = cz;
+        best.radius = p.radius;
+      }
     }
   }
   return best;

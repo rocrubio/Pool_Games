@@ -218,7 +218,7 @@ function solveStatic(ball: Ball, touch: Touch, events: SimEvent[] | undefined, t
  * and the bar, pushed back with its own mass and inertia, gives a little.
  */
 /** Up to this upward part of a contact's direction, it is taken as nearly a flat face. */
-const FLAT_BELOW = 0.6;
+const FLAT_BELOW = 0.3;
 
 function hitPlayer(
   i: number,

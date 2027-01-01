@@ -55,16 +55,17 @@ interface Skill {
 }
 
 export const FOOSBALL_SKILL: Record<Level, Skill> = {
+  // A real beginner: slow, wide of the mark and soft-wristed, but always taking part.
   easy: {
-    reaction: 0.55,
-    error: 0.09,
+    reaction: 0.6,
+    error: 0.095,
     lead: 0,
-    wind: [0.12, 0.27],
+    wind: [0.1, 0.22],
     backWind: 0.5,
     foresight: 0,
     hesitation: 0.12,
     patience: 0,
-    lapse: 0.6,
+    lapse: 0.5,
     guard: 0,
     holdBeyond: 0.11,
     tapGap: 0.08,
@@ -466,7 +467,7 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
       (role > 1 ||
         skill.lead < 0.5 ||
         Math.abs(ballY) > GOAL.width / 2 + 0.04 ||
-        now - h.behind > 3)
+        now - h.behind > 7)
     ) {
       // It cannot be struck forward from there: winding back knocks it away.
       h.behind = 0;

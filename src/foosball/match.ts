@@ -285,7 +285,7 @@ export class FoosballMatch {
   input(seat: number, input: FoosInput): boolean {
     const s = this.state;
     const at = s.seats[seat];
-    if (!at || s.pausedBy >= 0) return false;
+    if (!input || !at || s.pausedBy >= 0) return false;
     const held = HALF_ROLES[at.half];
     if (input.role !== undefined && !held.includes(input.role)) return false;
     if (!['up', 'down', 'shoot', 'fine', 'tilt'].includes(input.key)) return false;

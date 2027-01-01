@@ -129,6 +129,18 @@ export function stepBar(i: number, bar: Bar, h: number, t: number, events?: SimE
   const half = spec.travel / 2;
 
   const way = wayOf(i, bar);
+  // A bar nobody is moving: nothing to work out.
+  if (
+    !way &&
+    bar.mode === 0 &&
+    Math.abs(bar.target - bar.s) < 1e-6 &&
+    Math.abs(bar.v) < 1e-4 &&
+    Math.abs(bar.a) < 1e-4 &&
+    Math.abs(bar.w) < 1e-3
+  ) {
+    bar.v = bar.w = bar.a = 0;
+    return;
+  }
   const feed =
     way && bar.held > SLIDE.hold ? (way * spec.speed * runSpeed(bar.held)) / scaleOf(bar) : 0;
   // A tipped bar is moved with care, or the ball would be left behind.
