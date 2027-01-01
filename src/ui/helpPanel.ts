@@ -1,5 +1,5 @@
 import type { Game } from '../rules/types';
-import { h, keys, segmented } from './dom';
+import { h, keys, segmented, title } from './dom';
 import { GAMES } from './matchSetup';
 
 type Keys = [string[], string][];
@@ -7,8 +7,13 @@ type Keys = [string[], string][];
 const CLUB: Keys = [
   [['W', 'A', 'S', 'D'], 'Walk, with the arrows too. Shift makes you faster'],
   [['Drag'], 'Look around'],
-  [['E'], 'Use what you stand at: a table, the bar, the mirror. A click works from anywhere'],
-  [['1', '…', '0'], 'Go straight to a place on the card'],
+  [
+    ['E'],
+    'Use what you stand at: a table, the bar, the mirror, the notice board. A click works from anywhere',
+  ],
+  [['X'], 'Sip your drink. Hold it to drink up'],
+  [['B'], 'Put your glass down where you are, or pick it up again'],
+  [['Esc'], 'Step back from a panel'],
 ];
 
 const TABLE: Keys = [
@@ -75,8 +80,8 @@ export function helpPanel(game: Game, rules: (game: Game) => void, done: () => v
   show(game);
   return h(
     'section',
-    { class: 'sheet wide', 'aria-label': 'How to play' },
-    h('h2', {}, 'How to play'),
+    { class: 'sheet wide cab arch', 'aria-label': 'How to play' },
+    title('How to play'),
     h(
       'div',
       { class: 'sheet-body scroll', tabindex: 0 },

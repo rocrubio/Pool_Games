@@ -4,7 +4,7 @@ import type { AvatarLook } from '../characters/look';
 import type { ChoiceId, Team } from '../rules/types';
 import { LEVEL_NAMES, LEVELS, type Level } from '../bots/level';
 import { ballIcon } from './ballIcon';
-import { does, h } from './dom';
+import { does, h, title as heading } from './dom';
 import { character, face, personFace } from './face';
 import { listOf } from './roomWords';
 
@@ -94,10 +94,10 @@ export class Decisions {
     if (key === this.key) return;
     this.key = key;
     const { title, text, options = [], winner } = content;
-    this.el.classList.toggle('end', winner !== undefined);
+    for (const c of ['end', 'cab', 'arch']) this.el.classList.toggle(c, winner !== undefined);
     this.el.replaceChildren(
       ...(winner === undefined ? [] : [victor(m, winner, levels, looks)]),
-      h('h2', {}, title),
+      winner === undefined ? h('h2', {}, title) : heading(title),
       ...(text ? [h('p', {}, text)] : []),
       ...(options.length
         ? [

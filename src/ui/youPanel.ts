@@ -13,7 +13,7 @@ import {
   TOPS,
   type AvatarLook,
 } from '../characters/look';
-import { cap, h, segmented, swatches, type Options } from './dom';
+import { cap, h, segmented, swatches, type Options, title } from './dom';
 
 export interface YouActions {
   /** Runs at once for every choice, and once when the panel opens. */
@@ -128,8 +128,8 @@ export function youPanel(first: AvatarLook, name: string, on: YouActions): HTMLE
   on.show(look);
   return h(
     'section',
-    { class: 'sheet you', 'aria-label': 'You' },
-    h('h2', {}, 'This is you'),
+    { class: 'sheet you cab arch', 'aria-label': 'You' },
+    title('This is you'),
     h('label', { class: 'you-name' }, h('span', {}, 'Name'), input),
     bar,
     body,

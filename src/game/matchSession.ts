@@ -143,7 +143,7 @@ export class MatchSession {
   get canClaim(): boolean {
     return canClaimFrame(this.state);
   }
-  /** The team that would concede: ours online, the one at the table on a shared screen. */
+  /** The team that would concede: ours online, the one at the table without a room. */
   get myTeam(): Team {
     const { frame, config } = this.state;
     const atTable = frame.choice?.team ?? frame.team;

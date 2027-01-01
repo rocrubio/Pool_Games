@@ -3,7 +3,7 @@ import type { AvatarLook } from '../characters/look';
 import type { KeptSummary } from '../game/keptGames';
 import type { AimHelp } from '../game/settings';
 import type { Game } from '../rules/types';
-import { h, segmented, sure } from './dom';
+import { h, segmented, sure, title } from './dom';
 import { character, difficulty, difficultyName, face, personFace } from './face';
 import {
   AIM_LEVELS,
@@ -62,7 +62,7 @@ const question = (c: SetupChoice, seat: number): string =>
 /** Choosing a game and who to play. It lies on the cloth of its table. */
 export class Picker {
   readonly el: HTMLElement;
-  private readonly body = h('div', { class: 'picker-body' });
+  private readonly body = h('div', { class: 'picker-body cab arch' });
   /** The seat the next card goes to. */
   private seat = 1;
 
@@ -100,7 +100,7 @@ export class Picker {
         'header',
         {},
         h('p', {}, h('b', {}, gameName(c.game)), ' ', h('em', {}, LINES[c.game])),
-        h('h1', {}, question(c, this.seat)),
+        title(question(c, this.seat), 'h1'),
         ...this.whichGame(),
       ),
       ...this.goOn(),

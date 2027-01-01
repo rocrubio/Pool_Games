@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { concede, go, lowQuality, rackUp, watch } from './club';
+import { concede, go, home, lowQuality, notice, rackUp, watch } from './club';
 
 // Few pixels: the software renderer is slow.
 test.use({ viewport: { width: 800, height: 500 } });
@@ -59,10 +59,12 @@ test('shows who you are and who you play, and lets you change yourself', async (
 });
 
 test('keeps the house book and sound settings, and clears everything', async ({ page }) => {
+  test.setTimeout(150_000);
   await page.goto('./');
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await notice(page, 'Settings');
   await page.getByLabel('Mute music').check();
   await page.getByRole('button', { name: 'Done' }).click();
+  await home(page);
   await go(page, '8-ball');
   await rackUp(page);
   await concede(page);
@@ -80,9 +82,9 @@ test('keeps the house book and sound settings, and clears everything', async ({ 
     page.waitForEvent('load'),
     page.getByRole('button', { name: /^Really\?/ }).click(),
   ]);
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await notice(page, 'Settings');
   await expect(page.getByLabel('Mute music')).not.toBeChecked();
-  await page.keyboard.press('Escape');
+  await home(page);
   await go(page, 'House book');
   await expect(page.locator('.book')).toContainText('Nothing written yet');
 });

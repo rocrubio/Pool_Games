@@ -8,7 +8,7 @@ import {
 } from '../net/protocol';
 import { readCode } from '../net/store';
 import { LEVEL_NAMES, LEVELS, type Level } from '../bots/level';
-import { field, h, segmented, sure, swatches, type Options } from './dom';
+import { field, h, segmented, sure, swatches, type Options, title } from './dom';
 import { face, medal } from './face';
 import { AIM_LEVELS, gameName, GAMES, RACES, REDS } from './matchSetup';
 import { nowPlaying } from './roomBar';
@@ -54,7 +54,7 @@ export function onlinePanel(s: OnlineState, on: OnlineActions): HTMLElement {
   const note = h('p', { class: 'status', role: 'status', id: 'online-message' }, s.message);
   const form = h(
     'form',
-    { class: 'line-card' },
+    { class: 'line-card plate' },
     h('h3', {}, 'Join a friend'),
     h('p', {}, 'Type the code they sent you, or paste the link.'),
     h(
@@ -72,13 +72,13 @@ export function onlinePanel(s: OnlineState, on: OnlineActions): HTMLElement {
   });
   return h(
     'section',
-    { class: 'sheet right online scroll', 'aria-label': 'Play online' },
-    h('h2', {}, 'Play online'),
+    { class: 'sheet right online scroll cab arch', 'aria-label': 'Play online' },
+    title('Play online'),
     h('p', { class: 'lead' }, 'Up to four people, straight from browser to browser.'),
     h('label', { class: 'name-plate' }, h('span', {}, 'Your name'), name),
     h(
       'div',
-      { class: 'line-card' },
+      { class: 'line-card plate' },
       h('h3', {}, 'Open a room'),
       h('p', {}, 'You get a code and a link to send. The room is open while this page is.'),
       h(
@@ -131,7 +131,7 @@ export function lobbyPanel(
 
   return h(
     'section',
-    { class: 'sheet right lobby', 'aria-label': 'Lobby' },
+    { class: 'sheet right lobby cab arch', 'aria-label': 'Lobby' },
     lobbyHead(room.code, on),
     h(
       'div',

@@ -1334,7 +1334,7 @@ export class App {
     this.actions.showBallOn(table.spec.kind, id, mine);
   }
 
-  /** The people on the seats. With several of them at one screen nobody is "you". */
+  /** The people on the seats. */
   private get looks(): (AvatarLook | undefined)[] {
     const { match } = this;
     if (this.room.online) return this.room.looks;

@@ -9,7 +9,7 @@ import {
 } from '../game/cueDesign';
 import { HOUSE_CUES } from '../game/settings';
 import { cueThumbnail } from '../render/cue';
-import { cap, h, segmented, swatches } from './dom';
+import { cap, h, segmented, swatches, title } from './dom';
 
 const same = (a: CueDesign, b: CueDesign): boolean =>
   (Object.keys(a) as (keyof CueDesign)[]).every((k) => a[k] === b[k]);
@@ -45,11 +45,11 @@ export function cuePanel(
     );
   return h(
     'section',
-    { class: 'sheet low cue', 'aria-label': 'Your cue' },
+    { class: 'sheet low cue cab arch', 'aria-label': 'Your cue' },
     h(
       'header',
       {},
-      h('h2', {}, 'Your cue'),
+      title('Your cue'),
       h('button', { class: 'gold', click: done, 'data-focus': true }, 'Take it'),
     ),
     h(

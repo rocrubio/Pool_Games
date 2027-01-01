@@ -23,133 +23,42 @@
   position: absolute;
   inset: 0;
 }
-.hub .house {
+.welcome,
+.say {
   position: absolute;
-  inset: 1.7rem auto auto 1.7rem;
-  width: 16.2rem;
-  padding: 1rem 0.55rem 0.55rem 1.25rem;
+  left: 50%;
+  width: max-content;
+  max-width: min(34rem, 86vw);
+  text-align: center;
+  translate: -50% 0;
+}
+/* Enamel and chrome for what the club says to you. */
+.welcome,
+.say,
+.place-tag,
+.hub .use {
+  color: var(--cream);
   background:
-    radial-gradient(ellipse 90% 30% at 40% 0, rgb(255 190 110 / 12%), transparent),
-    linear-gradient(
-      170deg,
-      color-mix(in srgb, var(--panel, #16302b) 90%, transparent),
-      color-mix(in srgb, var(--panel-deep, #0b1a18) 94%, transparent)
-    );
-  border-radius: 0 5px 5px 0;
-  box-shadow: 0 1rem 3rem rgb(0 0 0 / 55%);
-  pointer-events: auto;
-  transition: opacity 0.35s;
+    linear-gradient(175deg, var(--red), var(--red-deep)) padding-box,
+    var(--chrome) border-box;
+  border: 0.22rem solid transparent;
+  box-shadow:
+    0 0 0 1px #1c0504,
+    0 0.6rem 1.8rem rgb(0 0 0 / 60%);
 }
-/* The brass rail that holds the card. */
-.hub .house::before {
-  content: '';
-  position: absolute;
-  inset: -0.55rem auto -0.55rem -0.3rem;
-  width: 0.42rem;
-  background: linear-gradient(90deg, #6d4a1f, #f3cf8e 38%, #b98539 62%, #5b3c17);
-  border-radius: 1rem;
-  box-shadow: 0 0.2rem 0.7rem rgb(0 0 0 / 60%);
-}
-.hub.walking .house:not(:hover, :focus-within) {
-  opacity: 0.22;
-}
-.hub h1 {
-  padding-bottom: 0.3rem;
-  font-size: 2.1rem;
-  line-height: 1.1;
-  color: var(--gold);
-  text-shadow: 0 0 1.4rem rgb(255 150 70 / 45%);
-}
-.places h2 {
-  padding: 0.5rem 0 0.15rem;
-  font:
-    650 0.8rem/1.3 'Figtree Variable',
-    sans-serif;
-  letter-spacing: 0.02em;
-  color: var(--brass);
-}
-.places button {
-  position: relative;
-  display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-  width: 100%;
-  padding: 0.24rem 0.6rem 0.28rem 0.1rem;
-  text-align: left;
-  white-space: nowrap;
-  background: none;
-  border: 0;
-  border-radius: 3px;
-  box-shadow: none;
-}
-.places button:hover:not(:disabled),
-.places button:active:not(:disabled) {
-  background: none;
-  transform: none;
-}
-.places button.lit {
-  background: linear-gradient(90deg, rgb(255 207 134 / 20%), rgb(255 207 134 / 3%));
-}
-/* A ring on the rail slides out at the place that is meant. */
-.places button::before {
-  content: '';
-  position: absolute;
-  left: -1.66rem;
-  top: 50%;
-  width: 0.72rem;
-  height: 0.72rem;
-  background: radial-gradient(circle at 35% 30%, #fff3d8, #ffcf86 40%, #a86f28);
-  border-radius: 50%;
-  box-shadow: 0 0 0.8rem rgb(255 190 100 / 80%);
-  opacity: 0;
-  transform: translateY(-50%) scale(0.4);
-  transition:
-    opacity 0.15s,
-    transform 0.2s var(--ease);
-}
-.places button.lit::before {
-  opacity: 1;
-  transform: translateY(-50%);
-}
-.places i {
-  width: 0.75rem;
-  font-size: 0.8rem;
-  font-style: normal;
+.welcome {
+  top: 1.4rem;
+  padding: 0.6rem 1.4rem 0.7rem;
   font-weight: 600;
-  color: #b59a6a;
+  border-radius: 2rem;
 }
-.places b {
-  font: 400 1.18rem/1.2 var(--display);
-  letter-spacing: 0.01em;
-  transition: color 0.15s;
+.say {
+  bottom: 24%;
+  padding: 0.4rem 1.2rem 0.5rem;
+  border-radius: 2rem;
 }
-.places .lit b {
-  color: var(--gold);
-}
-.places small {
-  overflow: hidden;
-  margin-left: auto;
-  font-size: 0.84rem;
-  font-weight: 450;
-  text-overflow: ellipsis;
-  color: #b9c4b4;
-}
-.hub .links {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 0.55rem;
-  padding: 0.5rem 0.6rem 0.1rem 0;
-  border-top: 1px solid rgb(201 151 78 / 40%);
-}
-.hub .links button {
-  padding: 0.25rem 0;
-  font-size: 0.92rem;
-  background: none;
-  border: 0;
-  box-shadow: none;
-}
-.hub .links button:hover:not(:disabled) {
-  color: var(--gold);
+.say:empty {
+  display: none;
 }
 
 .hub .use {
@@ -159,18 +68,18 @@
   display: flex;
   align-items: center;
   gap: 0.7rem;
-  padding: 0.5rem 1.15rem 0.5rem 0.6rem;
+  padding: 0.45rem 1.25rem 0.45rem 0.5rem;
   font-size: 1.1rem;
-  font-weight: 600;
-  background: linear-gradient(
-    color-mix(in srgb, var(--panel-light, #21463f) 92%, transparent),
-    color-mix(in srgb, var(--panel-deep, #0b1a18) 94%, transparent)
-  );
-  border: 1px solid var(--brass);
+  font-weight: 650;
   border-radius: 2rem;
-  box-shadow: 0 0.5rem 1.8rem rgb(0 0 0 / 60%);
   transform: translateX(-50%);
   animation: offer 0.18s ease-out;
+}
+.hub .use:hover:not(:disabled) {
+  background:
+    linear-gradient(175deg, #98261f, var(--red)) padding-box,
+    var(--chrome) border-box;
+  border-color: transparent;
 }
 .hub .use:active:not(:disabled) {
   transform: translate(-50%, 1px);
@@ -179,9 +88,10 @@
   height: 1.9rem;
   min-width: 1.9rem;
   font-size: 0.95rem;
-  color: #1b120a;
-  background: linear-gradient(#ffe6b4, #e0a850);
+  color: var(--paper-ink);
+  background: var(--lamp);
   border-color: #fff0cf;
+  box-shadow: var(--lamp-glow);
   border-radius: 50%;
 }
 @keyframes offer {
@@ -191,37 +101,11 @@
   }
 }
 
-.hub .footing {
-  position: absolute;
-  right: 1.9rem;
-  bottom: 1.4rem;
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  font-size: 0.92rem;
-  text-shadow:
-    0 1px 3px #000,
-    0 0 0.8rem #000;
-}
-.hub .footing span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.hub .mood {
-  padding-right: 0.4rem;
-  font-weight: 600;
-  color: var(--gold);
-}
-
 .place-tag {
   position: absolute;
   z-index: 3;
-  padding: 0.5rem 0.95rem 0.55rem;
-  background: linear-gradient(rgb(33 70 63 / 95%), rgb(11 26 24 / 95%));
-  border: 1px solid var(--brass);
-  border-radius: 3px;
-  box-shadow: 0 0.5rem 1.6rem rgb(0 0 0 / 60%);
+  padding: 0.4rem 0.9rem 0.5rem;
+  border-radius: 0.8rem 0.8rem 0.5rem 0.5rem;
   transform: translate(1.1rem, -110%);
 }
 .place-tag b {
@@ -230,5 +114,90 @@
 }
 .place-tag small {
   font-size: 0.86rem;
-  color: #b9c4b4;
+  color: #f3dcb8;
+}
+
+/* --- the drunkmeter: a gauge in a chrome bezel, with six lamps for the sips --------------- */
+
+.drunkmeter {
+  position: absolute;
+  top: 7.2rem;
+  right: 1.2rem;
+  display: grid;
+  justify-items: center;
+  width: 8.4rem;
+  padding: 0.3rem;
+  background: var(--chrome);
+  border-radius: 4.2rem 4.2rem 0.8rem 0.8rem;
+  box-shadow:
+    0 0 0 1px #1c0504,
+    0 0.5rem 1.4rem rgb(0 0 0 / 60%);
+}
+.drunkmeter svg {
+  display: block;
+  width: 100%;
+  border-radius: 3.9rem 3.9rem 0.3rem 0.3rem;
+  background: radial-gradient(ellipse at 50% 70%, #fffaea, var(--paper) 60%, var(--paper-shade));
+}
+.drunkmeter .dial {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: 1.5;
+}
+.drunkmeter .zone {
+  fill: none;
+  stroke-width: 7;
+}
+.drunkmeter .calm-zone {
+  stroke: var(--teal);
+}
+.drunkmeter .warm-zone {
+  stroke: #e39a25;
+}
+.drunkmeter .red-zone {
+  stroke: #b3261a;
+}
+.drunkmeter .tick {
+  stroke: var(--paper-ink);
+  stroke-width: 1.5;
+}
+.drunkmeter .needle {
+  stroke: #8a1c16;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  transform-origin: 60px 58px;
+  transition: rotate 0.5s var(--ease);
+}
+.drunkmeter .hub-cap {
+  fill: var(--paper-ink);
+}
+.drunkmeter text {
+  fill: var(--paper-ink);
+  font:
+    750 9px 'Figtree Variable',
+    sans-serif;
+}
+.drunkmeter .sips {
+  display: flex;
+  gap: 0.28rem;
+  margin: 0.3rem 0 0.15rem;
+}
+.drunkmeter .sips i {
+  width: 0.72rem;
+  height: 0.72rem;
+  background: #3a2a26;
+  border: 1px solid var(--chrome-dark);
+  border-radius: 50%;
+}
+.drunkmeter .sips i.on {
+  background: var(--lamp);
+  box-shadow: var(--lamp-glow);
+}
+.drunkmeter .spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

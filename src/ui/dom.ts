@@ -134,6 +134,14 @@ export function sure(text: string, again: string, f: () => void, cls = ''): HTML
   return b;
 }
 
+/** A title on its paper strip, between speed lines. */
+export const title = (text: string, tag: 'h1' | 'h2' = 'h2'): HTMLElement =>
+  h(tag, { class: 'title' }, h('span', {}, text));
+
+/** A count on mechanical reels, one drum for each character. */
+export const reels = (value: number | string): HTMLElement =>
+  h('span', { class: 'reels' }, ...[...String(value)].map((c) => h('span', {}, c)));
+
 export const cap = (s: string): string => s[0]!.toUpperCase() + s.slice(1);
 
 /** "You take", "Vesper takes", "Ann & Bo take". */

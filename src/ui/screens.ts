@@ -26,6 +26,8 @@ export class Screens {
   /** What the rules open at. */
   page: { tab: RulesTab; rule: RuleId | undefined } = { tab: 'basics', rule: undefined };
   private back: Screen | undefined;
+  /** Where each screen was last opened from, so that stepping back can go on stepping back. */
+  private readonly from = new Map<Screen, Screen | undefined>();
 
   constructor(
     private readonly make: Record<Screen, () => HTMLElement>,
@@ -37,6 +39,7 @@ export class Screens {
     const arrives = screen !== this.screen;
     this.screen = screen;
     this.back = back;
+    if (screen) this.from.set(screen, back);
     this.el.hidden = !screen;
     // The camera leaves first, so that the screen appears where it belongs.
     if (arrives) this.shown(screen);
@@ -46,7 +49,7 @@ export class Screens {
     if (arrives) panel.classList.add('arrives');
     this.el.replaceChildren(panel);
     if (screen !== 'hub') {
-      const first = ['[data-focus]', '.card[aria-checked=true]', '.plate input', 'button, input'];
+      const first = ['[data-focus]', '.card[aria-checked=true]', 'button, input'];
       const at = first.map((s) => panel.querySelector<HTMLElement>(s)).find((el) => el);
       at?.focus({ preventScroll: true });
     }
@@ -78,7 +81,7 @@ export class Screens {
 
   /** Esc or a button that leads back. */
   dismiss(): void {
-    if (this.back) this.show(this.back);
+    if (this.back) this.show(this.back, this.from.get(this.back));
     else if (this.screen && !this.keepsOpen(this.screen)) this.show(undefined);
   }
 }

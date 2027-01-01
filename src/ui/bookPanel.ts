@@ -1,7 +1,7 @@
 import { LEVELS } from '../bots/level';
 import type { Stats, Tally } from '../game/stats';
 import { GAME_IDS } from '../game/stats';
-import { h, sure } from './dom';
+import { h, sure, title, reels } from './dom';
 import { character, face } from './face';
 import { gameName } from './matchSetup';
 
@@ -80,18 +80,19 @@ export function bookPanel(
   });
   return h(
     'section',
-    { class: 'book', 'aria-label': 'House book' },
+    { class: 'book cab', 'aria-label': 'House book' },
     h(
       'div',
       { class: 'page' },
-      h('h2', {}, 'House book'),
+      title('House book'),
       h(
         'p',
         { class: 'lead' },
-        `${s.beaten.length} of ${WINS_TO_COLLECT} wins against the regulars`,
+        reels(s.beaten.length),
+        ` of ${WINS_TO_COLLECT} wins against the regulars`,
       ),
       board(s),
-      h('p', { id: 'high-break' }, 'Highest snooker break ', h('b', {}, String(s.highBreak))),
+      h('p', { id: 'high-break' }, 'Highest snooker break ', h('b', {}, reels(s.highBreak))),
     ),
     h(
       'div',

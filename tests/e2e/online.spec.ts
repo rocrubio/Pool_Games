@@ -1,9 +1,16 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { concede, go } from './club';
+import {
+  allReady,
+  concede,
+  create as open,
+  inStep,
+  join as enter,
+  LONG,
+  shot,
+  table,
+} from './club';
 
 test.setTimeout(150_000);
-const LONG = { timeout: 40_000 };
-
 const errors: string[] = [];
 test.beforeEach(() => void (errors.length = 0));
 test.afterEach(async ({ browser }) => {
@@ -12,75 +19,10 @@ test.afterEach(async ({ browser }) => {
   expect(errors).toEqual([]);
 });
 
-/** A separate browser profile, like a friend on another computer. */
-async function person(browser: Browser, url = './'): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width: 960, height: 560 } });
-  const page = await context.newPage();
-  page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript(() => {
-    // Several software-rendered tables share this machine, so each draws fewer frames.
-    const next = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (f) => window.setTimeout(() => next(f), 80);
-    if (!localStorage.getItem('last-frame.settings')) {
-      localStorage.setItem('last-frame.settings', JSON.stringify({ quality: 'low' }));
-    }
-  });
-  await page.goto(url);
-  return page;
-}
-
-async function create(browser: Browser, name: string): Promise<{ host: Page; code: string }> {
-  const host = await person(browser);
-  await go(host, 'Online');
-  await host.getByLabel('Your name').fill(name);
-  await host.getByRole('button', { name: 'Create a room' }).click();
-  await expect(host.locator('#code')).toHaveText(/^[A-Z0-9]{6}$/);
-  await expect(host.locator('#room-status')).toHaveCount(0, LONG);
-  return { host, code: (await host.locator('#code').textContent())! };
-}
-
-async function join(browser: Browser, code: string, name: string, byLink = true): Promise<Page> {
-  const page = await person(browser, byLink ? `./#room=${code}` : './');
-  if (!byLink) {
-    await go(page, 'Online');
-    await page.getByLabel('Room code').fill(code.toLowerCase());
-  }
-  await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Join room' }).click();
-  return page;
-}
-
-const table = (p: Page) => p.locator('body').getAttribute('data-table');
-
-async function inStep(pages: Page[]): Promise<void> {
-  for (const p of pages) await expect(p.locator('body')).toHaveAttribute('data-phase', 'aim', LONG);
-  await expect.poll(async () => new Set(await Promise.all(pages.map(table))).size, LONG).toBe(1);
-}
-
-/** The player at the table plays a soft shot; everyone must end on the same table. */
-async function shot(pages: Page[], power = 1): Promise<void> {
-  const before = await table(pages[0]!);
-  let shooter: Page | undefined;
-  await expect
-    .poll(async () => {
-      for (const p of pages) {
-        if ((await p.locator('body').getAttribute('data-turn')) === 'mine') shooter = p;
-      }
-      return !!shooter;
-    }, LONG)
-    .toBe(true);
-  await shooter!.mouse.move(480, 170);
-  for (let i = 0; i < power; i++) await shooter!.mouse.wheel(0, -100);
-  await shooter!.keyboard.press('Space');
-  for (const p of pages)
-    await expect(p.locator('body')).not.toHaveAttribute('data-table', before!, LONG);
-  await inStep(pages);
-}
-
-/** Everyone who has a seat presses "I'm ready". */
-async function allReady(pages: Page[]): Promise<void> {
-  for (const p of pages) await p.getByRole('button', { name: "I'm ready" }).click(LONG);
-}
+const create = (browser: Browser, name: string): Promise<{ host: Page; code: string }> =>
+  open(browser, errors, name);
+const join = (browser: Browser, code: string, name: string, byLink = true): Promise<Page> =>
+  enter(browser, errors, code, name, byLink);
 
 /** After a match somebody asks for another game, and the panel is open for everyone again. */
 async function another(who: Page, pages: Page[]): Promise<void> {

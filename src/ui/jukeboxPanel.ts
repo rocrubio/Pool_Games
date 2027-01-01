@@ -1,6 +1,6 @@
 import { RECORDS, type RecordId } from '../audio/records';
 import type { Settings } from '../game/settings';
-import { h } from './dom';
+import { h, title } from './dom';
 import { volume } from './settingsPanel';
 
 export const recordName = (id: RecordId): string => RECORDS.find((r) => r.id === id)!.title;
@@ -40,11 +40,11 @@ export function jukeboxPanel(
   };
   return h(
     'section',
-    { class: 'sheet low jukebox', 'aria-label': 'Jukebox' },
+    { class: 'sheet low jukebox cab arch', 'aria-label': 'Jukebox' },
     h(
       'header',
       {},
-      h('h2', {}, 'Jukebox'),
+      title('Jukebox'),
       volume('Volume', 'music', s, change),
       h('button', { class: 'gold', click: done }, 'Done'),
     ),

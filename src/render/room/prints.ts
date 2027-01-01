@@ -6,7 +6,7 @@ import { canvas, toTexture, type Slices } from './paint';
 const DISPLAY = '"Abril Fatface", Georgia, serif';
 const TEXT = '"Figtree Variable", system-ui, sans-serif';
 const S = 2048;
-const TALL = 1280;
+const TALL = 1536;
 
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
 export type Region = readonly [number, number, number, number];
@@ -186,30 +186,30 @@ const phoneSign: Draw = (g, w, h) => {
   line(g, 'PHONE', w / 2, h * 0.55, `${h * 0.62}px ${DISPLAY}`, '#7a1c22', w * 0.8);
 };
 
-/** The three real records, each on two buttons. */
-const LABELS = RECORDS.flatMap(({ title }, i) => [
-  [`${'ABC'[i]}1`, title, 'Side one'],
-  [`${'ABC'[i]}2`, title, 'Side two'],
-]) as [string, string, string][];
-
+/** One title card to a record, in two columns, under the key the jukebox panel shows. */
 const recordLabels: Draw = (g, w, h) => {
   const back = g.createLinearGradient(0, 0, 0, h);
   back.addColorStop(0, '#fff3da');
   back.addColorStop(1, '#ffd9a0');
   g.fillStyle = back;
   g.fillRect(0, 0, w, h);
-  LABELS.forEach(([key, title, by], i) => {
-    const [x, y] = [(i % 2) * (w / 2) + 10, Math.floor(i / 2) * (h / 3) + 9];
-    const [cw, ch] = [w / 2 - 20, h / 3 - 18];
+  // An odd record leaves one place, which takes the card of the house.
+  const rows = Math.ceil((RECORDS.length + 1) / 2);
+  for (let i = 0; i < rows * 2; i++) {
+    const [x, y] = [(i % 2) * (w / 2) + 10, Math.floor(i / 2) * (h / rows) + 7];
+    const [cw, ch] = [w / 2 - 20, h / rows - 14];
     g.fillStyle = '#fffaf0';
     g.fillRect(x, y, cw, ch);
+    const record = RECORDS[i];
+    if (!record) {
+      line(g, 'Last Frame', x + cw / 2, y + ch / 2, `28px ${DISPLAY}`, '#a3202a', cw - 20);
+      continue;
+    }
     g.fillStyle = '#a3202a';
-    g.fillRect(x, y + ch * 0.42, cw, 5);
     g.fillRect(x, y, 46, ch);
-    line(g, key, x + 23, y + ch / 2, `800 26px ${TEXT}`, '#fff3da');
-    line(g, title, x + cw / 2 + 22, y + ch * 0.23, `700 25px ${TEXT}`, '#2a1210', cw - 60);
-    line(g, by, x + cw / 2 + 22, y + ch * 0.73, `500 21px ${TEXT}`, '#5a3a30', cw - 60);
-  });
+    line(g, `A${i + 1}`, x + 23, y + ch / 2, `800 24px ${TEXT}`, '#fff3da');
+    line(g, record.title, x + cw / 2 + 23, y + ch / 2, `700 24px ${TEXT}`, '#2a1210', cw - 60);
+  }
 };
 
 const dial: Draw = (g, w, h) => {

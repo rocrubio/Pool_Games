@@ -1,5 +1,5 @@
 import { DRINKS, SIPS, type Drink, type DrinkId, type Glass, type Held } from '../game/drinks';
-import { h, keys, svg } from './dom';
+import { h, keys, svg, title } from './dom';
 
 /** Glass and drink inside it, drawn in a 24 by 28 box. */
 const ICONS: Record<Glass, readonly [glass: string, drink: string]> = {
@@ -70,11 +70,11 @@ export function barPanel(
   const all: readonly Drink[] = DRINKS;
   return h(
     'section',
-    { class: 'bar-card', 'aria-label': 'The bar' },
+    { class: 'bar-card cab arch', 'aria-label': 'The bar' },
     h(
       'header',
       {},
-      h('h2', {}, 'What will it be?'),
+      title('What will it be?'),
       h(
         'p',
         {},

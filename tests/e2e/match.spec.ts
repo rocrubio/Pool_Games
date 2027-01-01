@@ -1,32 +1,53 @@
-import { expect, test, type Page } from '@playwright/test';
-import { concede, lowQuality, phase, practise, rackUp, sameScreen, watch } from './club';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { allReady, concede, create, inStep, join, LONG, phase, shot } from './club';
 
-/** A shot too soft to reach any ball from behind the head string. */
-async function softShot(page: Page): Promise<void> {
-  await page.keyboard.press('Space');
-  await expect(page.locator('body')).not.toHaveAttribute('data-phase', 'aim');
-  await phase(page, 'aim');
+// Two people who press the keys are needed, so each test is a room with friends in it.
+test.setTimeout(240_000);
+const SIZE = { width: 1280, height: 720 };
+
+const errors: string[] = [];
+test.beforeEach(() => void (errors.length = 0));
+test.afterEach(async ({ browser }) => {
+  await Promise.all(browser.contexts().map((c) => c.close()));
+  expect(errors).toEqual([]);
+});
+
+/** A room with everyone in it and the game chosen, not yet started. */
+async function friends(browser: Browser, names: string[], game: string): Promise<Page[]> {
+  const [first, ...rest] = names;
+  const { host, code } = await create(browser, errors, first!, SIZE);
+  const pages = [host];
+  for (const name of rest) {
+    const p = await join(browser, errors, code, name, true, SIZE);
+    await expect(p.locator('#code')).toHaveText(code, LONG);
+    pages.push(p);
+  }
+  // The third of cutthroat has to sit down.
+  for (const p of pages.slice(2)) await p.getByRole('button', { name: 'Sit here' }).first().click();
+  await host.getByRole('radio', { name: game, exact: true }).check();
+  return pages;
 }
 
-let errors: string[];
-test.beforeEach(async ({ page }) => {
-  errors = watch(page);
-  await lowQuality(page);
-  await page.goto('./');
-});
-test.afterEach(() => expect(errors).toEqual([]));
+const start = async (pages: Page[]): Promise<void> => {
+  await allReady(pages);
+  await inStep(pages);
+};
 
-test('9-ball: fouls, Why? link, warning, three fouls and a rematch', async ({ page }) => {
-  await sameScreen(page, '9-ball');
-  await page.getByLabel('Player 1').fill('Ann');
-  await rackUp(page);
+const mine = async (pages: Page[]): Promise<Page> => {
+  for (const p of pages) {
+    if ((await p.locator('body').getAttribute('data-turn')) === 'mine') return p;
+  }
+  throw new Error('nobody is at the table');
+};
+
+test('9-ball: fouls, Why? link, warning, three fouls and a rematch', async ({ browser }) => {
+  const pages = await friends(browser, ['Ann', 'Bo'], '9-ball');
+  await start(pages);
+  const [page] = pages as [Page, Page];
   await expect(page.locator('#ball-on')).toContainText('the 1');
-  await page.mouse.move(640, 200);
-  await page.mouse.wheel(0, -100);
-  await softShot(page);
+  await shot(pages);
   await expect(page.locator('.banner')).toContainText('Foul');
   await expect(page.locator('.banner')).toContainText('The cue ball hit nothing');
-  await expect(page.locator('#hint')).toContainText('Ball in hand');
 
   await page.locator('.banner').getByRole('button', { name: 'Why?' }).click();
   await expect(page.getByRole('tab', { name: '9-ball' })).toHaveAttribute('aria-selected', 'true');
@@ -34,21 +55,21 @@ test('9-ball: fouls, Why? link, warning, three fouls and a rematch', async ({ pa
   await expect(page.locator('article.target')).toBeInViewport();
   await page.keyboard.press('Escape');
 
-  for (let i = 0; i < 3; i++) await softShot(page);
+  for (let i = 0; i < 3; i++) await shot(pages);
   await expect(page.locator('#hint')).toContainText('A third loses the frame');
-  await softShot(page);
+  await shot(pages);
   await expect(page.locator('#last')).toContainText('Third foul in a row');
   await expect(page.locator('.choice')).toContainText(/takes the match\s*1–0/);
   await page.getByRole('button', { name: 'Rematch' }).click();
-  await expect(page.locator('.team[data-score="0"]')).toHaveCount(2);
+  await pages[1]!.getByRole('button', { name: 'Rematch' }).click(LONG);
+  await expect(page.locator('.team[data-score="0"]')).toHaveCount(2, LONG);
 });
 
-test('8-ball: break options, calling a ball and pocket, safety, concede', async ({ page }) => {
-  await sameScreen(page, '8-ball');
-  await rackUp(page);
-  await page.mouse.move(640, 200);
-  await page.mouse.wheel(0, -100);
-  await softShot(page);
+test('8-ball: break options, calling a ball and pocket, safety, concede', async ({ browser }) => {
+  const pages = await friends(browser, ['Ann', 'Bo'], '8-ball');
+  await start(pages);
+  const breaker = await shot(pages);
+  const page = pages.find((p) => p !== breaker)!;
   await expect(page.locator('.banner')).toContainText('Illegal break');
   await expect(page.locator('.choice button b')).toHaveText([
     'Play on',
@@ -93,23 +114,21 @@ test('8-ball: break options, calling a ball and pocket, safety, concede', async 
   await page.getByRole('button', { name: 'Concede', exact: true }).click();
   await page.getByRole('button', { name: 'No, play on' }).click();
   await concede(page);
-  await expect(page.locator('.choice')).toContainText('takes the match');
-  await page.getByRole('button', { name: 'Back to the club' }).click();
-  await practise(page);
+  await expect(page.locator('.choice')).toContainText('takes the match', LONG);
 });
 
-test('snooker: foul options, free choice of who shoots, rules link', async ({ page }) => {
-  await sameScreen(page, 'Snooker');
-  await page.getByRole('radio', { name: '6', exact: true }).check();
-  await rackUp(page);
-  await expect(page.locator('#hint')).toContainText('inside the D');
-  await expect(page.locator('#snooker')).toHaveText('Break 0 · 75 left · On: a red');
-  await page.mouse.move(640, 200);
-  await page.mouse.wheel(0, -100);
-  await page.keyboard.press('Space');
+test('snooker: foul options, free choice of who shoots, rules link', async ({ browser }) => {
+  const pages = await friends(browser, ['Ann', 'Bo'], 'Snooker');
+  await pages[0]!.getByRole('radio', { name: '6', exact: true }).check();
+  await start(pages);
+  const striker = await mine(pages);
+  const page = pages.find((p) => p !== striker)!;
+  await expect(striker.locator('#hint')).toContainText('inside the D');
+  await expect(striker.locator('#snooker')).toHaveText('Break 0 · 75 left · On: a red');
+  await shot(pages);
   await expect(page.locator('.choice button b')).toHaveText(
     ['I shoot', 'They shoot again', 'Put them back'],
-    { timeout: 40_000 },
+    LONG,
   );
   expect((await page.locator('.points').allTextContents()).sort()).toEqual(['0', '4']);
   await page.locator('.banner').getByRole('button', { name: 'Why?' }).click();
@@ -117,17 +136,17 @@ test('snooker: foul options, free choice of who shoots, rules link', async ({ pa
   await expect(page.locator('article.target h3')).toHaveText('Foul and a miss');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /^Put them back/ }).click();
-  await expect(page.locator('#hint')).toContainText('inside the D');
+  await expect(striker.locator('#hint')).toContainText('inside the D', LONG);
 });
 
-test('cutthroat: three players, one concedes and two go on', async ({ page }) => {
-  await sameScreen(page, 'Cutthroat');
-  await expect(page.getByRole('textbox')).toHaveCount(3);
-  await rackUp(page);
+test('cutthroat: three players, one concedes and two go on', async ({ browser }) => {
+  const pages = await friends(browser, ['Ann', 'Bo', 'Cy'], 'Cutthroat');
+  await start(pages);
+  const [page, second] = pages as [Page, Page, Page];
   await expect(page.locator('.team')).toHaveCount(3);
   await expect(page.locator('.chips .ball')).toHaveCount(15);
   await concede(page);
-  await expect(page.locator('.chips .ball')).toHaveCount(10);
-  await concede(page);
-  await expect(page.locator('.choice')).toContainText('takes the match');
+  await expect(page.locator('.chips .ball')).toHaveCount(10, LONG);
+  await concede(second);
+  await expect(page.locator('.choice')).toContainText('takes the match', LONG);
 });

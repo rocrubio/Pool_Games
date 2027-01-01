@@ -1,5 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
-import { go, lowQuality, phase, practise, rackUp, sameScreen, watch } from './club';
+import {
+  choose,
+  find,
+  go,
+  home,
+  lowQuality,
+  notice,
+  phase,
+  practise,
+  rackUp,
+  watch,
+  type PlaceName,
+} from './club';
 
 let errors: string[];
 test.beforeEach(async ({ page }) => {
@@ -45,40 +57,65 @@ async function apart(page: Page, selectors: string[]): Promise<void> {
   }
 }
 
-const SCREENS = [
-  ['1', 'New game: 8-ball'],
-  ['2', 'New game: 9-ball'],
-  ['3', 'New game: Snooker'],
-  ['4', 'New game: Cutthroat'],
-  ['5', 'Play online'],
-  ['6', 'Jukebox'],
-  ['7', 'House book'],
-  ['8', 'Your cue'],
-  ['9', 'The bar'],
-  ['0', 'You'],
-] as const;
+const SCREENS: readonly (readonly [PlaceName, string])[] = [
+  ['8-ball', 'New game: 8-ball'],
+  ['9-ball', 'New game: 9-ball'],
+  ['Snooker', 'New game: Snooker'],
+  ['The phone', 'Play online'],
+  ['Jukebox', 'Jukebox'],
+  ['House book', 'House book'],
+  ['Your cue', 'Your cue'],
+  ['The bar', 'The bar'],
+  ['You', 'You'],
+  ['Notice board', 'Notice board'],
+];
 
-test('the number keys open every screen, and Esc leads back', async ({ page }) => {
+test('everything in the room can be clicked, and Esc leads back', async ({ page }) => {
+  test.setTimeout(240_000);
+  await expect(page.locator('.welcome')).toContainText('Walk with W A S D');
   await fits(page, 'hub');
-  for (const [key, name] of SCREENS) {
-    await page.keyboard.press(key);
+  // No menu and no number keys; Esc has nothing to do.
+  await page.keyboard.press('1');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hub')).toBeVisible();
+  for (const [place, name] of SCREENS) {
+    await go(page, place);
     await expect(page.getByRole('region', { name, exact: true })).toBeVisible();
-    await expect(page.locator('.hub')).toHaveCount(0);
     await fits(page, name);
     await page.keyboard.press('Escape');
     await expect(page.locator('.hub')).toBeVisible();
+    await expect(page.locator('.welcome')).toHaveCount(0);
   }
-  for (const name of ['Settings', 'How to play', 'Rules']) {
-    await page.getByRole('button', { name, exact: true }).click();
+  for (const name of ['Settings', 'How to play'] as const) {
+    await notice(page, name);
     await expect(page.getByRole('region', { name, exact: true })).toBeVisible();
     await fits(page, name);
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.hub')).toBeVisible();
+    if (name === 'How to play') {
+      await page.getByRole('button', { name: 'All the rules' }).click();
+      await expect(page.getByRole('region', { name: 'Rules', exact: true })).toBeVisible();
+      await fits(page, 'rules');
+    }
+    await home(page);
   }
 });
 
+test('the purple table takes 9-ball and cutthroat, and every game has its rules', async ({
+  page,
+}) => {
+  await choose(page, 'Cutthroat');
+  await fits(page, 'cutthroat');
+  await page.getByRole('button', { name: /^Rules/ }).click();
+  await expect(page.getByRole('tab', { name: 'Cutthroat' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.keyboard.press('Escape');
+  await page.getByRole('radio', { name: '9-ball' }).check({ force: true });
+  await expect(page.getByRole('region', { name: 'New game: 9-ball' })).toBeVisible();
+});
+
 test('picks a regular with the arrows and starts with Enter', async ({ page }) => {
-  await page.keyboard.press('1');
+  await choose(page, '8-ball');
   await expect(page.getByRole('radio', { name: 'Noor' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: 'Baptiste' })).toBeChecked();
@@ -95,21 +132,19 @@ test('picks a regular with the arrows and starts with Enter', async ({ page }) =
 });
 
 test('seats two pairs, and three in cutthroat', async ({ page }) => {
-  await go(page, 'Snooker');
+  await choose(page, 'Snooker');
   await page.getByRole('radio', { name: '2 v 2' }).check();
   await fits(page, 'snooker for four');
   await page.getByRole('button', { name: /^On your side/ }).click();
-  await page.getByRole('button', { name: 'A friend at this computer' }).click();
-  await expect(page.getByRole('button', { name: /^On your side: Player 3/ })).toBeVisible();
+  await page.getByRole('radio', { name: 'Tilly' }).click();
+  await expect(page.getByRole('button', { name: 'On your side: Tilly' })).toBeVisible();
   await rackUp(page);
-  await expect(page.locator('.team').first().locator('.name')).toHaveCount(2);
+  await expect(page.locator('.team').first()).toContainText('Tilly');
   await fits(page, 'snooker match');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Leave the table' }).click();
-  await go(page, 'Cutthroat');
-  // The person stays on their seat, so one regular is left.
-  await expect(page.locator('.seat-mark')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: /^Against you: Player 3/ })).toBeVisible();
+  await choose(page, 'Cutthroat');
+  await expect(page.getByRole('button', { name: /^Against you:/ })).toHaveCount(2);
 });
 
 test('nothing lies on top of anything else at the table', async ({ page }) => {
@@ -124,8 +159,9 @@ test('nothing lies on top of anything else at the table', async ({ page }) => {
   await fits(page, 'pause');
   await page.getByRole('button', { name: 'Leave the table' }).click();
 
-  await sameScreen(page, 'Snooker');
-  await fits(page, 'name plates');
+  await home(page);
+  await choose(page, 'Snooker');
+  await fits(page, 'picker');
   await rackUp(page);
   await phase(page, 'aim');
   await apart(page, ['.messages', ...parts]);
@@ -138,7 +174,8 @@ test('a cue of your own is still there after a reload', async ({ page }) => {
   await page.getByRole('button', { name: /Deep end/ }).click();
   await page.getByRole('radio', { name: 'Checks' }).check();
   await page.getByRole('button', { name: 'Take it' }).click();
-  await expect(page.locator('.hub .places')).toContainText('Made to measure');
+  await find(page, 'Your cue');
+  await expect(page.locator('.place-tag')).toContainText('Made to measure');
   await page.reload();
   await go(page, 'Your cue');
   await expect(page.getByRole('radio', { name: 'Checks' })).toBeChecked();

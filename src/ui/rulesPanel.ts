@@ -1,6 +1,6 @@
 import type { RuleId } from '../rules/types';
 import { diagram } from './diagrams';
-import { h } from './dom';
+import { h, title } from './dom';
 import { RULES, TABS, type RulesTab } from './rulesContent';
 
 /** The rules book. Opens on a tab and, from a "Why?" link, at one rule. */
@@ -42,8 +42,8 @@ export function rulesPanel(
   open(tab, rule);
   return h(
     'section',
-    { class: 'sheet wide rules', 'aria-label': 'Rules' },
-    h('h2', {}, 'Rules'),
+    { class: 'sheet wide rules cab arch', 'aria-label': 'Rules' },
+    title('Rules'),
     h('div', { class: 'tabs', role: 'tablist' }, ...tabs),
     body,
     h('footer', {}, h('button', { class: 'gold', click: close, 'data-focus': true }, 'Done')),

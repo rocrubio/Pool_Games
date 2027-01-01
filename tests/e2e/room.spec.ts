@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { go, lowQuality, watch } from './club';
+import { choose, go, home, lowQuality, watch } from './club';
 
 test('walks up to a table with the keys and uses it', async ({ page }) => {
   const errors = watch(page);
@@ -19,23 +19,54 @@ test('walks up to a table with the keys and uses it', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('a drink is felt after a while, and only blurs the picture while aiming', async ({ page }) => {
+test('a glass is sipped, put down and picked up, and blurs the picture', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = watch(page);
   await lowQuality(page);
   await page.goto('./');
   await expect(page.locator('body[data-people=ready]')).toBeAttached({ timeout: 30_000 });
-  await go(page, 'The bar');
-  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: /^Whisky/ }).click();
-  await expect(page.locator('.feeling')).toHaveText(/soft edges/, { timeout: 20_000 });
-  await page.getByRole('button', { name: 'Step back' }).click();
+  const meter = page.getByRole('meter', { name: 'Drunkmeter' });
+  await expect(meter).toBeHidden();
+  const words = (text: RegExp): Promise<void> =>
+    expect(meter).toHaveAttribute('aria-valuetext', text, { timeout: 30_000 });
+  const order = async (): Promise<void> => {
+    await go(page, 'The bar');
+    await page.getByRole('button', { name: /^Whisky/ }).click();
+    await page.getByRole('button', { name: 'Step back' }).click();
+    await expect(page.locator('.hub')).toBeVisible();
+  };
+
+  await order();
+  await words(/6 of 6 sips left/);
+  await page.keyboard.press('x');
+  await words(/5 of 6 sips left/);
+  await page.keyboard.press('b');
+  await words(/Nothing in your hand/);
+  await expect(page.locator('.hub .use')).toContainText('Pick up your Whisky');
+  await page.keyboard.press('b');
+  await words(/5 of 6 sips left/);
+
+  // Held down, the glass is drunk up. Three of them are felt.
+  for (let i = 0; i < 3; i++) {
+    if (i) await order();
+    await page.keyboard.down('x');
+    await words(/0 of 6 sips left|Nothing in your hand/);
+    await page.keyboard.up('x');
+  }
+  await words(/soft edges/i);
+
   const blur = (): Promise<string> =>
     page
       .locator('canvas')
       .first()
       .evaluate((c) => (c as HTMLElement).style.filter);
-  expect(await blur()).toBe('');
-  await go(page, '8-ball');
+  await home(page);
+  await expect.poll(blur).toContain('blur');
+  await choose(page, '8-ball');
+  await expect.poll(blur).toBe('');
   await page.getByRole('button', { name: /^Practise/ }).click();
   await expect.poll(blur).toContain('blur');
   await page.keyboard.press('Escape');
   await expect.poll(blur).toBe('');
+  expect(errors).toEqual([]);
 });

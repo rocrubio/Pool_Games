@@ -1,40 +1,32 @@
-/* Screens beside the room: a bottle-green sheet on one side, the club on the other. */
+/* Screens beside the room: a cabinet of the bar machine on one side, the club on the other. */
 .sheet {
   position: absolute;
   display: flex;
   flex-direction: column;
-  gap: 1.1rem;
-  padding: 1.8rem 2.6rem 1.3rem;
-  background:
-    radial-gradient(ellipse 70% 60% at 0 0, rgb(58 116 104 / 38%), transparent),
-    linear-gradient(115deg, #1d4039, #112824 55%, #0b1a18);
-  box-shadow: 0 0 5rem rgb(0 0 0 / 75%);
+  gap: 1rem;
+  padding: 1.9rem 2.2rem 1.2rem;
   pointer-events: auto;
 }
 .sheet h2 {
-  font-size: 2.35rem;
-  line-height: 1.1;
+  font-size: 2.1rem;
+  line-height: 1.2;
 }
 .sheet.left {
-  inset: 0 auto 0 0;
+  inset: 0.6rem auto 0.6rem 0.6rem;
   width: 38rem;
-  border-right: 1px solid rgb(201 151 78 / 60%);
 }
 .sheet.right {
-  inset: 0 0 0 auto;
+  inset: 0.6rem 0.6rem 0.6rem auto;
   width: 40rem;
-  border-left: 1px solid rgb(201 151 78 / 60%);
 }
 .sheet.wide {
-  inset: 0 auto 0 0;
+  inset: 0.6rem auto 0.6rem 0.6rem;
   width: min(66rem, 86vw);
-  border-right: 1px solid rgb(201 151 78 / 60%);
 }
 .sheet.low {
-  inset: auto 0 0;
+  inset: auto 0.6rem 0.6rem;
   gap: 0.95rem;
-  padding: 1.25rem 2.2rem 1.3rem;
-  border-top: 1px solid rgb(201 151 78 / 60%);
+  padding: 1.7rem 2rem 1.2rem;
 }
 .sheet-body {
   flex: 1;
@@ -42,7 +34,7 @@
   padding-right: 1rem;
 }
 .sheet .lead {
-  color: #e3dcc4;
+  color: var(--cream);
   font-size: 1.05rem;
 }
 .sheet footer {
@@ -63,7 +55,7 @@
   padding-right: 0.3rem;
 }
 .sheet.low > header h2 {
-  font-size: 2rem;
+  font-size: 1.9rem;
   margin-right: auto;
 }
 .sheet .row {
@@ -78,9 +70,12 @@
 
 .groups {
   display: grid;
-  gap: 0.95rem;
+  align-content: start;
+  gap: 0.9rem;
+  padding: 0.2rem 0.6rem 0.4rem 0.2rem;
 }
 .group {
+  padding: 0.7rem 1rem 0.9rem;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.6rem 1rem;
@@ -92,7 +87,16 @@
   padding-bottom: 0.25rem;
   font-size: 1.18rem;
   color: var(--gold);
-  border-bottom: 1px solid rgb(201 151 78 / 28%);
+  border-bottom: 2px solid rgb(230 236 240 / 40%);
+}
+
+/* Five keys of aim help have to fit on their plate. */
+.group .field {
+  grid-template-columns: 6.4em minmax(0, 1fr);
+  gap: 0.6em;
+}
+.cab .group .segments span {
+  padding-inline: 0.55em;
 }
 
 /* --- help and rules ------------------------------------------------------------------------- */
@@ -123,57 +127,64 @@
 .tabs {
   display: flex;
   width: fit-content;
-  background: rgb(3 12 11 / 62%);
+  background: rgb(28 4 3 / 62%);
   border-radius: 3px;
 }
-.tabs button {
-  color: var(--muted);
-  background: none;
-  border-color: transparent;
-  box-shadow: none;
+.cab .tabs button {
+  padding: 0.4em 1.1em;
 }
-.tabs button:hover:not(:disabled, [aria-selected='true']) {
-  color: var(--cream);
-}
-.tabs button[aria-selected='true'] {
-  color: var(--on-light);
-  font-weight: 650;
-  background: var(--cream);
+.rules .tabs {
+  align-self: center;
 }
 .rules-body {
   position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   align-content: start;
-  gap: 0 2.6rem;
+  gap: 0.8rem;
+  padding: 0.8rem;
+  background: #1c0504;
+  border: 2px solid var(--chrome-edge);
+  border-radius: 0.7rem;
 }
 .rules-body article {
-  padding: 1.05rem 0.9rem 1.15rem;
-  border-bottom: 1px solid rgb(201 151 78 / 24%);
+  padding: 0.9rem 1.1rem 1rem;
+  color: var(--paper-ink);
+  background: linear-gradient(#fbf0d3, var(--paper));
+  border: 3px solid var(--teal);
+  border-radius: 0.4rem;
+  box-shadow: inset 0 0 0 1px #a3281f;
   user-select: text;
 }
 .rules-body h3 {
   margin-bottom: 0.35rem;
   font-size: 1.28rem;
+  color: #8a1c16;
 }
 .rules-body p {
   line-height: 1.5;
 }
 .rules-body .example {
   margin-top: 0.5rem;
-  color: #d3d2bd;
+  color: var(--paper-quiet);
 }
 .rules-body .example b {
-  color: var(--gold);
+  color: #8a1c16;
 }
 .rules-body article.target {
-  background: rgb(201 151 78 / 18%);
-  box-shadow: inset 3px 0 0 var(--gold);
+  background: #ffe2a3;
+  box-shadow:
+    inset 0 0 0 1px #a3281f,
+    var(--lamp-glow);
 }
 .rules-body svg {
   display: block;
   width: min(100%, 21rem);
   margin-top: 0.8rem;
+  padding: 0.4rem;
+  color: var(--cream);
+  background: var(--teal-deep);
+  border-radius: 0.35rem;
 }
 
 /* --- pause ------------------------------------------------------------------------------------ */
@@ -182,30 +193,33 @@
   position: absolute;
   inset: 0;
   display: grid;
-  align-content: center;
+  place-content: center;
   justify-items: center;
-  gap: 0.35rem;
-  background: radial-gradient(ellipse at center, rgb(16 44 39 / 72%), rgb(4 14 12 / 84%));
+  background: radial-gradient(ellipse at center, rgb(60 10 8 / 55%), rgb(12 2 2 / 82%));
   backdrop-filter: blur(5px);
   pointer-events: auto;
 }
+.pause-box {
+  display: grid;
+  justify-items: stretch;
+  gap: 0.7rem;
+  width: 22rem;
+  max-height: 96vh;
+  overflow-y: auto;
+  padding: 1.6rem 2rem 1.8rem;
+}
 .pause h2 {
-  margin-bottom: 0.9rem;
-  font-size: 1.15rem;
-  color: var(--gold);
+  margin-bottom: 0.4rem;
+  font-size: 1.9rem;
 }
-.pause button {
-  position: relative;
-  padding: 0.18rem 1.4rem;
-  font: 400 2.05rem/1.25 var(--display);
-  background: none;
-  border-color: transparent;
-  box-shadow: none;
+.pause-box button {
+  padding: 0.25rem 1rem 0.35rem;
+  font-family: var(--display);
+  font-size: 1.35rem;
+  line-height: 1.3;
 }
-.pause button:hover:not(:disabled) {
-  color: var(--gold);
-  background: linear-gradient(90deg, transparent, rgb(201 151 78 / 26%), transparent);
-  border-color: transparent;
+.cab.pause-box button {
+  font-weight: 400;
 }
 
 /* --- jukebox ----------------------------------------------------------------------------------- */
@@ -214,47 +228,56 @@
   width: 22rem;
   grid-template-columns: auto 1fr;
 }
+/* Eight title cards in their rack, as behind the glass. */
 .records {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: 0.9rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+  padding: 0.8rem 0.8rem 1rem;
+  background: linear-gradient(#3a1a10, #1c0504);
+  border: 2px solid var(--chrome-edge);
+  border-radius: 0.7rem;
+  box-shadow: inset 0 0.4rem 1.2rem rgb(255 190 100 / 28%);
 }
-.record {
+.cab .record {
   position: relative;
-  min-height: 6.6rem;
-  padding: 0.9rem 1rem 0.9rem 7.2rem;
+  min-height: 6.4rem;
+  padding: 0.7rem 0.6rem 0.7rem 4.4rem;
   overflow: hidden;
   text-align: left;
 }
-.record.off {
-  padding-left: 1.3rem;
+.cab .record.off {
+  padding-left: 1rem;
 }
 .record b {
   display: block;
-  font: 400 1.3rem/1.15 var(--display);
-}
-.record:has(kbd) b {
-  padding-right: 1.9rem;
+  padding-right: 1.6rem;
+  font: 400 1.12rem/1.2 var(--display);
+  color: #8a1c16;
+  border-bottom: 2px solid var(--teal);
 }
 .record > span:last-child {
   display: block;
   margin-top: 0.25rem;
-  font-size: 0.93rem;
-  font-weight: 450;
-  color: #d3d2bd;
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--paper-quiet);
 }
-.record kbd {
+.cab .record kbd {
   position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
+  top: 0.35rem;
+  right: 0.35rem;
+  color: #fff3da;
+  background: #a3281f;
 }
 /* A record half out of its sleeve. */
 .disc {
   position: absolute;
   top: 50%;
-  left: -1.1rem;
-  width: 7.4rem;
-  height: 7.4rem;
+  left: -2rem;
+  width: 5.8rem;
+  height: 5.8rem;
   border-radius: 50%;
   translate: 0 -50%;
   background:
@@ -267,7 +290,7 @@
       transparent 68%
     ),
     repeating-radial-gradient(circle, #0d0708 0 2px, #1b1213 2px 3.5px);
-  box-shadow: 0 0 0.9rem rgb(0 0 0 / 80%);
+  box-shadow: 0 0 0.6rem rgb(0 0 0 / 70%);
 }
 .disc i {
   position: absolute;
@@ -277,12 +300,6 @@
     radial-gradient(circle, #0d0708 11%, transparent 12%),
     radial-gradient(circle, transparent 66%, rgb(255 233 199 / 65%) 67% 72%, transparent 73%),
     linear-gradient(transparent 47%, rgb(255 233 199 / 70%) 47% 52%, transparent 52%), var(--label);
-}
-.record[aria-pressed='true'] {
-  color: var(--cream);
-  background: linear-gradient(#3a746a, #21463f);
-  border-color: var(--gold);
-  box-shadow: 0 0 1.3rem rgb(255 180 80 / 40%);
 }
 .record[aria-pressed='true'] .disc {
   animation: spin 3.6s linear infinite;
@@ -300,16 +317,11 @@
   grid-template-columns: repeat(5, 1fr);
   gap: 0.6rem;
 }
-.house-cues button {
+.cab .house-cues button {
   display: grid;
-  gap: 0.5rem;
-  padding: 0.75rem 0.9rem 0.6rem;
+  gap: 0.4rem;
+  padding: 0.6rem 0.8rem 0.5rem;
   text-align: left;
-  background-image: none;
-  background-color: rgb(3 12 11 / 45%);
-}
-.house-cues button[aria-pressed='true'] {
-  background: var(--cream);
 }
 .cue-strip {
   display: block;
@@ -341,20 +353,11 @@
   width: min(72rem, 94vw);
   height: min(41rem, 92vh);
   translate: -50% -50%;
-  color: var(--pen);
-  box-shadow: 0 1.6rem 4.5rem rgb(0 0 0 / 80%);
+  padding: 0.7rem;
   pointer-events: auto;
 }
-.book::before {
-  content: '';
-  position: absolute;
-  inset: -0.75rem;
-  z-index: -1;
-  background: linear-gradient(#1d5a4a, #0f3028);
-  border: 1px solid #071512;
-  border-radius: 6px;
-}
 .page {
+  color: var(--pen);
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
@@ -370,8 +373,12 @@
     radial-gradient(ellipse at 60% 40%, transparent 50%, rgb(140 90 40 / 22%)), #f3e5c6;
 }
 .book h2 {
-  font-size: 2.6rem;
-  line-height: 1;
+  font-size: 2.3rem;
+  line-height: 1.1;
+}
+.book .title::before,
+.book .title::after {
+  --chrome-edge: #8a5a34;
 }
 .book .lead {
   padding-bottom: 0.8rem;
@@ -490,17 +497,12 @@
 }
 .book button.link {
   font-size: 0.92rem;
+}
+.cab.book button.link {
   color: #8d2119;
 }
-.book button.gold {
-  color: var(--cream);
-  background: linear-gradient(#21564a, #123229);
-  border-color: #0b1f1a;
-  outline-color: #7c5527;
-  box-shadow: none;
-}
-.book :focus-visible {
-  outline-color: #8d2119;
+.cab.book :focus-visible {
+  outline-color: #0f5c5a;
 }
 .sheet.wide .sheet-body > h3 {
   margin: 0.2rem 0 0.3rem;
@@ -509,4 +511,25 @@
 }
 .sheet.wide .key-list + h3 {
   margin-top: 0.9rem;
+}
+
+/* --- the notice board ------------------------------------------------------------------------- */
+
+.notice {
+  gap: 1.4rem;
+}
+.cab .notice-card {
+  display: grid;
+  gap: 0.15rem;
+  padding: 1rem 1.4rem 1.1rem;
+  text-align: left;
+}
+.notice-card b {
+  font: 400 1.6rem/1.2 var(--display);
+  color: #8a1c16;
+}
+.notice-card small {
+  font-size: 0.98rem;
+  font-weight: 500;
+  color: var(--paper-quiet);
 }

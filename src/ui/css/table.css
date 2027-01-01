@@ -768,11 +768,18 @@ body[data-view='top'] .hints {
   bottom: auto;
   top: 50%;
   min-width: 30rem;
-  padding: 1.6rem 2.6rem 1.8rem;
+  padding: 1.8rem 2.6rem 1.8rem;
   translate: -50% -50%;
+}
+/* The frame is over: the result comes out of the machine. */
+.choice.end.cab {
   background:
-    radial-gradient(ellipse 70% 60% at 50% 0, rgb(230 160 75 / 34%), transparent),
-    linear-gradient(rgb(28 64 57 / 97%), rgb(8 22 20 / 98%));
+    radial-gradient(ellipse 85% 16rem at 50% 0, rgb(255 190 110 / 38%), transparent) padding-box,
+    linear-gradient(175deg, var(--red), var(--red-deep)) padding-box,
+    var(--chrome) border-box;
+  border: 0.4rem solid transparent;
+  border-top-width: 0.55rem;
+  border-radius: 50% 50% 1.1rem 1.1rem / 3.4rem 3.4rem 1.1rem 1.1rem;
 }
 .choice.end h2 {
   margin-top: 0.7rem;
@@ -782,10 +789,12 @@ body[data-view='top'] .hints {
   font: 400 1.6rem/1.2 var(--display);
   color: var(--gold);
 }
-.choice.end .first {
-  color: var(--on-light);
-  background: linear-gradient(#fff3dc, #ffd08a);
-  border-color: #fff6e4;
+.cab.choice.end .choice-options .first {
+  background: var(--lamp);
+  border-color: #fff6da;
+}
+.cab.choice.end button > span:not(.face) {
+  color: var(--paper-quiet);
 }
 .victor {
   display: flex;

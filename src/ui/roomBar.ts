@@ -11,7 +11,7 @@ export interface RoomBarActions {
 
 /** A small plate for people who walk about: which room this is, and what is being decided. */
 export class RoomBar {
-  readonly el = h('aside', { class: 'room-bar', 'aria-label': 'Room', hidden: true });
+  readonly el = h('aside', { class: 'room-bar cab', 'aria-label': 'Room', hidden: true });
 
   constructor(private readonly on: RoomBarActions) {
     // Keys belong to walking again as soon as a button has done its work.

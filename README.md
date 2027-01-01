@@ -5,22 +5,23 @@
 ## What is in it
 
 - 8-ball, 9-ball, cutthroat and snooker, each with a referee that knows the rules and says why something is a foul.
-- A basement club you walk about in. Go to a table to play, to the jukebox for another record, to the bar for a drink.
+- A basement club you walk about in. There is no menu: go to a table to play, to the jukebox for another record, to the bar for a drink, to the notice board by the way in for settings and how to play. A name shows when you come near something or point at it.
+- Panels built like a 1950s bar machine: chrome, enamel, paper title cards and lit keys.
 - A mirror where you put together your own person. Friends in a room see you walk about as that person.
 - Five regulars to play against, from a beginner to a former champion, with no network needed once the page has loaded.
-- A bar with a bartender. What you drink blurs your aim for a while; water and coffee help.
+- A bar with a bartender. You drink sip by sip, can put the glass down on a counter or a side table and pick it up later, and a drunkmeter shows how you are. Drink blurs your aim for a while; water and coffee help.
 - The ball you have to hit is marked whenever there is only one.
 - Games you leave are kept, and you can go on with them later.
-- Practice alone, share one screen, or play online with friends.
-- A cue you put together yourself, a jukebox with three records, and a house book that keeps track of whom you have beaten.
+- Practice alone, play the regulars, or play online with friends.
+- A cue you put together yourself, a jukebox with seven records, and a house book that keeps track of whom you have beaten.
 - The table, the room, the people, the sounds and the music are all made in code.
 - Results, settings and your name stay in your browser. The house book has a button that clears everything.
 
 ## Play with friends
 
-1. Choose "Online", type your name and create a room.
+1. Walk to the telephone box (or choose "Play online" at a table), type your name and create a room.
 2. Send the link or the 6-character code. Up to 4 people fit in a room, players and watchers together.
-3. Everyone is in the club together. Walk to a table, or open the room panel, to propose a game. Anyone can change the game, the terms and the seats, or give a free seat to one of the regulars.
+3. Everyone is in the club together, and sees the glass in your hand and the ones left on the tables. Walk to a table, or open the room panel, to propose a game. Anyone can change the game, the terms and the seats, or give a free seat to one of the regulars.
 4. The match starts as soon as everyone seated has pressed "I'm ready". Seats 1 and 3 play against 2 and 4; cutthroat needs exactly 3 players.
 5. "Leave the table, keep the game" in the pause menu puts a match aside for everyone. Play something else and go on with it later.
 
@@ -31,13 +32,16 @@ Browsers connect directly to each other. The public PeerJS server only introduce
 
 In the club:
 
-| Action                 | Input                             |
-| ---------------------- | --------------------------------- |
-| Walk, faster           | W A S D or the arrows, with Shift |
-| Look around            | Drag                              |
-| Use what is near       | E, or click it from anywhere      |
-| Go straight to a place | 1 to 9 and 0                      |
-| Step back              | Esc                               |
+| Action                    | Input                                      |
+| ------------------------- | ------------------------------------------ |
+| Walk, faster              | W A S D or the arrows, with Shift          |
+| Look around               | Drag                                       |
+| Use what is near          | E, or click what you see, from anywhere    |
+| Settings, how to play     | The notice board by the way in             |
+| The rules                 | Any game's panel, the room or a pause menu |
+| Sip your drink            | X, hold it to drink up                     |
+| Put the glass down, or up | B                                          |
+| Step back from a panel    | Esc                                        |
 
 At the table:
 
@@ -58,6 +62,7 @@ At the table:
 | Call a safety (8-ball)  | F                                       |
 | Name a colour (snooker) | Click a ball                            |
 | Chat (online)           | Enter opens and sends, Esc closes       |
+| Sip, put the glass down | X, B, between your own shots            |
 | Hide or show the keys   | H                                       |
 | Pause, step back        | Esc                                     |
 

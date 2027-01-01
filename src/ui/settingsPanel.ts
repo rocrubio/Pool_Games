@@ -6,7 +6,7 @@ import {
   type Quality,
   type Settings,
 } from '../game/settings';
-import { cap, field, h, segmented, slider, swatches, toggle } from './dom';
+import { cap, field, h, segmented, slider, swatches, toggle, title } from './dom';
 import { AIM_LEVELS } from './matchSetup';
 
 export const CLOTH_OPTIONS = (Object.keys(CLOTHS) as Cloth[]).map(
@@ -28,15 +28,15 @@ export function settingsPanel(
   done: () => void,
 ): HTMLElement {
   const group = (title: string, ...rows: HTMLElement[]): HTMLElement =>
-    h('section', { class: 'group' }, h('h3', {}, title), ...rows);
+    h('section', { class: 'group plate' }, h('h3', {}, title), ...rows);
   const check = (
     label: string,
     key: 'reducedMotion' | 'ballLabels' | 'musicMuted' | 'effectsMuted' | 'hints',
   ): HTMLElement => toggle(label, s[key], (v) => change({ [key]: v }));
   return h(
     'section',
-    { class: 'sheet left', 'aria-label': 'Settings' },
-    h('h2', {}, 'Settings'),
+    { class: 'sheet left cab arch', 'aria-label': 'Settings' },
+    title('Settings'),
     h(
       'div',
       { class: 'groups sheet-body scroll' },

@@ -1,10 +1,9 @@
 /* Putting your own person together. It leaves two thirds of the screen to the mirror. */
 .sheet.you {
-  inset: 0 0 0 auto;
+  inset: 0.6rem 0.6rem 0.6rem auto;
   width: max(33.4vw, 26rem);
   gap: 0.9rem;
-  padding: 1.7rem 1.5rem 1.1rem 1.7rem;
-  border-left: 1px solid rgb(201 151 78 / 60%);
+  padding: 1.8rem 1.4rem 1.1rem 1.5rem;
 }
 .you h2 {
   font-size: 2.1rem;
@@ -37,21 +36,11 @@
   display: grid;
   gap: 0.4rem;
 }
-/* Small buttons of their own, so that long rows can break. */
-.you .segments {
+/* Keys of their own, so that long rows can break. */
+.cab.you .segments {
   flex-wrap: wrap;
   gap: 0.35rem;
-  background: none;
-}
-.you .segments span {
-  background: rgb(3 12 11 / 50%);
-  border: 1px solid var(--line);
-  color: var(--cream);
-}
-.you .segments input:checked + span {
-  color: var(--on-light);
-  background: var(--cream);
-  border-color: var(--cream);
+  padding: 0.3rem 0.3rem 0.5rem;
 }
 .you .swatches {
   flex-wrap: wrap;
