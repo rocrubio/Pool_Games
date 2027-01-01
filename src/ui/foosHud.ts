@@ -46,7 +46,7 @@ export class FoosHud {
     return true;
   }
 
-  private say(text: string, ms = 2400): void {
+  say(text: string, ms = 2400): void {
     this.news.textContent = text;
     window.clearTimeout(this.timer);
     this.timer = window.setTimeout(() => (this.news.textContent = ''), ms);

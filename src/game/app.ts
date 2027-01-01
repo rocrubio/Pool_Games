@@ -560,7 +560,9 @@ export class App {
 
   /** One short line wherever we are. */
   private say(text: string): void {
-    if (this.playing) this.messages.say(text, '', 2000);
+    // At darts and foosball the table's own messages are not on screen.
+    if (this.playing && this.side) this.side.say(text);
+    else if (this.playing) this.messages.say(text, '', 2000);
     else this.hub.say(text);
   }
 
@@ -1060,7 +1062,6 @@ export class App {
       drunkenness: () => this.drunkenness,
       active: () => this.playing && !!this.side && !this.screens.screen,
       record: (r) => this.keep(recordSide(loadStats(), r, new Date().toISOString())),
-      pause: () => this.pause(),
       toggleHints: () => this.toggleHints(),
       hints: () => this.settings.hints,
       rematch: () => {

@@ -169,8 +169,8 @@ export class FoosballGame implements SideGame {
 
   private command(e: KeyboardEvent): void {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'Escape') this.port.pause();
-    else if (e.code === 'KeyH') this.port.toggleHints();
+    // Esc is the app's: it opens and closes the pause screen.
+    if (e.code === 'KeyH') this.port.toggleHints();
     else if (e.code === 'KeyT') this.link.send({ t: 'fswap' });
     else if (e.code === 'KeyR' && this.state?.config.mode === 'practice') {
       this.link.send({ t: 'fback' });
@@ -249,6 +249,10 @@ export class FoosballGame implements SideGame {
       const { stand, left, right } = station;
       return { seat: foosSeat(i, n), stand, left, right };
     });
+  }
+
+  say(text: string): void {
+    this.hud.say(text);
   }
 
   dispose(): void {

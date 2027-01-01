@@ -29,11 +29,14 @@ export const THROW_POSE: Pose = {
   fov: 26,
 };
 
-/** For watching somebody else throw: from the side, with thrower and board. */
+/**
+ * For watching somebody else throw: from behind and to one side, so that the thrower stands on the
+ * right of the picture and the whole board shows left of them.
+ */
 export const WATCH_POSE: Pose = {
-  at: [LINE_X + 0.9, FLOOR_Y + 1.78, DARTS.z + 1.0],
-  look: [DARTS.x + 0.9, FLOOR_Y + 1.52, DARTS.z - 0.05],
-  fov: 40,
+  at: [LINE_X + 1.85, FLOOR_Y + 1.98, DARTS.z + 1.05],
+  look: [LINE_X - 1.1, FLOOR_Y + 1.36, DARTS.z - 0.13],
+  fov: 36,
 };
 
 /**

@@ -200,8 +200,8 @@ export class DartsGame implements SideGame {
     if (!this.port.active() || e.repeat || typing(e.target)) return;
     if (e.key === 'Shift') return void this.hand.steady(e.timeStamp / 1000);
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'Escape') this.port.pause();
-    else if (e.code === 'KeyH') this.port.toggleHints();
+    // Esc is the app's: it opens and closes the pause screen.
+    if (e.code === 'KeyH') this.port.toggleHints();
     else if (e.code === 'Space') this.skip();
     else return;
     e.preventDefault();
@@ -340,7 +340,8 @@ export class DartsGame implements SideGame {
         return { seat, stand: THROWER, right: throwingHand(draw) };
       }
       const k = waiting++;
-      const stand = { x: LINE_X + 0.75, z: DARTS.z + 0.95 + k * 0.62, turn: -2.1 };
+      // Behind the line on the other side from where a watcher looks.
+      const stand = { x: LINE_X + 0.55, z: DARTS.z - 0.85 - k * 0.55, turn: -1.1 };
       return { seat, stand };
     });
   }
@@ -348,6 +349,10 @@ export class DartsGame implements SideGame {
   paused(on: boolean): void {
     this.held = on && !this.link.online;
     this.hand.cancel();
+  }
+
+  say(text: string): void {
+    this.hud.say(text);
   }
 
   dispose(): void {

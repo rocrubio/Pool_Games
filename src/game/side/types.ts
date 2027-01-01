@@ -28,7 +28,6 @@ export interface SidePort {
   active(): boolean;
   /** One of our matches ended. */
   record(result: SideResult): void;
-  pause(): void;
   toggleHints(): void;
   hints(): boolean;
   rematch(): void;
@@ -77,5 +76,7 @@ export interface SideGame {
   people(): SidePerson[];
   /** The pause screen opened or closed: foosball stops for everyone. */
   paused(on: boolean): void;
+  /** A short word over the keys, such as why a sip is not possible. */
+  say(text: string): void;
   dispose(): void;
 }

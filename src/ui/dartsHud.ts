@@ -49,6 +49,7 @@ export class DartsHud {
   private readonly practice = h('div', { class: 'darts-practice cab', hidden: true });
   private readonly news = h('p', { class: 'side-news', role: 'status', id: 'darts-news' });
   private readonly hints = h('div', { class: 'side-hints', 'aria-label': 'Keys' });
+  private timer = 0;
   private readonly result = h('section', { class: 'side-result cab arch', hidden: true });
   readonly el = h(
     'div',
@@ -77,7 +78,7 @@ export class DartsHud {
       : s.phase === 'play' && s.message === 'Game on.'
         ? `Game on. ${turn === 'You' ? 'You start' : `${turn} starts`}.`
         : s.message;
-    if (this.once('news', news)) this.news.textContent = news;
+    if (this.once('news', news)) this.show(news);
     if (this.once('hints', [now.hints, now.mine, now.watching])) {
       const row = (k: string[], text: string): HTMLElement => h('span', {}, keys(...k), text);
       this.hints.hidden = !now.hints;
@@ -230,6 +231,18 @@ export class DartsHud {
       ),
       h('button', { click: () => this.on.reset() }, 'Reset'),
     );
+  }
+
+  private show(text: string): void {
+    window.clearTimeout(this.timer);
+    this.news.textContent = text;
+  }
+
+  /** A short word in the news line, which then comes back. */
+  say(text: string): void {
+    const news = this.news.textContent;
+    this.show(text);
+    this.timer = window.setTimeout(() => this.show(news), 2400);
   }
 
   private end(s: DartsState, who: SideWho): void {
