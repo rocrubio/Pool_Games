@@ -109,16 +109,16 @@ describe('tilting', () => {
   });
 
   it.each([
-    [-0.03, 0.25],
-    [-0.045, 0.08],
-    [-0.055, 0.08],
+    [-0.035, 0.5],
+    [-0.045, 0.5],
+    [-0.055, 0.5],
   ])('a ball %f m behind gets to the front: aside, wind up, back, let go', (behind, wind) => {
     const m = lying(behind);
     hold(m, 'KeyA', 0.15);
     run(m, 0.4);
     press(m, 'KeyS');
     run(m, wind);
-    hold(m, 'KeyD', 0.15);
+    hold(m, 'KeyD', 0.12);
     run(m, 0.4);
     press(m, 'KeyS', false);
     let top = -1;

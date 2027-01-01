@@ -53,6 +53,9 @@ export const swingSpeed = (power: number): number =>
 const swingEnd = (power: number): number =>
   SWING.tapEnd + (SWING.fullEnd - SWING.tapEnd) * Math.sqrt(power);
 
+/** The angle of a bar held up: its players level, well clear of the ball. */
+export const LIFTED = Math.PI / 2;
+
 /** Takes in one key change for bar `i`. */
 export function applyInput(i: number, bar: Bar, input: SimInput, events?: SimEvent[]): void {
   const half = ROLES[BARS[i]!.role]!.travel / 2;
@@ -183,6 +186,8 @@ export function stepBar(i: number, bar: Bar, h: number, t: number, events?: SimE
     accel = TILT.accel;
     w = clamp(approach(goal - bar.a, accel, 30), TILT.speed);
     if (bar.mode === 5 && Math.abs(bar.a) < 0.02) bar.mode = 0;
+  } else if (bar.mode === 6) {
+    w = clamp(approach(LIFTED - bar.a, accel, 60), SWING.returnSpeed);
   } else {
     w = clamp(approach(-bar.a, accel, 60), SWING.returnSpeed);
   }

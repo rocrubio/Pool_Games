@@ -77,7 +77,7 @@ export function unpackSim(bytes: Uint8Array): SimState | undefined {
       down: !!(bits & 2),
       shoot: !!(bits & 4),
       fine: !!(bits & 8),
-      mode: Math.min(5, (bits >> 4) & 7) as SwingMode,
+      mode: Math.min(6, (bits >> 4) & 7) as SwingMode,
       tilt: !!(bits & 128),
     } as Bar;
   });

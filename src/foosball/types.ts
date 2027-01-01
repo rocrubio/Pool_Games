@@ -12,8 +12,11 @@ export interface Ball {
   wz: number;
 }
 
-/** 0 hanging, 1 winding up, 2 swinging through, 3 at the end of the swing, 4 tipped, 5 coming back from it. */
-export type SwingMode = 0 | 1 | 2 | 3 | 4 | 5;
+/**
+ * 0 hanging, 1 winding up, 2 swinging through, 3 at the end of the swing, 4 tipped, 5 coming back from it,
+ * 6 held up level, out of the way.
+ */
+export type SwingMode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 /** One bar: where it is, and what the hand on it is doing. */
 export interface Bar {

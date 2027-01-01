@@ -12,7 +12,7 @@ import {
   type Role,
   type Side,
 } from './config';
-import { releaseAll } from './control';
+import { LIFTED, releaseAll } from './control';
 import { createSim, queueInput, simTime, stepSim } from './sim';
 import type { Ball, BarKey, SimEvent, SimEventType, SimState } from './types';
 
@@ -215,9 +215,16 @@ export class FoosballMatch {
 
   static start(config: FoosConfig, seed: number): FoosballMatch {
     const seats = seatsFor(config);
+    const sim = createSim();
+    if (config.mode === 'practice') {
+      // Nobody plays the other bars: they are held up, out of the way.
+      BARS.forEach((bar, i) => {
+        if (bar.side !== seats[0]!.side) Object.assign(sim.bars[i]!, { mode: 6, a: LIFTED });
+      });
+    }
     return new FoosballMatch({
       config: { ...config, computer: seats.map((_, i) => !!config.computer[i]) },
-      sim: createSim(),
+      sim,
       phase: 'rollin',
       timer: RULES.rollInDelay,
       goals: [0, 0],
@@ -520,10 +527,14 @@ export class FoosballMatch {
 
     const speed = Math.hypot(ball.vx, ball.vy, ball.vz);
     s.still = speed < RULES.stillSpeed ? s.still + DT : 0;
-    const reachable = ball.z < 0.06 && BARS.some((b) => Math.abs(ball.x - b.x) <= RULES.reach);
+    // A bar held up, in practice, has nobody within reach of anything.
+    const down = (i: number): boolean => s.sim.bars[i]!.mode !== 6;
+    const reachable =
+      ball.z < 0.06 && BARS.some((b, i) => down(i) && Math.abs(ball.x - b.x) <= RULES.reach);
     if (s.still >= RULES.deadStill && !reachable) return this.dead('still');
 
-    const zone = ball.z < 0.1 ? BARS.findIndex((b) => Math.abs(ball.x - b.x) < 0.075) : -1;
+    const zone =
+      ball.z < 0.1 ? BARS.findIndex((b, i) => down(i) && Math.abs(ball.x - b.x) < 0.075) : -1;
     if (zone >= 0 && zone !== s.holder) {
       s.holder = zone;
       s.heldFor = 0;

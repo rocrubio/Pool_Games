@@ -4,6 +4,8 @@ import {
   barIndex,
   BARS,
   FoosballMatch,
+  packSim,
+  unpackSim,
   readKeptFoosball,
   RULES,
   TABLE,
@@ -343,5 +345,26 @@ describe('a kept match', () => {
     run(m, 1);
     run(copy, 1);
     expect(copy.state).toEqual(m.state);
+  });
+});
+
+describe('practice', () => {
+  it('holds the other bars up, level, through play, a new ball, the network and keeping', () => {
+    const m = start({ mode: 'practice', side: 1 });
+    const theirs = BARS.flatMap((b, i) => (b.side === 0 ? [i] : []));
+    const up = (match: FoosballMatch): void => {
+      for (const i of theirs) expect(match.state.sim.bars[i]!.a).toBeCloseTo(Math.PI / 2, 2);
+    };
+    up(m);
+    serve(m);
+    run(m, 1);
+    m.putBack();
+    run(m, 2);
+    up(m);
+    up(FoosballMatch.from(JSON.parse(JSON.stringify(m.state)))!);
+    up(FoosballMatch.resume(m.keep()!, 2));
+    const back = unpackSim(packSim(m.state.sim))!;
+    for (const i of theirs) expect(back.bars[i]!.mode).toBe(6);
+    for (const b of start().state.sim.bars) expect(b.mode).toBe(0);
   });
 });

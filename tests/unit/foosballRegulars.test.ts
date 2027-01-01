@@ -63,7 +63,9 @@ describe('the regulars at foosball', () => {
     );
     const events = playFoos(match, [createFoosBot(0, 'strong', 9)], 240);
     const goals = events.filter((e) => e.type === 'goal').length;
-    expect(goals).toBeGreaterThan(0);
+    expect(goals).toBeGreaterThan(3);
+    // No ball is left lying out of reach for the 15 seconds of a held one.
+    expect(events.filter((e) => e.type === 'dead' && e.reason === 'held').length).toBe(0);
     expect(events.filter((e) => e.type === 'rollin').length).toBeGreaterThanOrEqual(goals);
     expect(events.some((e) => e.type === 'match')).toBe(false);
   }, 900_000);
