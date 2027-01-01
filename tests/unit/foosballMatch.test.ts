@@ -103,7 +103,9 @@ describe('goals', () => {
       }
       expect(of(events, 'match').map((e) => e.side)).toEqual([1]);
       expect(m.state.winner).toBe(1);
-      expect(m.keep()).toBeUndefined();
+      // A finished match is kept as finished.
+      expect(m.keep()).toMatchObject({ winner: 1, games: [0, 1] });
+      expect(FoosballMatch.resume(m.keep(), 2).state.phase).toBe('over');
     });
   }
 
@@ -120,7 +122,7 @@ describe('goals', () => {
     expect(of(game(0), 'game')).toHaveLength(1);
     expect(m.state.phase).toBe('between');
     expect(m.stopped).toBe(true);
-    expect(m.keep()!.goals).toEqual([0, 0]);
+    expect(m.keep().goals).toEqual([0, 0]);
     run(m, RULES.gameBreak);
     expect(m.state.goals).toEqual([0, 0]);
     game(1);
@@ -362,7 +364,7 @@ describe('practice', () => {
     run(m, 2);
     up(m);
     up(FoosballMatch.from(JSON.parse(JSON.stringify(m.state)))!);
-    up(FoosballMatch.resume(m.keep()!, 2));
+    up(FoosballMatch.resume(m.keep(), 2));
     const back = unpackSim(packSim(m.state.sim))!;
     for (const i of theirs) expect(back.bars[i]!.mode).toBe(6);
     for (const b of start().state.sim.bars) expect(b.mode).toBe(0);

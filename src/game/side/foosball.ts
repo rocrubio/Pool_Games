@@ -1,6 +1,6 @@
 /* Playing foosball: the keys, the picture of the table, the sounds and what is written over it. */
 import { FOOSBALL_KEYS } from '../../foosball/keys';
-import type { FoosEvent, FoosInput, FoosState } from '../../foosball/match';
+import { HALF_ROLES, type FoosEvent, type FoosInput, type FoosState } from '../../foosball/match';
 import { createSim, copySim } from '../../foosball/sim';
 import type { SimState } from '../../foosball/types';
 import type { ToClient } from '../../net/protocol';
@@ -9,7 +9,7 @@ import { poseFor, shelfSpot, stationOf } from '../../render/foosball/layout';
 import type { Pose } from '../../render/room/plan';
 import { FoosHud } from '../../ui/foosHud';
 import { fromBase64, FoosPredictor } from './foosPredict';
-import { orbit, Look } from './look';
+import { orbit, Look, typing } from './look';
 import type { SideGame, SideLink, SidePerson, SidePort, SideWho } from './types';
 
 export class FoosballGame implements SideGame {
@@ -43,6 +43,7 @@ export class FoosballGame implements SideGame {
     window.addEventListener('keydown', (e) => this.key(e, true), { signal });
     window.addEventListener('keyup', (e) => this.key(e, false), { signal });
     window.addEventListener('blur', () => this.letGo(), { signal });
+    window.addEventListener('focusin', (e) => typing(e.target) && this.letGo(), { signal });
   }
 
   get el(): HTMLElement {
@@ -89,7 +90,13 @@ export class FoosballGame implements SideGame {
     if (m.t === 'fsnap' && !this.link.foos) {
       const ack = m.ack[this.at] ?? 0;
       const now = performance.now() / 1000;
+      const was = this.predictor.state;
       this.predictor.picture(m.state, fromBase64(m.sim), ack, this.link.rtt() / 1000, now);
+      // A guest presses what is still held again once the picture says play goes on.
+      const resumed = !!was && was.pausedBy >= 0 && m.state.pausedBy < 0;
+      if (resumed || (was && was.seats[this.at]?.half !== m.state.seats[this.at]?.half)) {
+        this.pressAgain();
+      }
     } else if (m.t === 'fev') {
       for (const e of m.events) this.event(e);
     }
@@ -99,10 +106,18 @@ export class FoosballGame implements SideGame {
     this.port.sound.foosball(e);
     this.hud.event(e, this.who.names, this.at);
     // A pause has let go of every key: those still held are pressed again.
-    if (e.type === 'resume' || e.type === 'swap') {
-      queueMicrotask(() => {
-        for (const input of this.down.values()) this.send({ ...input, fine: this.fine });
-      });
+    if (this.link.foos && (e.type === 'resume' || e.type === 'swap')) {
+      queueMicrotask(() => this.pressAgain());
+    }
+  }
+
+  private pressAgain(): void {
+    const half = this.state?.seats[this.at]?.half;
+    for (const [code, input] of this.down) {
+      // After a swap the keys of the other half are no longer ours.
+      if (half && input.role !== undefined && !HALF_ROLES[half].includes(input.role)) {
+        this.down.delete(code);
+      } else this.send({ ...input, fine: this.fine });
     }
   }
 
@@ -119,7 +134,7 @@ export class FoosballGame implements SideGame {
 
   private key(e: KeyboardEvent, down: boolean): void {
     const active = this.port.active();
-    if (down && !active) return;
+    if (down && (!active || typing(e.target))) return;
     const { code } = e;
     // Shift makes every bar of ours finer, at once.
     if (e.key === 'Shift') {
@@ -144,12 +159,9 @@ export class FoosballGame implements SideGame {
     e.preventDefault();
     if (e.repeat || this.down.has(code)) return;
     this.fine = e.shiftKey;
-    const s = this.state;
-    const half = s?.seats[this.at]?.half;
+    const half = this.state?.seats[this.at]?.half;
     const { role } = binding;
-    if (role !== undefined && half !== undefined && half !== 'all') {
-      if (half === 'defence' ? role > 1 : role < 2) return;
-    }
+    if (role !== undefined && half && !HALF_ROLES[half].includes(role)) return;
     const input: FoosInput = { ...binding, down: true, fine: this.fine };
     this.down.set(code, input);
     this.send(input, e.timeStamp);
@@ -177,7 +189,7 @@ export class FoosballGame implements SideGame {
 
   paused(on: boolean): void {
     if (on) this.letGo();
-    if (this.at >= 0 && this.state?.config.mode !== 'practice') {
+    if (this.at >= 0) {
       this.link.send({ t: 'fpause', yes: on });
     }
   }
@@ -218,6 +230,7 @@ export class FoosballGame implements SideGame {
     // With several games the history keeps the games, otherwise the goals.
     const score = s.config.games > 1 ? s.games : s.goals;
     this.port.record({
+      id: `foosball ${s.seed}`,
       game: 'foosball',
       sides: [0, 1].map((side) => ({ names: names(side).join(' & '), score: score[side]! })),
       mine,

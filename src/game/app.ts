@@ -1,3 +1,4 @@
+import { newSeed } from '../net/roomMatch';
 import { Vector3 } from 'three';
 import type { AimPose } from '../net/protocol';
 import { practiceFouls } from '../rules/practiceFouls';
@@ -110,8 +111,6 @@ const LOOK = new Vector3();
 /** What arrives from the host while the balls may still be rolling. */
 type News = { play: Play } | { snap: Snapshot };
 
-const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]!;
-
 /** "Foul. You hit nothing. Ball in hand." becomes a title and the rest. */
 function split(message: string): [title: string, text: string] {
   const at = /[.:] /.exec(message)?.index;
@@ -214,7 +213,11 @@ export class App {
         stopGame: () => this.stopGame(),
         stepAway: () => this.stepAway(),
         enterMatch: () => this.enterGame(),
-        endMatch: () => this.endMatch(),
+        // A room's darts or foosball ends with the room's match, whatever ended it.
+        endMatch: () => {
+          this.endMatch();
+          this.endSide();
+        },
         leave: () => this.leave(),
         changed: () => {
           this.applySettings();
@@ -1065,14 +1068,18 @@ export class App {
         else if (this.side) this.startSide(this.side.kind);
       },
       again: () => {
-        if (this.room.online) return this.room.leaveTable();
+        if (this.room.online) return this.room.endTable();
         const kind = this.side?.kind;
         this.stopGame();
         this.endSide();
         this.picking = kind;
         this.screens.show('pick', 'hub');
       },
-      leave: () => this.leave(),
+      // On a result screen: away from the table only, the room stays.
+      leave: () => {
+        if (this.room.online) this.room.leaveTable();
+        else this.leave();
+      },
     };
     this.side = kind === 'darts' ? new DartsGame(link, port) : new FoosballGame(link, port);
     this.side.el.append(this.sideAway.el);

@@ -19,6 +19,8 @@ import {
   type DartsTerms,
   type FoosTerms,
   type RoomGame,
+  isObj,
+  oneOf,
 } from './side';
 
 /** Raise when messages change in a way older pages cannot read. */
@@ -179,12 +181,10 @@ export type ToClient =
 // --- reading messages from other people -----------------------------------------------------
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown, lo: number, hi: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 const int = (v: unknown, lo: number, hi: number): v is number =>
   num(v, lo, hi) && Number.isInteger(v);
-const oneOf = <T>(v: unknown, list: readonly T[]): v is T => list.includes(v as T);
 
 /** Control characters and direction marks out, spaces collapsed, length limited. */
 export function cleanText(v: unknown, max: number): string {

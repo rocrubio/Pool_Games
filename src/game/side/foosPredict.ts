@@ -3,10 +3,10 @@
  * carries them on with the same physics to the moment at which a key pressed now would reach the
  * host, with its own keys already applied, and takes up the difference gently.
  */
-import { BARS, barIndex, type Role } from '../../foosball/config';
+import { BARS, barIndex } from '../../foosball/config';
 import { unpackSim } from '../../foosball/pack';
 import { advanceSim, copySim, createSim, queueInput, simTime } from '../../foosball/sim';
-import type { FoosInput, FoosState } from '../../foosball/match';
+import { HALF_ROLES, type FoosInput, type FoosState } from '../../foosball/match';
 import type { SimState } from '../../foosball/types';
 
 /** How fast a difference between prediction and host dies out. */
@@ -32,12 +32,6 @@ export function fromBase64(text: string): Uint8Array {
   return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 }
 
-const HALF: Record<string, readonly Role[]> = {
-  all: [0, 1, 2, 3],
-  defence: [0, 1],
-  attack: [2, 3],
-};
-
 export class FoosPredictor {
   state: Omit<FoosState, 'sim'> | undefined;
   private sim = createSim();
@@ -59,7 +53,7 @@ export class FoosPredictor {
     const { phase, rolling, kickoff } = this.state;
     const kicks = phase === 'kickoff' && !rolling && at.side === kickoff && input.role === 2;
     if (kicks && input.key === 'shoot' && input.down) return { n, t };
-    const roles = input.role === undefined ? HALF[at.half]! : [input.role];
+    const roles = input.role === undefined ? HALF_ROLES[at.half] : [input.role];
     const bars = roles.map((role) => barIndex(at.side, role));
     const p = { n, t, bars, input };
     this.pending.push(p);

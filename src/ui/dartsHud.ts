@@ -250,7 +250,7 @@ export class DartsHud {
         { class: 'row' },
         ...(!match
           ? [button('Next leg', () => this.on.next(), 'gold')]
-          : who.mine < 0
+          : who.mine < 0 && !who.referee
             ? []
             : [
                 button(

@@ -25,7 +25,8 @@ export class Look {
     window.addEventListener(
       'wheel',
       (e) => {
-        if (!port.active()) return;
+        // The wheel over the chat or anything else that scrolls is meant for that.
+        if (!port.active() || (e.target as Element | null)?.closest?.('.scroll, .chat')) return;
         this.zoom = clamp(this.zoom * (e.deltaY > 0 ? 1.08 : 1 / 1.08), 0.75, 1.5);
         port.view.steer(pose());
       },
@@ -37,6 +38,12 @@ export class Look {
     this.off.abort();
   }
 }
+
+/** Typing somewhere: the keys belong to what is written, not to the table. */
+export const typing = (target: EventTarget | null): boolean =>
+  !!(target as Element | null)?.matches?.(
+    'textarea, select, input:not([type=radio]):not([type=checkbox])',
+  );
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 

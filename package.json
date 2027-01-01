@@ -1,7 +1,7 @@
 {
   "name": "last-frame",
   "version": "0.1.0",
-  "description": "3D pool and snooker in the browser, played with friends over peer-to-peer.",
+  "description": "3D pool, snooker, darts and Spanish table football in the browser, played with friends over peer-to-peer.",
   "private": true,
   "type": "module",
   "author": "rocrubio",

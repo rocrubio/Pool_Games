@@ -10,6 +10,9 @@ import type { RoomGame, SideSnap } from './side';
 export type MatchSnap = Snapshot | SideSnap;
 
 /** What a match needs from whoever runs it. Seats are those of the room. */
+/** A seed for a new match, or for a regular's next move. */
+export const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]!;
+
 export interface MatchIo {
   /** To everyone. `droppable` news may be left out on a slow link. */
   send(m: ToClient, droppable?: boolean): void;

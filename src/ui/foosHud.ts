@@ -85,7 +85,7 @@ export class FoosHud {
         );
       this.top.replaceChildren(
         ...(practice
-          ? [h('p', {}, h('b', {}, 'Practice'), h('small', {}, 'The other bars stand still'))]
+          ? [h('p', {}, h('b', {}, 'Practice'), h('small', {}, 'The other side is lifted away'))]
           : [
               team(0),
               h('span', { class: 'goals', id: 'foos-goals-0' }, reels(s.goals[0])),
@@ -151,7 +151,7 @@ export class FoosHud {
           ? 'Your kick-off: press S'
           : '';
     } else if (swap >= 0) text = `${name(swap)} asks to swap: T to agree`;
-    const go = s.pausedBy >= 0 && !count && at >= 0 && !who.away;
+    const go = s.pausedBy >= 0 && !count && (at >= 0 || !!who.referee) && !who.away;
     if (!this.once('big', [text, go])) return;
     this.big.hidden = !text;
     this.big.classList.toggle('count', !!count);
@@ -174,7 +174,7 @@ export class FoosHud {
       h(
         'div',
         { class: 'row' },
-        ...(who.mine < 0
+        ...(who.mine < 0 && !who.referee
           ? []
           : [
               h(

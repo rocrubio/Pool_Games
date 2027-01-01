@@ -42,6 +42,8 @@ const LIMITS = {
   play: [1500, 5000],
 } as const;
 type Limited = keyof typeof LIMITS;
+/** The same for pings, counted by connection: a player sends two or three a second. */
+const PINGS = [30, 5000] as const;
 
 /** How many changes back we remember who made them. */
 const AUTHORS = 20;
@@ -209,13 +211,19 @@ export class HostRoom {
   /** Attaches a connection. Returns what to call with its raw messages and when it closes. */
   connect(conn: Connection, host = false): { receive(raw: unknown): void; closed(): void } {
     let me: Member | undefined;
+    let pings: number[] = [];
     const active = (m: Member | undefined): m is Member => m?.conn === conn;
     return {
       receive: (raw) => {
         const m = readToHost(raw);
         if (!m) return;
-        if (m.t === 'ping') conn.send(m.n === undefined ? { t: 'pong' } : { t: 'pong', n: m.n });
-        else if (m.t === 'hello') me ??= this.enter(conn, m, host);
+        if (m.t === 'ping') {
+          const now = this.tools.now();
+          pings = pings.filter((t) => now - t < PINGS[1]);
+          if (pings.length >= PINGS[0]) return;
+          pings.push(now);
+          conn.send(m.n === undefined ? { t: 'pong' } : { t: 'pong', n: m.n });
+        } else if (m.t === 'hello') me ??= this.enter(conn, m, host);
         else if (active(me)) this.handle(me, m);
       },
       closed: () => {
@@ -478,7 +486,8 @@ export class HostRoom {
   private play(me: Member, m: SideMessage): void {
     let seat = this.seatOf(me);
     // With only computers playing, the host moves the match on.
-    const moves = (m.t === 'act' && m.a.k === 'next') || m.t === 'dartNext';
+    const moves =
+      (m.t === 'act' && m.a.k === 'next') || m.t === 'dartNext' || (m.t === 'fpause' && !m.yes);
     if (seat < 0 && me.host && moves && this.players?.every((id) => this.bot(id))) seat = 0;
     if (seat >= 0) this.match?.message(seat, m);
   }

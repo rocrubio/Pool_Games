@@ -31,8 +31,9 @@ export const DEFAULT_DARTS: DartsTerms = { game: '501', doubleOut: true, legs: 1
 export const DEFAULT_FOOS: FoosTerms = { goals: 5, games: 1 };
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-const oneOf = <T>(v: unknown, list: readonly T[]): v is T => list.includes(v as T);
+export const isObj = (v: unknown): v is Obj =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+export const oneOf = <T>(v: unknown, list: readonly T[]): v is T => list.includes(v as T);
 
 export function readDartsTerms(v: unknown): DartsTerms | undefined {
   if (!isObj(v)) return undefined;

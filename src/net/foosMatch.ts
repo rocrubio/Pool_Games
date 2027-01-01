@@ -17,8 +17,6 @@ export const HUNG = 700;
 const SLICE = 0.01;
 /** Events that change what would be saved. */
 const WORTH_SAVING = ['goal', 'game', 'match', 'swap', 'pause', 'dead'];
-/** Events the guests make no sound or word of. */
-const QUIET = new Set<FoosEvent['type']>([]);
 
 export function toBase64(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes));
@@ -34,6 +32,8 @@ export class FoosMatch implements RoomMatch {
   /** Events since the last call of `events`, for the screen at this computer. */
   private heard: FoosEvent[] = [];
   private wasAway = false;
+  /** Play stands because somebody is missing, and for nothing else. */
+  private absent = false;
 
   constructor(
     readonly match: FoosballMatch,
@@ -63,14 +63,7 @@ export class FoosMatch implements RoomMatch {
   }
 
   keep(): FoosSnap {
-    const s = this.state;
-    const kept = this.match.keep() ?? {
-      config: s.config,
-      goals: [0, 0],
-      games: [0, 0],
-      seats: s.seats,
-    };
-    return { kind: 'foosball', foos: kept };
+    return { kind: 'foosball', foos: this.match.keep() };
   }
 
   private picture(): ToClient {
@@ -93,7 +86,10 @@ export class FoosMatch implements RoomMatch {
         break;
       case 'fpause':
         if (m.yes) {
-          if (this.state.pausedBy < 0 || this.state.countdown > 0) this.match.pause(at);
+          // A pause somebody asked for stays, whoever comes back.
+          const { pausedBy, countdown } = this.state;
+          if (pausedBy < 0 || countdown > 0 || this.absent) this.match.pause(at);
+          this.absent = false;
         } else if (!this.io.away()) this.match.unpause(at);
         break;
       case 'fswap':
@@ -153,7 +149,7 @@ export class FoosMatch implements RoomMatch {
   private flush(): void {
     // What `input`, `pause` and the like emit only comes out of `advance`.
     for (const e of this.match.advance(0)) this.heard.push(e);
-    const events = this.heard.splice(0).filter((e) => !QUIET.has(e.type));
+    const events = this.heard.splice(0);
     if (!events.length) return;
     this.io.send({ t: 'fev', events });
     if (events.some((e) => WORTH_SAVING.includes(e.type))) {
@@ -174,9 +170,14 @@ export class FoosMatch implements RoomMatch {
       }
     }
     const away = this.io.away();
-    if (away) this.pauseForAll();
-    else if (this.wasAway) {
+    if (away && !this.wasAway) {
+      const { pausedBy, countdown } = this.state;
+      this.pauseForAll();
+      this.absent = (pausedBy < 0 || countdown > 0) && this.state.pausedBy >= 0;
+    } else if (away) this.pauseForAll();
+    else if (this.absent) {
       // Whoever was missing is back: on after the countdown.
+      this.absent = false;
       this.match.unpause(0);
       this.publish();
     }

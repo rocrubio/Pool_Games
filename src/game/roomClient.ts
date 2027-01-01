@@ -227,6 +227,21 @@ export class RoomClient {
     this.port.enterMatch();
   }
 
+  /** The host who only watches regulars. */
+  private get referee(): boolean {
+    const players = this.room?.players;
+    return (
+      !!this.online?.isHost && this.online.seat < 0 && !!players && this.levels.every((l) => !!l)
+    );
+  }
+
+  /** Done with this match: it is put away for everyone, if that is ours to say. */
+  endTable(): void {
+    if (!this.referee) return this.leaveTable();
+    this.leaving = true;
+    this.online!.send({ t: 'aside' });
+  }
+
   /** A player puts the match aside for everyone; who only looks on just walks away. */
   leaveTable(): void {
     if (this.online?.seat === -1 && this.watching) {
@@ -470,6 +485,7 @@ export class RoomClient {
       looks: this.looks,
       away: (!online.isHost && this.link.s !== 'open') || here.some((p) => !p?.connected),
       agreed: ready.includes(online.you),
+      referee: this.referee,
     };
   }
 

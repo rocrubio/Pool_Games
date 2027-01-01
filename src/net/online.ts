@@ -1,3 +1,4 @@
+import { newSeed } from './roomMatch';
 import { workerBrain } from '../bots/brain';
 import type { AvatarLook } from '../characters/look';
 import type { Held, Standing } from '../game/drinks';
@@ -49,8 +50,6 @@ const moved = (a: Place, b: Place): boolean =>
   Math.hypot(a.x - b.x, a.z - b.z) > 0.01 ||
   Math.abs(Math.sin((a.turn - b.turn) / 2)) > 0.005 ||
   Math.abs(a.gait - b.gait) > 0.04;
-
-const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]!;
 
 /** One person's place in a room. The host uses the same path as everyone else. */
 export class Online {

@@ -106,9 +106,12 @@ export interface KeptFoosball {
   goals: [number, number];
   games: [number, number];
   seats: Seat[];
+  /** A finished match: it stays finished, with its score and the seed that tells it apart. */
+  winner?: Side;
+  seed?: number;
 }
 
-const HALF_ROLES: Record<Half, readonly Role[]> = {
+export const HALF_ROLES: Record<Half, readonly Role[]> = {
   all: [0, 1, 2, 3],
   defence: [0, 1],
   attack: [2, 3],
@@ -128,21 +131,26 @@ export function readKeptFoosball(v: unknown): KeptFoosball | undefined {
   const k = v as KeptFoosball | null | undefined;
   try {
     if (!k) return undefined;
-    const { config, goals, games, seats } = k;
+    const { config, goals, games, seats, winner, seed } = k;
     const score = (list: unknown, below: number): boolean =>
       Array.isArray(list) &&
       list.length === 2 &&
       list.every((n) => Number.isInteger(n) && n >= 0 && n < below);
     const wanted = seatsFor(config);
+    const over = winner !== undefined;
+    const needed = Math.ceil(config.games / 2);
     const sane =
       ['1v1', '2v2', 'practice'].includes(config.mode) &&
+      (config.side === undefined || config.side === 0 || config.side === 1) &&
       RULES.goals.includes(config.goals) &&
       RULES.games.includes(config.games) &&
       Array.isArray(config.computer) &&
-      score(goals, config.mode === 'practice' ? 1e6 : config.goals) &&
-      score(games, Math.ceil(config.games / 2)) &&
+      score(goals, config.mode === 'practice' ? 1e6 : config.goals + (over ? 1 : 0)) &&
+      score(games, needed + (over ? 1 : 0)) &&
+      (!over || ((winner === 0 || winner === 1) && games[winner] === needed)) &&
+      (seed === undefined || Number.isInteger(seed)) &&
       seats.length === wanted.length &&
-      seats.every((s, i) => s.side === wanted[i]!.side && s.half in HALF_ROLES) &&
+      seats.every((s, i) => s.side === wanted[i]!.side && Object.hasOwn(HALF_ROLES, s.half)) &&
       (config.mode !== '2v2' ||
         (seats[0]!.half !== seats[1]!.half && seats[2]!.half !== seats[3]!.half));
     return sane ? k : undefined;
@@ -251,6 +259,9 @@ export class FoosballMatch {
     match.state.goals = [...kept.goals];
     match.state.games = [...kept.games];
     match.state.seats = kept.seats.map((s) => ({ ...s }));
+    if (kept.winner !== undefined) {
+      Object.assign(match.state, { phase: 'over', winner: kept.winner, seed: kept.seed ?? seed });
+    }
     return match;
   }
 
@@ -263,10 +274,11 @@ export class FoosballMatch {
     return simTime(this.state.sim);
   }
 
-  keep(): KeptFoosball | undefined {
+  keep(): KeptFoosball {
     const s = this.state;
-    if (s.phase === 'over') return undefined;
+    const over = s.phase === 'over' && s.winner !== undefined;
     return {
+      ...(over ? { winner: s.winner!, seed: s.seed } : {}),
       config: s.config,
       goals: s.phase === 'between' ? [0, 0] : [...s.goals],
       games: [...s.games],

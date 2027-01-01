@@ -18,6 +18,8 @@ export class DartsMatch implements RoomMatch {
   readonly game = 'darts';
   /** Nothing of a regular starts before this. */
   private readyAt: number;
+  /** Who plays and who is missing, as last seen. */
+  private seated = '';
 
   constructor(
     private readonly core: DartsCore,
@@ -48,7 +50,11 @@ export class DartsMatch implements RoomMatch {
   }
 
   message(seat: number, m: SideMessage): void {
-    if (this.io.away()) return;
+    if (this.io.away()) {
+      // Answered like any refused throw, or the thrower's hand stays locked.
+      if (m.t === 'dartThrow') this.greet((s) => this.io.to(seat, s));
+      return;
+    }
     switch (m.t) {
       case 'dartThrow': {
         const thrown = this.core.throwDart(seat, m.release);
@@ -81,6 +87,11 @@ export class DartsMatch implements RoomMatch {
   }
 
   reseat(): void {
+    const levels = this.state.config.teams.flat().map((_, seat) => this.io.level(seat) ?? '');
+    const seated = `${levels.join()} ${this.io.away()}`;
+    // Only news about the seats makes the regulars wait again.
+    if (seated === this.seated) return;
+    this.seated = seated;
     this.readyAt = Math.max(this.readyAt, this.io.clock() + BETWEEN);
   }
 

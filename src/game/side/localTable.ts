@@ -3,10 +3,9 @@ import type { Level } from '../../bots/level';
 import type { DartsMatch } from '../../net/dartsMatch';
 import { FoosMatch } from '../../net/foosMatch';
 import type { SideMessage, ToClient } from '../../net/protocol';
-import type { MatchIo } from '../../net/roomMatch';
+import { newSeed, type MatchIo } from '../../net/roomMatch';
 import type { SideLink } from './types';
 
-const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]!;
 /** Milliseconds between two ticks of the match, apart from those of the pictures and keys. */
 const TICK = 16;
 
@@ -55,7 +54,7 @@ export function localTable<M extends DartsMatch | FoosMatch>(
       // Foosball pauses by itself, with its countdown.
       if (match instanceof FoosMatch || held === on) return;
       held = on;
-      if (!on) match.reseat();
+      match.reseat();
     },
     stop() {
       window.clearInterval(timer);

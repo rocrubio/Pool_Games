@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LOOK } from '../../src/characters/look';
 import { activeSeat, type DartsState } from '../../src/darts/match';
-import { FoosballMatch, type FoosState } from '../../src/foosball/match';
+import { FoosballMatch, readKeptFoosball, type FoosState } from '../../src/foosball/match';
 import { unpackSim } from '../../src/foosball/pack';
 import type { SimState } from '../../src/foosball/types';
 import { FoosPredictor, fromBase64 } from '../../src/game/side/foosPredict';
@@ -151,11 +151,12 @@ describe('darts in a room', () => {
     expect(host.darts.stats[1]!.darts).toBeGreaterThan(0);
   });
 
-  it('is put aside, survives a reload of the host and goes on', () => {
-    const { net, host, friend } = sit({ game: 'darts', darts });
-    const on = activeSeat(host.darts) === 0 ? host : friend;
-    on.say({ t: 'dartThrow', release });
-    const before = host.darts.scores;
+  it('is put aside, survives a reload of the host and goes on where it was', () => {
+    const { net, host, friend } = sit({ game: 'darts', darts: { ...darts, legs: 3 } });
+    const order = [host, friend];
+    // A visit each and one dart of the next.
+    for (let i = 0; i < 7; i++) order[activeSeat(host.darts)]!.say({ t: 'dartThrow', release });
+    const before = host.darts;
     host.say({ t: 'aside' });
     expect(host.room.kept.map((k) => k.game)).toEqual(['darts']);
     const again = new Net({}, readSavedRoom(JSON.parse(JSON.stringify(net.saved)))!);
@@ -164,7 +165,34 @@ describe('darts in a room', () => {
     g.say({ t: 'resume', id: h.room.kept[0]!.id });
     h.ready();
     g.ready();
-    expect(h.darts.scores).toEqual(before);
+    const after = JSON.parse(JSON.stringify(before)) as DartsState;
+    expect(h.darts).toEqual(after);
+    expect(h.darts.visit).toHaveLength(1);
+    expect(activeSeat(g.darts)).toBe(activeSeat(before));
+  });
+
+  it('answers a throw refused because somebody is away', () => {
+    const { host, friend } = sit({ game: 'darts', darts });
+    const [on, off] = activeSeat(host.darts) === 0 ? [host, friend] : [friend, host];
+    off.drop();
+    const count = on.got.length;
+    on.say({ t: 'dartThrow', release });
+    expect(on.got.slice(count).map((m) => m.t)).toContain('dsnap');
+  });
+
+  it('keeps the regulars going however much is said', () => {
+    const net = new Net({ game: 'darts', darts });
+    const host = new Guest(net, 'Ann', { host: true });
+    host.say({ t: 'bot', seat: 1, level: 'fair' });
+    host.ready();
+    for (let i = 0; i < 3 && activeSeat(host.darts) === 0; i++)
+      host.say({ t: 'dartThrow', release });
+    const { length } = host.got.filter((m) => m.t === 'darts');
+    for (let i = 0; i < 12; i++) {
+      net.run(0.5);
+      net.room.current!.reseat();
+    }
+    expect(host.got.filter((m) => m.t === 'darts').length).toBeGreaterThan(length);
   });
 
   it('waits for a player who drops, and a regular may take over', () => {
@@ -239,12 +267,92 @@ describe('foosball in a room', () => {
     expect(friend.foos.state.seats).toEqual(host.foos.state.seats);
   }, 30_000);
 
-  it('is kept and goes on after the host reloads', () => {
-    const { net, host, friend } = sit({ game: 'foosball', foos });
-    net.run(2);
+  it('goes on with the same score, games and places after the host reloads', () => {
+    const { net, host, friend } = sit({ game: 'foosball', foos: { goals: 5, games: 3 } }, 2);
+    // As if some of it had been played, with the partners swapped.
+    const match = (net.room.current as FoosMatch).match;
+    match.state.goals = [3, 2];
+    match.state.games = [1, 0];
+    for (const i of [0, 1]) match.state.seats[i]!.half = i ? 'defence' : 'attack';
+    friend.drop();
+    expect(net.saved?.snap).toBeTruthy();
     const again = new Net({}, readSavedRoom(JSON.parse(JSON.stringify(net.saved)))!);
-    expect(again.room.current?.game).toBe('foosball');
-    expect(host.room.code).toBe(friend.room.code);
+    const h = new Guest(again, 'Ann', { host: true });
+    const g = new Guest(again, 'Bo', { token: friend.token });
+    const now = (again.room.current as FoosMatch).state;
+    expect([now.goals, now.games, now.config.goals, now.config.games]).toEqual([
+      [3, 2],
+      [1, 0],
+      5,
+      3,
+    ]);
+    expect(now.seats.map((s) => `${s.side} ${s.half}`)).toEqual([
+      '0 attack',
+      '0 defence',
+      '1 defence',
+      '1 attack',
+    ]);
+    // After the countdown a new ball comes through the side hole.
+    again.run(5);
+    expect([now.phase, now.pausedBy]).toEqual(['play', -1]);
+    expect(g.foos.state.goals).toEqual([3, 2]);
+    expect(h.room.players).toHaveLength(4);
+    expect(host.room.players).toHaveLength(4);
+  });
+
+  it('stays finished, with its score, after the host reloads', () => {
+    const { net, friend } = sit({ game: 'foosball', foos });
+    const match = (net.room.current as FoosMatch).match;
+    Object.assign(match.state, { phase: 'over', winner: 1, goals: [1, 3], games: [0, 1] });
+    friend.say({ t: 'fpause', yes: true });
+    const again = new Net(
+      {},
+      readSavedRoom(JSON.parse(JSON.stringify({ ...net.saved, snap: net.room.current!.keep() })))!,
+    );
+    const h = new Guest(again, 'Ann', { host: true });
+    const { state } = h.foos;
+    expect([state.phase, state.winner, state.goals, state.games]).toEqual([
+      'over',
+      1,
+      [1, 3],
+      [0, 1],
+    ]);
+    expect(state.seed).toBe(match.state.seed);
+  });
+
+  it('keeps a pause somebody asked for when a player comes back', () => {
+    const { net, host, friend } = sit({ game: 'foosball', foos });
+    net.run(1);
+    friend.drop();
+    const back = new Guest(net, 'Bo', { token: friend.token });
+    net.run(5);
+    // Only the absence had stopped play.
+    expect(host.foos.state.pausedBy).toBe(-1);
+    host.say({ t: 'fpause', yes: true });
+    back.drop();
+    new Guest(net, 'Bo', { token: friend.token });
+    net.run(5);
+    expect(host.foos.state.pausedBy).toBe(0);
+  });
+
+  it('lets a host who only watches regulars go on after a pause', () => {
+    const net = new Net({ game: 'foosball', foos });
+    const host = new Guest(net, 'Ann', { host: true });
+    for (const seat of [0, 1]) host.say({ t: 'seat', seat });
+    for (const seat of [0, 1]) host.say({ t: 'bot', seat, level: 'fair' });
+    host.ready();
+    net.run(1);
+    (net.room.current as FoosMatch).pauseForAll();
+    host.say({ t: 'fpause', yes: false });
+    net.run(5);
+    expect((net.room.current as FoosMatch).state.pausedBy).toBe(-1);
+  });
+
+  it('answers only so many pings', () => {
+    const net = new Net({});
+    const guest = new Guest(net, 'Ann', { host: true });
+    for (let i = 0; i < 100; i++) guest.say({ t: 'ping', n: i });
+    expect(guest.got.filter((m) => m.t === 'pong')).toHaveLength(30);
   });
 });
 
@@ -303,6 +411,17 @@ describe('a guest at foosball with 100 ms of delay', () => {
 });
 
 describe('setup, stats and kept matches', () => {
+  it('refuses a kept foosball match with names out of nowhere', () => {
+    const kept = FoosballMatch.start(
+      { mode: 'practice', goals: 5, games: 1, computer: [] },
+      1,
+    ).keep();
+    expect(readKeptFoosball(kept)).toBeTruthy();
+    expect(readKeptFoosball({ ...kept, config: { ...kept.config, side: 7 } })).toBeUndefined();
+    const odd = [{ side: 0, half: 'toString' }];
+    expect(readKeptFoosball({ ...kept, seats: odd })).toBeUndefined();
+  });
+
   it('seats the regulars round the player', () => {
     const four = { ...DEFAULT_SIDE, four: true, half: 'attack' as const };
     expect(sideBots('foosball', four)).toEqual(['medium', 'fair', undefined, 'strong']);
@@ -314,6 +433,7 @@ describe('setup, stats and kept matches', () => {
     const s = recordSide(
       noStats(),
       {
+        id: 'one',
         game: 'darts',
         sides: [
           { names: 'You', score: 1 },
@@ -328,6 +448,9 @@ describe('setup, stats and kept matches', () => {
       '2027-01-01T00:00:00.000Z',
     );
     expect(parseStats(JSON.stringify(s))).toEqual(s);
+    // The same match seen ending again, as after a reload, is not counted twice.
+    const again = { id: 'one', game: 'darts' as const, sides: [], mine: 0, winner: 0, rivals: [] };
+    expect(recordSide(s, again, '2027-01-02T00:00:00.000Z')).toBe(s);
     expect([s.dartsAverage, s.highCheckout, s.games.darts!.matches]).toEqual([45.3, 40, [1, 0]]);
     expect(parseStats('{"highBreak":12,"games":{}}')).toMatchObject({
       highBreak: 12,

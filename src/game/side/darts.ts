@@ -1,17 +1,15 @@
 /* Playing darts: the hand, the darts in the air, the scores and the people at the line. */
-import { checkout } from '../../darts/checkout';
 import { flightOf } from '../../darts/flight';
 import {
   activeSeat,
-  activeSide,
   isX01,
   seatAverage,
+  suggestion,
   type DartsState,
   type Target,
   type Throw,
 } from '../../darts/match';
 import { Hand } from '../../darts/throw';
-import { DARTS_PER_VISIT } from '../../darts/config';
 import type { Point } from '../../darts/board';
 import type { ToClient } from '../../net/protocol';
 import {
@@ -24,7 +22,7 @@ import {
 } from '../../render/darts';
 import { DARTS, type Pose } from '../../render/room/plan';
 import { DartsHud } from '../../ui/dartsHud';
-import { Look, orbit } from './look';
+import { Look, orbit, typing } from './look';
 import type { SideGame, SideLink, SidePerson, SidePort, SideWho } from './types';
 
 /** Seconds between two darts of somebody else, as they are shown. */
@@ -33,6 +31,9 @@ const PACE = 1;
 const COLLECT = 1.6;
 const AIM_EVERY = 0.07;
 const FAR = 0.34;
+
+const hash = (text: string): number =>
+  Array.from(text).reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 
 const seconds = (): number => performance.now() / 1000;
 
@@ -90,6 +91,7 @@ export class DartsGame implements SideGame {
       { signal },
     );
     window.addEventListener('blur', () => this.hand.cancel(), { signal });
+    window.addEventListener('focusin', (e) => typing(e.target) && this.hand.cancel(), { signal });
   }
 
   get el(): HTMLElement {
@@ -195,7 +197,7 @@ export class DartsGame implements SideGame {
   }
 
   private key(e: KeyboardEvent): void {
-    if (!this.port.active() || e.repeat) return;
+    if (!this.port.active() || e.repeat || typing(e.target)) return;
     if (e.key === 'Shift') return void this.hand.steady(e.timeStamp / 1000);
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Escape') this.port.pause();
@@ -209,7 +211,8 @@ export class DartsGame implements SideGame {
   private skip(): void {
     const last = this.queue.at(-1);
     if (!last || this.thrower === this.who.mine) return;
-    let visit = this.shown!.visit.length;
+    // A dart still in the air belongs to the visit that is shown.
+    let visit = (this.landing?.after ?? this.shown!).visit.length;
     for (const t of this.queue) {
       if (!visit) this.port.view.darts.clear(true);
       this.fly(t.release, t.seat, 60);
@@ -273,11 +276,8 @@ export class DartsGame implements SideGame {
   }
 
   private finishFor(s: DartsState): string {
-    const { game, doubleOut } = s.config;
-    if (!isX01(game) || s.phase !== 'play') return '';
-    const left = DARTS_PER_VISIT - s.visit.length;
     return (
-      checkout(s.scores[activeSide(s)]!, left, doubleOut)
+      suggestion(s)
         ?.map((b) => b.name)
         .join('  ') ?? ''
     );
@@ -313,7 +313,10 @@ export class DartsGame implements SideGame {
     this.recorded = true;
     const side = this.sideOf(mine);
     const me = s.stats[mine]!;
+    // The match as it ended tells it apart from every other one.
+    const { last, legs, stats, visit } = s;
     this.port.record({
+      id: `darts ${hash(JSON.stringify([last, visit, legs, stats]))}`,
       game: 'darts',
       sides: s.config.teams.map((t, i) => ({
         names: t.map((seat) => names[seat]).join(' & '),

@@ -17,7 +17,7 @@ export interface PastMatch {
   game: RoomGame;
   /** Each side with its frames, winner first. */
   sides: { names: string; score: number }[];
-  /** Missing when several people shared this screen on both sides. */
+  /** Missing when this computer played on neither side of the match, or on both. */
   won?: boolean;
 }
 
@@ -33,6 +33,8 @@ export interface Stats {
   /** Regulars beaten in a match, as "game name". Never forgotten, unlike the history. */
   beaten: string[];
   history: PastMatch[];
+  /** The darts and foosball matches already in the book. */
+  recorded: string[];
 }
 
 const ALL_GAMES: readonly RoomGame[] = [
@@ -62,6 +64,7 @@ export const noStats = (): Stats => ({
   goals: 0,
   beaten: [],
   history: [],
+  recorded: [],
 });
 const empty = (): WinLoss => ({ frames: [0, 0], matches: [0, 0] });
 
@@ -112,6 +115,9 @@ export function parseStats(text: string | null): Stats {
   const { beaten } = raw;
   if (Array.isArray(beaten)) s.beaten = TROPHIES.filter((t) => beaten.includes(t));
   if (Array.isArray(raw.history)) s.history = raw.history.filter(isPast).slice(0, HISTORY);
+  if (Array.isArray(raw.recorded)) {
+    s.recorded = raw.recorded.filter((id) => typeof id === 'string').slice(0, HISTORY);
+  }
   return s;
 }
 
@@ -188,9 +194,12 @@ export interface SideResult {
   average?: number;
   checkout?: number;
   goals?: number;
+  /** Tells the match apart, so that it goes in the book once however often its end is seen. */
+  id: string;
 }
 
 export function recordSide(s: Stats, r: SideResult, now: string): Stats {
+  if (s.recorded.includes(r.id)) return s;
   const won = r.winner === r.mine;
   const add = (old: WinLoss | undefined): WinLoss => {
     const next = old ? { frames: old.frames, matches: [...old.matches] as Tally } : empty();
@@ -216,6 +225,7 @@ export function recordSide(s: Stats, r: SideResult, now: string): Stats {
     highCheckout: Math.max(s.highCheckout, r.checkout ?? 0),
     goals: s.goals + (r.goals ?? 0),
     history: [past, ...s.history].slice(0, HISTORY),
+    recorded: [r.id, ...s.recorded].slice(0, HISTORY),
   };
 }
 

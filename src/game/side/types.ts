@@ -46,6 +46,8 @@ export interface SideWho {
   looks: (AvatarLook | undefined)[];
   /** Somebody who plays is missing. */
   away: boolean;
+  /** The host who only watches regulars: theirs to go on after a pause or to change the game. */
+  referee?: boolean;
   /** In a room: we have asked for a rematch already. */
   agreed: boolean;
 }
