@@ -1,13 +1,24 @@
 /* Helpers for darts and foosball: the same ways in as a player takes. */
 import { expect, type Browser, type Locator, type Page } from '@playwright/test';
-import { allReady, create, find, join, LONG, type PlaceName } from './club';
+import { allReady, create, find, home, join, LONG, type PlaceName } from './club';
 
 export type SideName = 'Darts' | 'Foosball';
 
 /** Finds the board or the foosball table in the room and clicks it. */
 export async function visit(page: Page, name: SideName): Promise<void> {
-  await page.mouse.click(...(await find(page, name as string as PlaceName)));
-  await expect(page.locator('.hub')).toHaveCount(0, LONG);
+  const there = page.getByRole('region', { name: `New game: ${name}`, exact: true });
+  // A view still on its way back can put something else, or nothing, under the click.
+  for (let tries = 0; tries < 3; tries++) {
+    await page.mouse.click(...(await find(page, name as string as PlaceName)));
+    const opened = await there.waitFor({ timeout: 8000 }).then(
+      () => true,
+      () => false,
+    );
+    if (opened) break;
+    await home(page);
+    await page.waitForTimeout(700);
+  }
+  await expect(there).toBeVisible(LONG);
 }
 
 /** Throws one dart at whatever is under the middle of the picture. */
