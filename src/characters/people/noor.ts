@@ -96,7 +96,7 @@ const openLeft = (v: number): number =>
 const openRight = (v: number): number =>
   lerp(-PART, 0.98, smooth(0.24, 0.66, v)) - 0.14 * smooth(0.7, 1, v);
 
-function bob(s: Sculptor, h: Head): void {
+export function bob(s: Sculptor, h: Head, dark = slate, light = silver): void {
   const sheet = (u: number, v: number, out: number): V3 => {
     const a = lerp(openLeft(v), Math.PI * 2 - openRight(v), u);
     const turn = 0.6;
@@ -128,7 +128,7 @@ function bob(s: Sculptor, h: Head): void {
     paint: (u, v) => {
       const shine = bell(v - 0.4, 0.09) + 0.5 * bell(v - 0.78, 0.07);
       const k = 0.62 + 0.2 * strands(u, v) + 0.35 * shine - 0.25 * smooth(0.12, 0, v);
-      return mix(slate, silver, clamp(k, 0, 1.15));
+      return mix(dark, light, clamp(k, 0, 1.15));
     },
   });
   s.surface({
@@ -138,7 +138,7 @@ function bob(s: Sculptor, h: Head): void {
     rig: BONE.head,
     toward: (p) => sub(HUB, p),
     at: (u, v) => sheet(u, v, -0.01),
-    paint: dim(slate, 0.22),
+    paint: dim(dark, 0.22),
   });
 }
 

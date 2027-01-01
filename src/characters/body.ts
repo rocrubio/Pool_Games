@@ -234,6 +234,8 @@ export interface Stance {
   upper: number;
   lower: number;
   foot: readonly [V3, V3];
+  /** The legs bend at the hip and the knee. Otherwise the feet stay where they are. */
+  walks?: boolean;
 }
 
 type Bones3 = readonly [number, number, number];
@@ -245,7 +247,7 @@ export interface LegShape {
   hem?: number;
 }
 
-function legJoints(st: Stance, o: LegShape, side: 0 | 1): [V3, V3, V3] {
+export function legJoints(st: Stance, o: LegShape, side: 0 | 1): [V3, V3, V3] {
   const sign = side ? 1 : -1;
   const f = st.foot[side];
   const top: V3 = [st.hips[0] + sign * o.r[0] * 0.8, o.top, st.hips[2] - 0.006];
@@ -273,12 +275,29 @@ function legsDistance(st: Stance, o: LegShape): (p: V3) => number {
 }
 
 /** Trousers follow the hips at the top and the feet, which stand still, at the bottom. */
-const legRig =
-  (st: Stance, top: number) =>
-  (p: V3): Weights => [
-    [BONE.root, 0],
-    [BONE.hips, smooth(0.08, Math.min(top, st.hips[1]), p[1])],
-  ];
+function legRig(st: Stance, top: number): (p: V3) => Weights {
+  const high = Math.min(top, st.hips[1]);
+  if (!st.walks)
+    return (p) => [
+      [BONE.root, 0],
+      [BONE.hips, smooth(0.08, high, p[1])],
+    ];
+  const knee = kneeHeight(top);
+  return (p) => {
+    const hips = smooth(high - 0.15, high, p[1]);
+    const shin = smooth(knee + 0.05, knee - 0.05, p[1]);
+    const left = smooth(-0.02, 0.02, p[0] - st.hips[0]);
+    const near = left > 0.5 ? 1 : 0;
+    const other = Math.min(left, 1 - left) * smooth(high - 0.3, high - 0.1, p[1]);
+    return [
+      [BONE.thigh[near], 0],
+      [BONE.hips, hips],
+      [BONE.shin[near], shin],
+      [BONE.thigh[1 - near]!, (1 - hips) * other],
+    ];
+  };
+}
+const kneeHeight = (top: number): number => (top + 0.055) / 2 + 0.02;
 
 /** Trousers that belong to the trunk: moves like the legs below `top`. */
 export function suitRig(st: Stance, top: number): (p: V3) => Weights {
@@ -767,7 +786,7 @@ export function shoes(
       r: (v) => [width(v), o.tall * lerp(0.62, 0.36, smooth(0.1, 0.7, v))],
       paint: o.upper,
       look: o.look,
-      rig: BONE.root,
+      rig: st.walks ? BONE.shin[side] : BONE.root,
     });
     s.tube({
       path: [at(-0.34, 0.012), at(0.2, 0.012), at(0.7, 0.012)],
@@ -778,7 +797,7 @@ export function shoes(
       r: (v) => [width(v) * 1.06, 0.0135],
       paint: o.sole,
       look: { rough: 0.8 },
-      rig: BONE.root,
+      rig: st.walks ? BONE.shin[side] : BONE.root,
     });
   }
 }

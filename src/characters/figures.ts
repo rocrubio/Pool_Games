@@ -1,12 +1,14 @@
-import { Vector3, type Group } from 'three';
+import { Vector3, type Group, type Object3D } from 'three';
 import type { Level } from '../bots/level';
 import easy from './portraits/easy.webp';
 import fair from './portraits/fair.webp';
 import hard from './portraits/hard.webp';
 import medium from './portraits/medium.webp';
 import strong from './portraits/strong.webp';
+import { avatarPerson } from './avatar';
+import { HEIGHT, type AvatarLook } from './look';
 import { hash, lerp } from './maths';
-import { makeModel, REST } from './model';
+import { makeModel, REST, type Pose } from './model';
 import {
   blink,
   clampLook,
@@ -27,20 +29,30 @@ export const portrait = (level: Level): Promise<string> => Promise.resolve(PORTR
 
 export interface Figure {
   readonly group: Group;
+  /** What a player does with arms and legs; the regulars never leave their spot. */
+  readonly act: Act;
+  /** The right hand, for things to carry. */
+  readonly hand: Object3D;
   /** Breathing, blinking and looking about. `t` in seconds. */
   update(t: number, dt: number): void;
   /** Turns the head towards a point in world space, or back to idling. */
   lookAt(p: { x: number; y: number; z: number } | undefined): void;
   /** A short reaction. */
   react(mood: 'happy' | 'sad'): void;
+  dispose(): void;
 }
+
+export type Act = Pick<Pose, 'stride' | 'gait' | 'bend' | 'hold'>;
 
 /** Fineness of the people in the room: 8 to 12 thousand triangles each. */
 const ROOM = 0.76;
 
 /** A whole person, feet at the origin, facing +z, 1.62 to 1.85 m tall. */
-export function makeFigure(level: Level): Figure {
-  const { group, person, pose } = makeModel(level, ROOM);
+export function makeFigure(who: Level | AvatarLook): Figure {
+  const own = typeof who !== 'string';
+  const { group, person, pose, hand, dispose } = makeModel(own ? avatarPerson(who) : who, ROOM);
+  if (own) group.scale.setScalar(HEIGHT[who.height]);
+  const act: Act = { stride: 0, gait: 0, bend: 0, hold: 0 };
   const { habit, headAt, seed } = person;
   const eyes = new Vector3();
   const head = { yaw: 0, pitch: 0 };
@@ -63,6 +75,9 @@ export function makeFigure(level: Level): Figure {
 
   return {
     group,
+    act,
+    hand,
+    dispose,
     update(t, dt) {
       since += dt;
       const goal = wanted(t);
@@ -91,6 +106,7 @@ export function makeFigure(level: Level): Figure {
         breath: Math.sin(t * 1.55 + p),
         sway: Math.sin(t * 0.37 + p) * 0.7 + 0.3 * Math.sin(t * 0.83),
         tap: habit.tap === undefined ? 0 : tapping(t),
+        ...act,
         fist: happy * lerp(0.85, 1, 0.5 + 0.5 * Math.cos(since * 14)),
       });
     },

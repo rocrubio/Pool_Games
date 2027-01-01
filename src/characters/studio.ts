@@ -9,7 +9,10 @@ import {
   WebGLRenderer,
 } from 'three';
 import { LEVELS, type Level } from '../bots/level';
+import { avatarPerson } from './avatar';
+import type { AvatarLook } from './look';
 import { makeModel, REST } from './model';
+import type { Person } from './person';
 import { ROSTER } from './roster';
 
 const RAD = Math.PI / 180;
@@ -27,16 +30,11 @@ export async function paintPortraits(
 ): Promise<Map<Level, string>> {
   const out = new Map<Level, string>();
   const sharp = width > 600 ? 1 : 2;
-  const renderer = new WebGLRenderer({ alpha: true, antialias: true });
-  renderer.setPixelRatio(1);
-  renderer.setSize(width * sharp, height * sharp, false);
-  renderer.setClearColor(0, 0);
-  renderer.toneMapping = NeutralToneMapping;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFShadowMap;
+  const renderer = studio(width * sharp, height * sharp);
   try {
     for (const level of levels) {
-      out.set(level, paint(renderer, level, width, height, quality));
+      const tint = ROSTER.find((c) => c.level === level)!.tint;
+      out.set(level, paint(renderer, level, tint, width, height, quality));
       await new Promise((next) => setTimeout(next));
     }
   } finally {
@@ -46,15 +44,38 @@ export async function paintPortraits(
   return out;
 }
 
+/** Paints a player's own person, while the game runs. */
+export function paintAvatar(look: AvatarLook, width = 240, height = 320): string {
+  const renderer = studio(width * 2, height * 2);
+  try {
+    return paint(renderer, avatarPerson(look), OWN_TINT, width, height, 1.5);
+  } finally {
+    renderer.dispose();
+    renderer.forceContextLoss();
+  }
+}
+const OWN_TINT = '#1d5a5c';
+
+function studio(width: number, height: number): WebGLRenderer {
+  const renderer = new WebGLRenderer({ alpha: true, antialias: true });
+  renderer.setPixelRatio(1);
+  renderer.setSize(width, height, false);
+  renderer.setClearColor(0, 0);
+  renderer.toneMapping = NeutralToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  return renderer;
+}
+
 function paint(
   renderer: WebGLRenderer,
-  level: Level,
+  who: Level | Person,
+  tint: string,
   width: number,
   height: number,
   quality: number,
 ): string {
-  const tint = ROSTER.find((c) => c.level === level)!.tint;
-  const model = makeModel(level, quality);
+  const model = makeModel(who, quality);
   const { card, headAt } = model.person;
   model.mesh.castShadow = true;
   model.mesh.receiveShadow = true;

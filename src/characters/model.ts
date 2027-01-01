@@ -1,6 +1,6 @@
 import { Group, Skeleton, SkinnedMesh, Sphere, Vector3, type Bone } from 'three';
 import type { Level } from '../bots/level';
-import { bodyDistance, elbows } from './body';
+import { bodyDistance, elbows, legJoints } from './body';
 import { buildEars, buildEyes, buildSkin, makeHead } from './head';
 import { makeMaterial } from './material';
 import { add, clamp, type V3 } from './maths';
@@ -28,6 +28,13 @@ export interface Pose {
   sway: number;
   tap: number;
   fist: number;
+  /** Walking: where in the stride, in radians, and how much of it. */
+  stride: number;
+  gait: number;
+  /** 0 upright, 1 bent over the table with both arms out. */
+  bend: number;
+  /** 0 to 1: raises the right forearm, to hold or to drink. */
+  hold: number;
 }
 
 export const REST: Pose = {
@@ -44,6 +51,10 @@ export const REST: Pose = {
   sway: 0,
   tap: 0,
   fist: 0,
+  stride: 0,
+  gait: 0,
+  bend: 0,
+  hold: 0,
 };
 
 export interface Model {
@@ -52,14 +63,16 @@ export interface Model {
   person: Person;
   triangles: number;
   pose: (p: Pose) => void;
+  /** The right hand, for things to carry. */
+  hand: Bone;
   dispose: () => void;
 }
 
 let material: ReturnType<typeof makeMaterial> | undefined;
 
-/** Builds a person. `quality` 1 is for the room, about 3 for a close-up. */
-export function makeModel(level: Level, quality: number): Model {
-  const person = REGULARS[level];
+/** Builds a person, or one of the regulars. `quality` 1 is for the room, about 3 for a close-up. */
+export function makeModel(who: Level | Person, quality: number): Model {
+  const person = typeof who === 'string' ? REGULARS[who] : who;
   const { headAt, headSize, stance } = person;
   const head = makeHead(person.face);
   const s = new Sculptor(quality);
@@ -83,7 +96,11 @@ export function makeModel(level: Level, quality: number): Model {
     inHead([-x, y, z]),
     inHead([x, y, z]),
   ];
+  const legs = person.legs ?? { top: stance.hips[1] - 0.05, r: [0.08, 0.06, 0.05] as const };
+  const [right, left] = [legJoints(stance, legs, 0), legJoints(stance, legs, 1)];
   const bones = makeBones({
+    hip: [right[0], left[0]],
+    knee: [right[1], left[1]],
     hips: stance.hips,
     chest: stance.chest,
     neck: person.neckAt,
@@ -110,6 +127,7 @@ export function makeModel(level: Level, quality: number): Model {
     person,
     triangles: s.triangles,
     pose: poser(bones, person),
+    hand: bones[BONE.hand[0]]!,
     dispose: () => {
       mesh.geometry.dispose();
       mesh.skeleton.dispose();
@@ -159,6 +177,7 @@ function poser(bones: readonly Bone[], person: Person): (p: Pose) => void {
       shift(BONE.mouth[side], sign * p.smile * 0.075 * size, up * size, -cheer * 0.035 * size);
       bone(BONE.finger[side]).rotation.set(0, 0, 0);
     }
+    if (person.stance.walks) limbs(bone, p);
     if (person.habit.tap !== undefined)
       bone(BONE.finger[person.habit.tap]).rotation.x = -p.tap * 0.22;
     if (fist) {
@@ -168,4 +187,24 @@ function poser(bones: readonly Bone[], person: Person): (p: Pose) => void {
       bone(BONE.fore[fist.side]).rotation.set(fist.fore[0] * k, fist.fore[1] * k, fist.fore[2] * k);
     }
   };
+}
+
+/** Legs and arms of somebody who can walk, bend over a table and hold a glass. */
+function limbs(bone: (i: number) => Bone, p: Pose): void {
+  for (const side of [0, 1] as const) {
+    const swing = Math.sin(p.stride + side * Math.PI);
+    const lift = Math.max(0, Math.cos(p.stride + side * Math.PI));
+    bone(BONE.thigh[side]).rotation.set(-0.46 * p.gait * swing - 0.05 * p.bend, 0, 0);
+    bone(BONE.shin[side]).rotation.set(0.1 * p.gait + 0.75 * p.gait * lift, 0, 0);
+    const free = side ? 1 : 1 - p.hold;
+    const arm =
+      0.42 * p.gait * swing * free - p.bend * (side ? 1.9 : 0.5) - 0.3 * p.hold * (1 - side);
+    bone(BONE.arm[side]).rotation.set(arm, 0, 0);
+    const fore = -0.25 * p.gait * free - p.bend * (side ? 0.1 : 1.4) - 1.45 * p.hold * (1 - side);
+    bone(BONE.fore[side]).rotation.set(fore, 0, 0);
+  }
+  bone(BONE.hips).rotation.x = 0.72 * p.bend;
+  bone(BONE.chest).rotation.x += 0.25 * p.bend;
+  bone(BONE.neck).rotation.x -= 0.4 * p.bend;
+  bone(BONE.head).rotation.x -= 0.4 * p.bend;
 }

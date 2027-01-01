@@ -1,4 +1,4 @@
-import type { Stance } from './body';
+import type { LegShape, Stance } from './body';
 import type { Face, Head, Tint } from './head';
 import type { V3 } from './maths';
 import type { Sculptor } from './sculpt';
@@ -13,6 +13,7 @@ export interface Person {
   /** Half depth of the trunk, for shading. */
   girth: number;
   stance: Stance;
+  legs?: LegShape;
   tint?: Tint;
   /** Hair and all that sits on the head; head units. */
   hair: (s: Sculptor, h: Head) => void;
