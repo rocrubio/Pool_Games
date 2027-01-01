@@ -16,7 +16,7 @@ import {
   Vector3,
   type Camera,
 } from 'three';
-import { DEFAULT_CUE, INLAY_COLOURS, RINGS, type CueDesign } from '../game/cueDesign';
+import { DEFAULT_CUE, type CueDesign } from '../game/cueDesign';
 import type { Shot } from '../physics/types';
 import { around } from './hands/around';
 import { findBridge, type BridgeSpot } from './hands/bridge';
@@ -134,10 +134,6 @@ export class CueView {
   /** `t` runs from 0 to 1 while the tip is chalked. Takes effect with the next `pose`. */
   showChalking(t: number | undefined): void {
     this.chalking = t;
-  }
-
-  setStyle(s: { shaft: string; butt: string; wrap: string }): void {
-    this.dress({ ...s, rings: RINGS.brass, inlay: 'points', inlayColour: INLAY_COLOURS.ivory });
   }
 
   setDesign(d: CueDesign): void {

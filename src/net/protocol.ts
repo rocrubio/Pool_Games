@@ -8,7 +8,7 @@ import type { Reds } from '../rules/racks';
 import type { Call, Game } from '../rules/types';
 
 /** Raise when messages change in a way older pages cannot read. */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 export const MAX_PEOPLE = 4;
 export const SEATS = 4;
 export const NAME_LENGTH = 16;

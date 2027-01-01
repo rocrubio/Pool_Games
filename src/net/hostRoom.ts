@@ -62,7 +62,7 @@ export const DEFAULT_ROOM: RoomSetup = {
   bestOf: 1,
   reds: 15,
   aimHelp: 3,
-  cloth: 'green',
+  cloth: 'house',
 };
 
 const TALK_LIMIT = 5;

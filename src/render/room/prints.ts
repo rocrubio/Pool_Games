@@ -1,3 +1,4 @@
+import { RECORDS } from '../../audio/records';
 import type { CanvasTexture } from 'three';
 import { createRng } from '../../physics/dmath';
 import { canvas, toTexture, type Slices } from './paint';
@@ -184,14 +185,11 @@ const phoneSign: Draw = (g, w, h) => {
   line(g, 'PHONE', w / 2, h * 0.55, `${h * 0.62}px ${DISPLAY}`, '#7a1c22', w * 0.8);
 };
 
-const RECORDS = [
-  ['A1', 'Blue Chalk', 'The Late Trams'],
-  ['A2', 'Two Rails Home', 'Marlow & Pine'],
-  ['B1', 'Velvet Rain', 'Odd Hours Trio'],
-  ['B2', 'Cinnamon Street', 'The Late Trams'],
-  ['C1', 'Slow Roll', 'Dora Carbon'],
-  ['C2', 'Low Lamp', 'Odd Hours Trio'],
-] as const;
+/** The three real records, each on two buttons. */
+const LABELS = RECORDS.flatMap(({ title }, i) => [
+  [`${'ABC'[i]}1`, title, 'Side one'],
+  [`${'ABC'[i]}2`, title, 'Side two'],
+]) as [string, string, string][];
 
 const recordLabels: Draw = (g, w, h) => {
   const back = g.createLinearGradient(0, 0, 0, h);
@@ -199,7 +197,7 @@ const recordLabels: Draw = (g, w, h) => {
   back.addColorStop(1, '#ffd9a0');
   g.fillStyle = back;
   g.fillRect(0, 0, w, h);
-  RECORDS.forEach(([key, title, by], i) => {
+  LABELS.forEach(([key, title, by], i) => {
     const [x, y] = [(i % 2) * (w / 2) + 10, Math.floor(i / 2) * (h / 3) + 9];
     const [cw, ch] = [w / 2 - 20, h / 3 - 18];
     g.fillStyle = '#fffaf0';

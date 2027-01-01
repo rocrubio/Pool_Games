@@ -1,4 +1,4 @@
-import { LEVEL_NAMES, LEVELS } from '../bots/level';
+import { LEVELS } from '../bots/level';
 import type { Stats, Tally } from '../game/stats';
 import { GAME_IDS } from '../game/stats';
 import { h, sure } from './dom';
@@ -6,19 +6,6 @@ import { character, face } from './face';
 import { gameName } from './matchSetup';
 
 export const WINS_TO_COLLECT = GAME_IDS.length * LEVELS.length;
-
-/** Games in which each regular has been beaten, as "game name". */
-export function beaten(s: Stats): Set<string> {
-  const names = new Set<string>(Object.values(LEVEL_NAMES));
-  const out = new Set<string>();
-  for (const m of s.history) {
-    if (!m.won) continue;
-    for (const side of m.sides.slice(1)) {
-      for (const n of side.names.split(' & ')) if (names.has(n)) out.add(`${m.game} ${n}`);
-    }
-  }
-  return out;
-}
 
 const share = ([won, lost]: Tally): string =>
   won + lost ? `${Math.round((100 * won) / (won + lost))}%` : '–';
@@ -46,7 +33,7 @@ function table(first: string, rows: [string, Stats['opponents'][string]][]): HTM
 
 /** Which regulars have been beaten at what. */
 function board(s: Stats): HTMLElement {
-  const won = beaten(s);
+  const won = new Set(s.beaten);
   return h(
     'div',
     { class: 'board' },
@@ -101,7 +88,7 @@ export function bookPanel(
       h(
         'p',
         { class: 'lead' },
-        `${beaten(s).size} of ${WINS_TO_COLLECT} wins against the regulars`,
+        `${s.beaten.length} of ${WINS_TO_COLLECT} wins against the regulars`,
       ),
       board(s),
       h('p', { id: 'high-break' }, 'Highest snooker break ', h('b', {}, String(s.highBreak))),

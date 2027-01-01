@@ -733,25 +733,3 @@ function diamondFill(g: CanvasRenderingContext2D, x: number, y: number, r: numbe
   g.lineTo(x - r, y);
   g.fill();
 }
-
-export function neonTexture(text: string, colour: string): CanvasTexture {
-  const [c, g] = canvas(1024, 256);
-  return lettered(texture(c), () => {
-    g.clearRect(0, 0, 1024, 256);
-    g.font = `150px ${TITLE}`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.lineJoin = 'round';
-    g.shadowColor = colour;
-    for (const [blur, width, stroke] of [
-      [50, 7, colour],
-      [22, 6, colour],
-      [6, 3, '#fff1e4'],
-    ] as const) {
-      g.shadowBlur = blur;
-      g.lineWidth = width;
-      g.strokeStyle = stroke;
-      g.strokeText(text, 512, 130);
-    }
-  });
-}

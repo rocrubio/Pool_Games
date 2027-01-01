@@ -1,3 +1,4 @@
+import { LEVEL_NAMES, LEVELS } from '../bots/level';
 import type { MatchState } from '../rules/match';
 import type { Game, Team } from '../rules/types';
 
@@ -23,16 +24,27 @@ export interface Stats {
   games: Partial<Record<Game, WinLoss>>;
   opponents: Record<string, WinLoss>;
   highBreak: number;
+  /** Regulars beaten in a match, as "game name". Never forgotten, unlike the history. */
+  beaten: string[];
   history: PastMatch[];
 }
+
+export const trophy = (game: Game, name: string): string => `${game} ${name}`;
 
 const KEY = 'last-frame.stats';
 const PREFIX = 'last-frame.';
 const HISTORY = 100;
 const OPPONENTS = 200;
 export const GAME_IDS = ['8-ball', '9-ball', 'cutthroat', 'snooker'] as const satisfies Game[];
+const TROPHIES = GAME_IDS.flatMap((g) => LEVELS.map((l) => trophy(g, LEVEL_NAMES[l])));
 
-export const noStats = (): Stats => ({ games: {}, opponents: {}, highBreak: 0, history: [] });
+export const noStats = (): Stats => ({
+  games: {},
+  opponents: {},
+  highBreak: 0,
+  beaten: [],
+  history: [],
+});
 const empty = (): WinLoss => ({ frames: [0, 0], matches: [0, 0] });
 
 const count = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
@@ -73,6 +85,8 @@ export function parseStats(text: string | null): Stats {
     );
   }
   if (count(raw.highBreak) && raw.highBreak <= 155) s.highBreak = raw.highBreak;
+  const { beaten } = raw;
+  if (Array.isArray(beaten)) s.beaten = TROPHIES.filter((t) => beaten.includes(t));
   if (Array.isArray(raw.history)) s.history = raw.history.filter(isPast).slice(0, HISTORY);
   return s;
 }
@@ -118,6 +132,11 @@ export function record(
         }
       }
     }
+  }
+  if (ended && me !== undefined && after.winner === me) {
+    const rivals = teams.flatMap((t, i) => (i === me ? [] : t.map((seat) => names[seat]!)));
+    const won = rivals.map((n) => trophy(game, n));
+    out.beaten = TROPHIES.filter((t) => s.beaten.includes(t) || won.includes(t));
   }
   if (ended) {
     const order = [...teams.keys()].sort(

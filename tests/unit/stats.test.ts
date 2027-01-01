@@ -25,6 +25,14 @@ const won = (m: MatchState, t: number, end = false): MatchState => ({
 });
 
 describe('statistics', () => {
+  it('keeps the regulars beaten for good', () => {
+    const names = ['Me', 'Vesper', 'Ann', 'Tilly'];
+    const s = record(noStats(), doubles, won(doubles, 0, true), [0], names, '2030-01-02T03:04:05Z');
+    expect(s.beaten).toEqual(['8-ball Tilly', '8-ball Vesper']);
+    expect(parseStats(JSON.stringify({ ...s, history: [] })).beaten).toEqual(s.beaten);
+    expect(parseStats('{"beaten":["chess Vesper",3]}').beaten).toEqual([]);
+  });
+
   it('counts frames and matches per game and per opponent', () => {
     const one = won(doubles, 0);
     const two = won(one, 1);

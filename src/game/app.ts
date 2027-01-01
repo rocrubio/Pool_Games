@@ -9,7 +9,7 @@ import type { MatchState } from '../rules/match';
 import type { RackKind } from '../rules/racks';
 import { ActionRow } from '../ui/actions';
 import { Badges } from '../ui/badges';
-import { beaten, bookPanel, WINS_TO_COLLECT } from '../ui/bookPanel';
+import { bookPanel, WINS_TO_COLLECT } from '../ui/bookPanel';
 import { ChatBox } from '../ui/chat';
 import { cueName, cuePanel } from '../ui/cuePanel';
 import { Decisions } from '../ui/decisions';
@@ -296,7 +296,7 @@ export class App {
         const { musicMuted, music, record: id, cue } = this.settings;
         return this.hub.draw({
           record: musicMuted || !music ? 'Off' : recordName(id),
-          book: `${beaten(this.stats).size} of ${WINS_TO_COLLECT} wins`,
+          book: `${this.stats.beaten.length} of ${WINS_TO_COLLECT} wins`,
           cue: cueName(cue),
         });
       },
