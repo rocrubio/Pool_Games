@@ -40,8 +40,6 @@ interface Skill {
   backWind: number;
   /** Share of its shots and knock-backs it first tries out in its head. */
   foresight: number;
-  /** Where on the foot it considers taking the ball, to send it at an angle. */
-  contacts: readonly number[];
   /** How long it steadies a ball at its feet before striking: a poor player snatches at it. */
   hesitation: number;
   /** Seconds it stays wound up waiting for the lane ahead to open. */
@@ -58,16 +56,15 @@ interface Skill {
 
 export const FOOSBALL_SKILL: Record<Level, Skill> = {
   easy: {
-    reaction: 0.42,
-    error: 0.055,
+    reaction: 0.55,
+    error: 0.09,
     lead: 0,
     wind: [0.12, 0.27],
     backWind: 0.5,
     foresight: 0,
-    contacts: [0],
     hesitation: 0.12,
     patience: 0,
-    lapse: 0.4,
+    lapse: 0.6,
     guard: 0,
     holdBeyond: 0.11,
     tapGap: 0.08,
@@ -79,10 +76,9 @@ export const FOOSBALL_SKILL: Record<Level, Skill> = {
     wind: [0.18, 0.33],
     backWind: 0.35,
     foresight: 0.3,
-    contacts: [0],
-    hesitation: 0.18,
+    hesitation: 0.22,
     patience: 0.08,
-    lapse: 0.22,
+    lapse: 0.27,
     guard: 0.2,
     holdBeyond: 0.07,
     tapGap: 0.06,
@@ -94,10 +90,9 @@ export const FOOSBALL_SKILL: Record<Level, Skill> = {
     wind: [0.24, 0.38],
     backWind: 0.22,
     foresight: 0.6,
-    contacts: [0],
-    hesitation: 0.24,
+    hesitation: 0.32,
     patience: 0.2,
-    lapse: 0.12,
+    lapse: 0.16,
     guard: 0.4,
     holdBeyond: 0.048,
     tapGap: 0.045,
@@ -109,10 +104,9 @@ export const FOOSBALL_SKILL: Record<Level, Skill> = {
     wind: [0.3, 0.44],
     backWind: 0.1,
     foresight: 0.85,
-    contacts: [0, -0.024, 0.024],
-    hesitation: 0.26,
+    hesitation: 0.4,
     patience: 0.35,
-    lapse: 0.05,
+    lapse: 0.07,
     guard: 0.55,
     holdBeyond: 0.032,
     tapGap: 0.035,
@@ -124,8 +118,7 @@ export const FOOSBALL_SKILL: Record<Level, Skill> = {
     wind: [0.34, 0.46],
     backWind: 0.05,
     foresight: 1,
-    contacts: [0, -0.021, 0.021, -0.028, 0.028],
-    hesitation: 0.24,
+    hesitation: 0.46,
     patience: 0.5,
     lapse: 0,
     guard: 0.7,
@@ -158,9 +151,7 @@ interface Hand {
   ready: number;
   behind: number;
   /** The winding times still to be tried, and the best so far. */
-  plan?: { left: Try[]; best: Try; score: number };
-  /** Lining up a shot it has chosen. */
-  lined?: Try & { until: number };
+  plan?: { left: number[]; wind: number; score: number };
   /** Not minding this bar for the moment. */
   away: boolean;
 }
@@ -224,37 +215,13 @@ function blockers(match: FoosballMatch, side: 0 | 1, x: number, y: number): numb
 
 /** Winding times a regular tries out, and how far ahead it follows the ball. */
 const TRIES = [0.05, 0.25, 0.4, 0.62];
-interface Try {
-  wind: number;
-  contact: number;
-}
 const FORESEE = 0.35;
-
-/** Where bar `i`, now at `s`, goes to put its nearest player at `y`. */
-function lineUp(i: number, s: number, y: number): number {
-  const { role } = BARS[i]!;
-  const half = ROLES[role]!.travel / 2;
-  let best = s;
-  let far = Infinity;
-  for (const o of OFFSETS[role]!) {
-    const t = clamp(y - o, half);
-    const miss = Math.abs(y - o - t) * 10 + Math.abs(t - s);
-    if (miss < far) [far, best] = [miss, t];
-  }
-  return best;
-}
 
 /**
  * What would come of holding shoot on bar `i` for `wind` seconds (none at all for 0), for `side`:
  * the other bars stay as they are.
  */
-function foresee(
-  match: FoosballMatch,
-  i: number,
-  side: 0 | 1,
-  seen: Seen,
-  { wind, contact }: Try,
-): number {
+function foresee(match: FoosballMatch, i: number, side: 0 | 1, seen: Seen, wind: number): number {
   const sim = copySim(match.state.sim);
   sim.queue = [];
   sim.bars.forEach((b, j) => {
@@ -265,12 +232,6 @@ function foresee(
   if (wind) {
     queueInput(sim, { t, bar: i, key: 'shoot', down: true, fine: false });
     queueInput(sim, { t: t + wind, bar: i, key: 'shoot', down: false, fine: false });
-  }
-  if (contact) {
-    // The bar moved so that the ball is this far to the side of a player.
-    const bar = sim.bars[i]!;
-    bar.s = bar.target = lineUp(i, bar.s, seen.y - contact);
-    bar.v = 0;
   }
   const dir = forwardOf(side);
   const { ball } = sim;
@@ -317,11 +278,7 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
   if (now >= bot.driftUntil) {
     bot.driftUntil = now + 0.3 + 0.4 * random(bot);
     bot.drift = bot.drift.map(() => (random(bot) + random(bot) - 1) * 2 * skill.error);
-    bot.hands.forEach((h, role) => {
-      h.away = random(bot) < skill.lapse;
-      // A bar it is not minding wanders off.
-      if (h.away) bot.drift[role] = (random(bot) - 0.5) * 0.3;
-    });
+    for (const h of bot.hands) h.away = random(bot) < skill.lapse;
   }
 
   const roles = match.barsOf(bot.seat).map((i) => BARS[i]!.role);
@@ -344,6 +301,7 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
     const { role, x } = BARS[i]!;
     const h = bot.hands[role]!;
     const bar = s.sim.bars[i]!;
+    const spec = ROLES[role]!;
     /** Positive when the ball is in front of this bar. */
     const rel = (ballX - x) * dir;
     const inPlay = s.phase === 'play' && seen.z < 0.08;
@@ -365,11 +323,18 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
     }
 
     const striking = inPlay && rel > 0.006 && rel < 0.064 && moving < 1.2;
-    const offset = h.lined ? h.lined.contact : isBehind(rel) ? 0.02 * (ballY > 0 ? 1 : -1) : 0;
+    const offset = isBehind(rel) ? 0.02 * (ballY > 0 ? 1 : -1) : 0;
     const wanted = y - offset + bot.drift[role]!;
 
-    const target = lineUp(i, bar.s, wanted);
-    const err = target - bar.s;
+    // The player that has least far to go.
+    let target = bar.s;
+    let far = Infinity;
+    for (const o of OFFSETS[role]!) {
+      const t = clamp(wanted - o, spec.travel / 2);
+      const miss = Math.abs(wanted - o - t) * 10 + Math.abs(t - bar.s);
+      if (miss < far) [far, target] = [miss, t];
+    }
+    const err = h.away ? 0 : target - bar.s;
 
     // The slide keys.
     const press = (way: number): 'up' | 'down' => (way * dir > 0 ? 'up' : 'down');
@@ -409,23 +374,16 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
       const next = h.plan.left.pop();
       if (next !== undefined) {
         const score = foresee(match, i, side, seen, next);
-        if (score > h.plan.score) Object.assign(h.plan, { best: next, score });
+        if (score > h.plan.score) Object.assign(h.plan, { wind: next, score });
       } else {
-        const { best } = h.plan;
+        const { wind } = h.plan;
         h.plan = undefined;
         h.ready = h.behind = 0;
-        if (best.wind) h.lined = { ...best, until: now + 0.6 };
-      }
-      continue;
-    }
-    if (h.lined) {
-      const there = Math.abs(target - bar.s) < 0.006 && Math.abs(bar.v) < 0.08;
-      if (!inPlay || now > h.lined.until || Math.abs(ballX - x) > RULES.reach) h.lined = undefined;
-      else if (there) {
-        h.why = 'shot';
-        h.release = now + h.lined.wind;
-        h.lined = undefined;
-        send(role, 'shoot', true);
+        if (wind) {
+          h.why = 'shot';
+          h.release = now + wind;
+          send(role, 'shoot', true);
+        }
       }
       continue;
     }
@@ -447,12 +405,10 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
       continue;
     }
     const plan = (): void => {
-      // Leaving the ball alone is the thing to beat.
+      // Leaving the ball alone is the thing to beat, but:
       // A ball that has sat here too long has to be played, even badly.
-      const none = { wind: 0, contact: 0 };
-      const leave = s.heldFor > 3 ? -Infinity : foresee(match, i, side, seen, none) + 0.03;
-      const left = skill.contacts.flatMap((contact) => TRIES.map((wind) => ({ wind, contact })));
-      h.plan = { left, best: none, score: leave };
+      const leave = s.heldFor > 3 ? -Infinity : foresee(match, i, side, seen, 0) + 0.03;
+      h.plan = { left: [...TRIES], wind: 0, score: leave };
     };
     const lift = (why: 'shot' | 'clear' | 'push' | 'receive', seconds: number): void => {
       h.why = why;
