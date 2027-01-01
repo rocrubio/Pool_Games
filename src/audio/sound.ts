@@ -1,3 +1,4 @@
+import type { FoosEvent } from '../foosball/match';
 import type { SimEvent } from '../physics/types';
 import type { Ask, Tell } from './audio.worker';
 import { Desk, type Where } from './desk';
@@ -99,6 +100,17 @@ export class Sound {
   /** What is heard when something happens on the table; louder and brighter when harder. */
   event(e: SimEvent): void {
     if (this.running) this.desk!.event(e);
+  }
+
+  /** What is heard when something happens at the foosball table. */
+  foosball(e: FoosEvent): void {
+    if (this.running) this.desk!.foosball(e);
+  }
+
+  /** A bar starting to run, at `speed` metres per second. */
+  barSlide(speed: number): void {
+    const k = Math.min(1, Math.abs(speed) / 1.5);
+    if (this.running && k > 0.15) this.desk!.hit('rodSlide', { gain: k, rate: 0.8 + 0.4 * k });
   }
 
   /** Speed of the fastest ball in metres per second, and how many balls are moving. */

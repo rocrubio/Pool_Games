@@ -709,6 +709,188 @@ const car = (rng: Rng): Samples => {
   return finish(out, RATE, 1, 0.3);
 };
 
+// --- foosball ---------------------------------------------------------------------------------
+
+/** The cork ball on the hard wooden wall or floor: a dry, high knock and the box answering. */
+const woodWall = (rng: Rng, layer: number): Samples => {
+  const out = silence(0.2, RATE);
+  const hard = layer / 2;
+  pulse(out, RATE, 0, 0.0011 - 0.0005 * hard, 0.7);
+  strikeModes(out, rng, 0, 1, [
+    [190, 0.22, 0.11],
+    [330, 0.34, 0.08],
+    [640, 0.4, 0.05],
+    [1150, 0.42, 0.032],
+    [2100, 0.14 + 0.24 * hard, 0.018],
+    [3600, 0.04 + 0.16 * hard, 0.01],
+  ]);
+  burst(out, RATE, rng, 0, 0.3 + 0.3 * hard, 0.0003, 0.01, 500, 2500 + 3000 * hard);
+  highpass(out, RATE, 120);
+  return finish(lowpass(out, RATE, 3000 + 5000 * hard), RATE);
+};
+
+/** The ball off a cast player: sharp and bright, and the rod ringing after a hard one. */
+const figure = (rng: Rng, layer: number): Samples => {
+  const out = silence(0.3, RATE);
+  const hard = layer / 2;
+  pulse(out, RATE, 0, 0.0007 - 0.0003 * hard, 1);
+  highpass(out, RATE, 380);
+  strikeModes(out, rng, 0, 1, [
+    [520, 0.16, 0.06],
+    [1480, 0.4, 0.03],
+    [2350, 0.36 + 0.1 * hard, 0.022],
+    [3900, 0.14 + 0.24 * hard, 0.014],
+    [6200, 0.04 + 0.18 * hard, 0.008],
+    [870, 0.04 + 0.12 * hard, 0.16],
+    [1930, 0.02 + 0.06 * hard, 0.11],
+  ]);
+  burst(out, RATE, rng, 0, 0.25 + 0.3 * hard, 0.0002, 0.007, 900, 4000 + 4000 * hard);
+  return finish(lowpass(out, RATE, 4200 + 8000 * hard), RATE);
+};
+
+/** A steel rod running through its greased bushings. */
+const rodSlide = (rng: Rng): Samples => {
+  const out = silence(0.22, RATE);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / out.length;
+    out[i] = (rng() * 2 - 1) * Math.sin(Math.PI * t) ** 1.5;
+  }
+  highpass(out, RATE, 900);
+  lowpass(out, RATE, 4200);
+  peak(out, RATE, between(rng, 1900, 2300), 5, 7);
+  return finish(out, RATE, 1, 0.02);
+};
+
+/** The collar meets its rubber and the whole table thuds. */
+const rodStop = (rng: Rng, layer: number): Samples => {
+  const out = silence(0.3, RATE);
+  const hard = layer / 2;
+  pulse(out, RATE, 0, 0.004 - 0.0018 * hard, 0.7);
+  strikeModes(out, rng, 0.001, 1, [
+    [95, 0.5, 0.12],
+    [176, 0.55, 0.09],
+    [310, 0.35, 0.06],
+    [720, 0.12 + 0.18 * hard, 0.035],
+    [2450, 0.03 + 0.1 * hard, 0.05],
+  ]);
+  burst(out, RATE, rng, 0, 0.5, 0.001, 0.025, 150, 900 + 1500 * hard);
+  return finish(lowpass(out, RATE, 1600 + 2800 * hard), RATE);
+};
+
+/** A bar spun by the wrist: a short whir and the grip slapping the hand. */
+const rodSwing = (rng: Rng): Samples => {
+  const out = silence(0.13, RATE);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / out.length;
+    out[i] = 0.5 * (rng() * 2 - 1) * Math.sin(Math.PI * t) ** 3;
+  }
+  highpass(out, RATE, 250);
+  lowpass(out, RATE, 1500);
+  strikeModes(out, rng, 0.004, 0.25, [
+    [260, 0.6, 0.04],
+    [1400, 0.3, 0.015],
+  ]);
+  return finish(out, RATE, 1, 0.01);
+};
+
+/** Into the goal: a hit on the back board, the drop, and a rattle in the wooden box. */
+const goalDrop = (rng: Rng): Samples => {
+  const out = silence(0.9, RATE);
+  pulse(out, RATE, 0, 0.002, 0.8);
+  board(out, rng, 0, 0.75);
+  let at = between(rng, 0.09, 0.12);
+  for (let level = 0.9; level > 0.08; level *= 0.55) {
+    knock(out, rng, at, level);
+    at += 0.16 * level + 0.025;
+  }
+  rumble(out, rng, at, 0.85, 0.35, 120, 800);
+  return finish(out, RATE);
+};
+
+/** Through the hole in the side: a tap on the rim, then it rolls out over the floor. */
+const ballIn = (rng: Rng): Samples => {
+  const out = silence(0.75, RATE);
+  knock(out, rng, 0, 0.5);
+  knock(out, rng, between(rng, 0.07, 0.1), 0.9);
+  rumble(out, rng, 0.1, 0.72, 0.7, 150, 900);
+  return finish(out, RATE);
+};
+
+/** Wooden beads flicked along their wire. */
+const bead = (rng: Rng): Samples => {
+  const out = silence(0.2, RATE);
+  const tap = (at: number, gain: number): void => {
+    pulse(out, RATE, at, 0.0005, 0.5 * gain);
+    strikeModes(out, rng, at, gain, [
+      [1250, 0.5, 0.022],
+      [2700, 0.45, 0.014],
+      [4400, 0.2, 0.008],
+    ]);
+  };
+  tap(0.002, 0.5);
+  tap(between(rng, 0.07, 0.1), 1);
+  highpass(out, RATE, 400);
+  return finish(out, RATE);
+};
+
+// --- darts ------------------------------------------------------------------------------------
+
+/** The point goes into packed bristle: a short, dead thud. */
+const dartBoard = (rng: Rng): Samples => {
+  const out = silence(0.18, RATE);
+  pulse(out, RATE, 0, 0.0014, 0.9);
+  strikeModes(out, rng, 0, 1, [
+    [142, 0.6, 0.07],
+    [262, 0.5, 0.05],
+    [610, 0.24, 0.022],
+  ]);
+  burst(out, RATE, rng, 0, 0.5, 0.0004, 0.016, 600, 3400);
+  return finish(lowpass(out, RATE, 3600), RATE);
+};
+
+/** Steel on the wire spider: a tick that sings briefly. */
+const dartWire = (rng: Rng): Samples => {
+  const out = silence(0.3, RATE);
+  pulse(out, RATE, 0, 0.0003, 0.7);
+  strikeModes(out, rng, 0, 1, [
+    [2900, 0.4, 0.16],
+    [4750, 0.35, 0.11],
+    [7300, 0.2, 0.07],
+    [170, 0.3, 0.05],
+  ]);
+  highpass(out, RATE, 100);
+  return finish(out, RATE);
+};
+
+/** It misses and lands on the boards: brass and plastic clattering twice. */
+const dartFall = (rng: Rng): Samples => {
+  const out = silence(0.55, RATE);
+  let at = 0;
+  for (const level of [1, 0.5, 0.28, 0.15]) {
+    pulse(out, RATE, at, 0.0006, 0.6 * level);
+    strikeModes(out, rng, at, level, [
+      [165, 0.4, 0.07],
+      [1900, 0.3, 0.05],
+      [3400, 0.35, 0.035],
+      [5600, 0.16, 0.02],
+    ]);
+    at += between(rng, 0.06, 0.13) * (0.5 + level);
+  }
+  return finish(out, RATE);
+};
+
+/** Pulled out of the board: bristle lets go with a soft scrape and a click of barrels. */
+const dartPull = (rng: Rng): Samples => {
+  const out = silence(0.28, RATE);
+  burst(out, RATE, rng, 0, 0.6, 0.02, 0.07, 700, 3800);
+  pulse(out, RATE, 0.07, 0.0012, 0.5);
+  strikeModes(out, rng, 0.14, 0.6, [
+    [2600, 0.4, 0.02],
+    [4100, 0.3, 0.014],
+  ]);
+  return finish(out, RATE);
+};
+
 const recipe = (make: Recipe['make'], takes = 1, layers = 1): Recipe => ({ make, takes, layers });
 
 export const EFFECTS = {
@@ -737,6 +919,18 @@ export const EFFECTS = {
   bottle: recipe(bottle, 4),
   creak: recipe(creak, 4),
   car: recipe(car),
+  woodWall: recipe(woodWall, 4, 3),
+  figure: recipe(figure, 4, 3),
+  rodSlide: recipe(rodSlide, 3),
+  rodStop: recipe(rodStop, 3, 3),
+  rodSwing: recipe(rodSwing, 3),
+  goalDrop: recipe(goalDrop, 2),
+  ballIn: recipe(ballIn, 2),
+  bead: recipe(bead, 2),
+  dartBoard: recipe(dartBoard, 4),
+  dartWire: recipe(dartWire, 2),
+  dartFall: recipe(dartFall, 2),
+  dartPull: recipe(dartPull, 2),
 } as const satisfies Record<string, Recipe>;
 
 export type Effect = keyof typeof EFFECTS;

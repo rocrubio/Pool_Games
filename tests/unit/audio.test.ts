@@ -115,6 +115,27 @@ describe('effects', () => {
     },
   );
 
+  it.each(['woodWall', 'figure', 'rodStop'] as const)('%s gets brighter when harder', (name) => {
+    const [soft, medium, hard] = [0, 1, 2].map((l) => mean(make(name, l).map((s) => centroid(s))));
+    expect(medium!).toBeGreaterThan(soft!);
+    expect(hard!).toBeGreaterThan(medium!);
+  });
+
+  it.each([
+    ['woodWall', 250, 3000, 0.08],
+    ['figure', 1000, 6000, 0.08],
+    ['dartBoard', 100, 1200, 0.08],
+    ['dartWire', 2000, 8000, 0.2],
+    ['goalDrop', 60, 900, 0.7],
+    ['bead', 900, 4500, 0.16],
+  ] as const)('%s at the new games has the right colour and length', (name, low, high, longest) => {
+    const all = make(name, 0);
+    const colour = mean(all.map((s) => centroid(s)));
+    expect(colour).toBeGreaterThan(low);
+    expect(colour).toBeLessThan(high);
+    expect(mean(all.map((s) => fades(s, 0.1)))).toBeLessThan(longest);
+  });
+
   it('lets a potted ball run down the return for about a second', () => {
     for (const s of make('pocket', 1)) {
       expect(s.length / RATE).toBeGreaterThan(1);

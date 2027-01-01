@@ -1,3 +1,4 @@
+import type { FoosEvent } from '../foosball/match';
 import type { SimEvent } from '../physics/types';
 import { impulse, type Bed } from './ambience';
 import { between, pick, type Rng, type Samples } from './dsp';
@@ -53,6 +54,18 @@ const LEVELS: Record<Effect, readonly [number, number]> = {
   bottle: [0.13, 0.7],
   creak: [0.05, 0.7],
   car: [0.035, 0.15],
+  woodWall: [0.6, 0.2],
+  figure: [0.72, 0.18],
+  rodSlide: [0.07, 0.08],
+  rodStop: [0.5, 0.2],
+  rodSwing: [0.16, 0.1],
+  goalDrop: [0.85, 0.26],
+  ballIn: [0.45, 0.22],
+  bead: [0.3, 0.2],
+  dartBoard: [0.65, 0.24],
+  dartWire: [0.38, 0.24],
+  dartFall: [0.34, 0.35],
+  dartPull: [0.26, 0.2],
 };
 
 /** How loud each part of the room is, in the hub and at a table. */
@@ -296,6 +309,39 @@ export class Desk {
     } else if (e.type === 'slate') {
       this.hit('slate', { gain: Math.min(1, 0.9 * (speed / 2.5) ** 1.2), x, y, at, rate });
     } else this.hit('floor', { gain: 0.9, x, y, at, rate });
+  }
+
+  /** What happens at the foosball table. The strength of a contact is its speed in m/s. */
+  foosball(e: FoosEvent): void {
+    const at = this.ctx.currentTime + AHEAD;
+    const rate = between(this.rng, 0.96, 1.04);
+    const speed = Math.abs(e.strength);
+    const force = Math.min(1, speed / 7);
+    const gain = Math.min(1.1, 0.12 + (speed / 7) ** 0.9);
+    if (e.type === 'kick' || e.type === 'foot') {
+      if (speed > 0.08) this.hit('figure', { gain, force, at, rate, cut: 2500 + 2200 * speed });
+    } else if (e.type === 'wall' || e.type === 'floor') {
+      // Small hops on the floor are only the ball rolling.
+      if (speed > (e.type === 'floor' ? 0.35 : 0.08)) {
+        this.hit('woodWall', { gain: gain * (e.type === 'floor' ? 0.6 : 1), force, at, rate });
+      }
+    } else if (e.type === 'stop') {
+      const k = Math.min(1, speed / 2);
+      if (speed > 0.15) this.hit('rodStop', { gain: 0.25 + 0.75 * k, force: k, at, rate });
+    } else if (e.type === 'swing') {
+      // Here the strength is the swing's power, 0 to 1.
+      this.hit('rodSwing', { gain: 0.35 + 0.65 * Math.min(1, speed), at, rate });
+    } else if (e.type === 'goal') {
+      this.hit('goalDrop', { at, rate });
+      this.hit('bead', { at: at + 0.9 });
+      this.hit('cheer', { at: at + 0.35, gain: 0.55 });
+    } else if (e.type === 'rollin') {
+      this.hit('ballIn', { at, rate });
+    } else if (e.type === 'roll') {
+      this.hit('ballIn', { at, gain: 0.35, rate: rate * 1.1 });
+    } else if (e.type === 'match') {
+      this.hit('cheer', { at: at + 0.6, gain: 1 });
+    }
   }
 
   private rack({ t, x, y, speed }: SimEvent, at: number): void {
