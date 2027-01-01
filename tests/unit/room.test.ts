@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_LOOK } from '../../src/characters/look';
 import type { Snapshot } from '../../src/game/matchCore';
 import { DEFAULT_ROOM, HostRoom, type SavedRoom } from '../../src/net/hostRoom';
 import {
@@ -11,7 +12,7 @@ import {
   type ToClient,
   type ToHost,
 } from '../../src/net/protocol';
-import { readCode } from '../../src/net/store';
+import { readCode, readSavedRoom } from '../../src/net/store';
 import { createRng } from '../../src/physics/dmath';
 import { aimRay } from '../../src/physics/predict';
 import { playShot } from '../../src/physics/shot';
@@ -63,10 +64,14 @@ class Guest {
       },
       o.host,
     );
-    this.say({ t: 'hello', v: o.v ?? PROTOCOL, name, ...(o.token ? { token: o.token } : {}) });
+    const token = o.token ? { token: o.token } : {};
+    this.say({ t: 'hello', v: o.v ?? PROTOCOL, name, look: DEFAULT_LOOK, ...token });
   }
   say(m: ToHost): void {
     this.line.receive(JSON.stringify(m));
+  }
+  ready(yes = true): void {
+    this.say({ t: 'ready', yes, rev: this.room.rev });
   }
   raw(text: unknown): void {
     this.line.receive(text);
@@ -115,6 +120,10 @@ const table = (n: number, setup: Partial<RoomSetup> = {}) => {
   );
   return { net, people, host: people[0]! };
 };
+/** Everyone who has a seat agrees to start. */
+const agree = (people: Guest[]): void => {
+  for (const p of people) if (p.room.seats.includes(p.you)) p.ready();
+};
 const SOFT = { angle: Math.PI, power: 0.02, side: 0, top: 0, elevation: 0 };
 const cueOf = (s: Snapshot) => {
   const { x, y } = s.match.balls.find((b) => b.id === 0)!;
@@ -152,24 +161,27 @@ describe('rooms', () => {
     host.say({ t: 'seat', seat: 0, person: a.you });
     expect(host.room.seats).toEqual([a.you, null, null, host.you]);
   });
-  it('only the host changes the game, starts, and only with the right number of players', () => {
+  it('anyone proposes; the match starts when everyone seated agrees and the seats fit', () => {
     const { people } = table(3);
-    const [host, a] = people as [Guest, Guest];
-    a.say({ t: 'setup', setup: { game: 'snooker' } });
-    expect(host.room.setup.game).toBe('8-ball');
-    host.say({ t: 'start' });
+    const [host, a, b] = people as [Guest, Guest, Guest];
+    agree(people);
     expect(host.room.players).toBeUndefined();
-    host.say({ t: 'setup', setup: { game: 'cutthroat', aimHelp: 5 } });
-    a.say({ t: 'start' });
+    a.say({ t: 'setup', setup: { game: 'cutthroat', aimHelp: 5 } });
+    expect(host.room.setup.game).toBe('cutthroat');
+    expect(host.room.change).toMatchObject({ by: 'P2', k: 'terms', terms: { game: 'cutthroat' } });
+    host.ready();
+    a.ready();
     expect(host.room.players).toBeUndefined();
-    host.say({ t: 'start' });
+    expect(host.room.ready).toEqual([host.you, a.you]);
+    b.ready();
     expect(a.room.players).toHaveLength(3);
+    expect(a.room.ready).toEqual([]);
     expect(a.room.setup.aimHelp).toBe(5);
     expect(a.snap.match.config.teams).toEqual([[0], [1], [2]]);
   });
   it('4 seats make two teams: seats 1 and 3 against 2 and 4', () => {
-    const { host } = table(4);
-    host.say({ t: 'start' });
+    const { host, people } = table(4);
+    agree(people);
     expect(host.snap.match.config.teams).toEqual([
       [0, 2],
       [1, 3],
@@ -182,7 +194,7 @@ describe('authority', () => {
     const t = table(3, { game: '9-ball' });
     const [host, a, w] = t.people as [Guest, Guest, Guest];
     w.say({ t: 'seat', seat: null });
-    host.say({ t: 'start' });
+    agree(t.people);
     const active = [host, a].find((p) => p.seat === activeSeat(host.snap.match))!;
     const idle = active === host ? a : host;
     return { ...t, host, a, w, active, idle };
@@ -261,20 +273,25 @@ describe('authority', () => {
   });
   it('in doubles both partners must agree to concede', () => {
     const { people, host } = table(4);
-    host.say({ t: 'start' });
+    agree(people);
     host.say({ t: 'act', a: { k: 'ask', what: 'concede' } });
     people[1]!.say({ t: 'act', a: { k: 'answer', yes: true } });
     expect(host.snap.match.winner).toBeUndefined();
     people[2]!.say({ t: 'act', a: { k: 'answer', yes: true } });
     expect(host.snap.match.winner).toBe(1);
   });
-  it('rematch and return to the lobby keep the room', () => {
+  it('a rematch needs both; leaving a finished match keeps the room but not the game', () => {
     const { host, a, w } = started();
     a.say({ t: 'act', a: { k: 'ask', what: 'concede' } });
     expect(host.snap.match.winner).toBe(host.seat);
-    host.say({ t: 'start' });
+    host.ready();
+    expect(a.snap.match.winner).toBe(host.seat);
+    a.ready();
     expect(a.snap.match.winner).toBeUndefined();
-    host.say({ t: 'lobby' });
+    a.say({ t: 'act', a: { k: 'ask', what: 'concede' } });
+    a.say({ t: 'aside' });
+    expect(w.room.kept).toEqual([]);
+    expect(w.room.change).toMatchObject({ by: 'P2', k: 'left', kept: false });
     expect(w.room.players).toBeUndefined();
     expect(w.room.people).toHaveLength(3);
   });
@@ -284,7 +301,7 @@ describe('disconnects', () => {
   const pair = () => {
     const t = table(3, { game: '9-ball' });
     t.people[2]!.say({ t: 'seat', seat: null });
-    t.host.say({ t: 'start' });
+    agree(t.people);
     return { ...t, a: t.people[1]!, w: t.people[2]! };
   };
   it('a dropped player keeps the seat, play stops, and the token brings them back', () => {
@@ -437,16 +454,318 @@ describe('whole frames stay in step for everyone', () => {
     ['cutthroat', 3],
   ] as const)('%s with %i players', { timeout: 60_000 }, (game, n) => {
     const { people, host } = table(n, { game });
-    host.say({ t: 'start' });
+    agree(people);
     const shots = playOut(people, 400);
     expect(host.snap.match.winner, `${shots} shots`).toBeDefined();
     for (const p of people) expect(p.snap).toEqual(host.snap);
   });
   it('snooker with 6 reds', { timeout: 60_000 }, () => {
     const { people, host } = table(2, { game: 'snooker', reds: 6 });
-    host.say({ t: 'start' });
+    agree(people);
     playOut(people, 250);
     expect(host.snap.match.frame.snooker!.points.some((p) => p > 0)).toBe(true);
     for (const p of people) expect(p.snap).toEqual(host.snap);
+  });
+});
+
+describe('deciding together', () => {
+  it('any change clears the ticks, and nobody agrees to what they have not seen', () => {
+    const { people } = table(2);
+    const [host, a] = people as [Guest, Guest];
+    host.ready();
+    const seen = a.room.rev;
+    host.say({ t: 'setup', setup: { game: '9-ball' } });
+    expect(a.room.ready).toEqual([]);
+    host.ready();
+    a.say({ t: 'ready', yes: true, rev: seen });
+    expect(a.room.players).toBeUndefined();
+    a.ready();
+    expect(a.room.players).toEqual([host.you, a.you]);
+  });
+  it('who changes something and agrees in one go is taken at their word', () => {
+    const { people } = table(2);
+    const [host, a] = people as [Guest, Guest];
+    const { rev } = a.room;
+    a.say({ t: 'setup', setup: { game: '9-ball' } });
+    a.say({ t: 'setup', setup: { bestOf: 5 } });
+    a.say({ t: 'ready', yes: true, rev });
+    expect(host.room.ready).toEqual([a.you]);
+    expect(host.room.change).toEqual({
+      by: 'P2',
+      k: 'terms',
+      terms: { game: '9-ball', bestOf: 5 },
+    });
+    host.say({ t: 'ready', yes: true, rev });
+    expect(host.room.players).toBeUndefined();
+  });
+  it('asking for what is already on offer changes nothing', () => {
+    const { people } = table(2);
+    const [host, a] = people as [Guest, Guest];
+    host.ready();
+    const { rev } = a.room;
+    a.say({ t: 'setup', setup: { game: '8-ball' } });
+    a.say({ t: 'seat', seat: 1 });
+    expect(a.room.rev).toBe(rev);
+    expect(a.room.ready).toEqual([host.you]);
+  });
+  it('a tick can be taken back, and is lost with the connection', () => {
+    const { people, net } = table(2);
+    const [host, a] = people as [Guest, Guest];
+    a.ready();
+    a.ready(false);
+    host.ready();
+    expect(host.room.players).toBeUndefined();
+    host.ready(false);
+    a.ready();
+    a.drop();
+    host.ready();
+    expect(host.room.players).toBeUndefined();
+    new Guest(net, 'P2', { token: a.token }).ready();
+    expect(host.room.players).toBeDefined();
+  });
+  it('a guest fills free seats with computers but never moves people', () => {
+    const { people } = table(3);
+    const [host, a, b] = people as [Guest, Guest, Guest];
+    a.say({ t: 'bot', seat: 0, level: 'hard' });
+    a.say({ t: 'seat', seat: null, person: b.you });
+    expect(a.room.seats).toEqual([host.you, a.you, b.you, null]);
+    a.say({ t: 'bot', seat: 3, level: 'hard' });
+    expect(a.room.people.at(-1)).toMatchObject({ bot: 'hard' });
+    agree(people);
+    expect(a.room.players).toHaveLength(4);
+  });
+  it('anyone can free the seat of somebody who lost the connection before the match', () => {
+    const { people } = table(3);
+    const [host, a, b] = people as [Guest, Guest, Guest];
+    host.say({ t: 'seat', seat: 3 });
+    b.drop();
+    a.say({ t: 'seat', seat: null, person: b.you });
+    agree([host, a]);
+    expect(host.room.players).toEqual([a.you, host.you]);
+  });
+  it('a host who only watches computers starts alone; a guest cannot', () => {
+    const { people } = table(2);
+    const [host, a] = people as [Guest, Guest];
+    host.say({ t: 'bot', seat: 0, level: 'easy' });
+    host.say({ t: 'bot', seat: 1, level: 'fair' });
+    a.ready();
+    expect(host.room.players).toBeUndefined();
+    host.ready();
+    expect(host.room.players).toHaveLength(2);
+  });
+});
+
+describe('people in the club', () => {
+  const at = (x: number, over = {}) => ({ x, z: 1, turn: 0.5, gait: 1, ...over });
+  it('passes steps on to the others, tells newcomers, and saves none of it', () => {
+    const { net, people } = table(2);
+    const [host, a] = people as [Guest, Guest];
+    a.say({ t: 'walk', place: at(1) });
+    expect(host.got.at(-1)).toEqual({ t: 'walk', id: a.you, place: at(1) });
+    expect(a.count('walk')).toBe(0);
+    const late = new Guest(net, 'P3');
+    expect(late.got.filter((m) => m.t === 'walk')).toEqual([
+      { t: 'walk', id: a.you, place: at(1) },
+    ]);
+    expect(JSON.stringify(net.saved)).not.toContain('gait');
+  });
+  it('limits steps and looks', () => {
+    const { net, people } = table(2);
+    const [host, a] = people as [Guest, Guest];
+    for (let i = 0; i < 50; i++) a.say({ t: 'walk', place: at(i / 50) });
+    expect(host.count('walk')).toBe(20);
+    net.clock = 1001;
+    a.say({ t: 'walk', place: at(2) });
+    expect(host.count('walk')).toBe(21);
+    const before = host.count('room');
+    for (let i = 0; i < 50; i++) a.say({ t: 'look', look: { ...DEFAULT_LOOK, hair: 'afro' } });
+    expect(host.count('room') - before).toBe(10);
+  });
+  it('shows looks and drinks; only the look survives a reload', () => {
+    const { net, people } = table(2);
+    const [host, a] = people as [Guest, Guest];
+    a.say({ t: 'look', look: { ...DEFAULT_LOOK, hair: 'afro' } });
+    a.say({ t: 'drink', id: 'ginger-beer' });
+    const seen = () => host.room.people.find((p) => p.id === a.you)!;
+    expect(seen()).toMatchObject({ look: { hair: 'afro' }, drink: 'ginger-beer' });
+    a.say({ t: 'drink', id: null });
+    expect(seen().drink).toBeUndefined();
+    a.say({ t: 'drink', id: 'stout' });
+    const h = new Guest(new Net(net.saved), 'P1', { host: true });
+    const back = h.room.people.find((p) => p.id === a.you)!;
+    expect(back.look.hair).toBe('afro');
+    expect(back.drink).toBeUndefined();
+  });
+  it('refuses nonsense', () => {
+    const walk = (place: unknown) => readToHost(JSON.stringify({ t: 'walk', place }));
+    expect(walk(at(1))).toBeDefined();
+    for (const bad of [
+      null,
+      [],
+      at(99),
+      at(1, { z: -50 }),
+      at(1, { turn: 1e9 }),
+      at(1, { gait: 2 }),
+      at(1, { gait: '1' }),
+      at(1, { x: null }),
+    ]) {
+      expect(walk(bad)).toBeUndefined();
+    }
+    for (const m of [
+      { t: 'drink', id: 'A beer' },
+      { t: 'drink', id: 'x'.repeat(25) },
+      { t: 'drink' },
+      { t: 'look', look: 'tall' },
+      { t: 'ready', yes: 1, rev: 0 },
+      { t: 'ready', yes: true },
+      { t: 'resume' },
+      { t: 'drop', id: '' },
+      { t: 'start' },
+    ]) {
+      expect(readToHost(JSON.stringify(m)), JSON.stringify(m)).toBeUndefined();
+    }
+    expect(readToHost('{"t":"look","look":{"hair":"__proto__","skin":7}}')).toEqual({
+      t: 'look',
+      look: DEFAULT_LOOK,
+    });
+  });
+});
+
+describe('kept games', () => {
+  const play = (people: Guest[], shots: number): void => {
+    playOut(people, shots);
+  };
+  const left = (n = 2, setup: Partial<RoomSetup> = { game: '9-ball', bestOf: 5 }) => {
+    const t = table(n, setup);
+    for (const w of t.people.slice(2)) w.say({ t: 'seat', seat: null });
+    agree(t.people);
+    play(t.people, 4);
+    const before = t.host.snap;
+    t.people[1]!.say({ t: 'aside' });
+    return { ...t, a: t.people[1]!, before };
+  };
+
+  it('a player leaves the table, everyone stays, and it goes on exactly as it was', () => {
+    const { people, host, a, before } = left();
+    expect(host.room.players).toBeUndefined();
+    expect(host.room.seats.slice(0, 2)).toEqual([host.you, a.you]);
+    expect(host.room.change).toEqual({ by: 'P2', k: 'left', game: '9-ball', kept: true });
+    const [kept] = host.room.kept;
+    expect(kept).toMatchObject({ game: '9-ball', players: ['P1', 'P2'], score: [0, 0] });
+
+    host.say({ t: 'setup', setup: { game: '8-ball', bestOf: 1 } });
+    agree(people);
+    expect(host.snap.match.config.game).toBe('8-ball');
+    host.say({ t: 'aside' });
+    expect(host.room.kept.map((k) => k.game)).toEqual(['8-ball', '9-ball']);
+
+    a.say({ t: 'resume', id: kept!.id });
+    expect(host.room).toMatchObject({ resuming: kept!.id, setup: { game: '9-ball', bestOf: 5 } });
+    agree(people);
+    expect(host.snap).toEqual(before);
+    expect(host.snap.tips).toEqual(before.tips);
+    expect(host.room.kept.map((k) => k.game)).toEqual(['8-ball']);
+    play(people, 3);
+    expect(a.snap).toEqual(host.snap);
+  });
+  it('a watcher cannot break up a match', () => {
+    const { people, host } = table(3, { game: '9-ball' });
+    people[2]!.say({ t: 'seat', seat: null });
+    agree(people);
+    people[2]!.say({ t: 'aside' });
+    expect(host.room.players).toHaveLength(2);
+  });
+  it('someone else or a computer takes the seat of a player who is gone', () => {
+    const { people, host, a, before } = left(3);
+    a.say({ t: 'bye' });
+    const [kept] = host.room.kept;
+    host.say({ t: 'resume', id: kept!.id });
+    expect(host.room.seats).toEqual([host.you, null, null, null]);
+    host.ready();
+    expect(host.room.players).toBeUndefined();
+    // A kept game has no more seats than players.
+    people[2]!.say({ t: 'seat', seat: 2 });
+    people[2]!.say({ t: 'bot', seat: 1, level: 'fair' });
+    expect(host.room.people.at(-1)?.bot).toBe('fair');
+    people[2]!.say({ t: 'seat', seat: 1 });
+    agree([host, people[2]!]);
+    expect(host.room.players).toEqual([host.you, people[2]!.you]);
+    expect(host.snap).toEqual(before);
+  });
+  it('a player who left the room and comes back gets the seat again', () => {
+    const { net, host, a } = left();
+    a.say({ t: 'bye' });
+    host.say({ t: 'resume', id: host.room.kept[0]!.id });
+    const back = new Guest(net, 'Bo', { token: a.token });
+    expect(back.you).toBe(a.you);
+    expect(host.room.seats.slice(0, 2)).toEqual([host.you, a.you]);
+    expect(host.room.kept[0]!.players).toEqual(['P1', 'Bo']);
+    expect(JSON.stringify(host.got)).not.toContain(a.token);
+  });
+  it('survives a reload of the host, also through storage', () => {
+    const { net, a, before } = left();
+    const saved = readSavedRoom(JSON.parse(JSON.stringify(net.saved)));
+    expect(saved?.kept).toHaveLength(1);
+    const again = new Net(saved);
+    const h = new Guest(again, 'P1', { host: true });
+    const g = new Guest(again, 'P2', { token: a.token });
+    g.say({ t: 'resume', id: h.room.kept[0]!.id });
+    agree([h, g]);
+    expect(h.snap).toEqual(before);
+  });
+  it('a damaged kept game is dropped, the room is not', () => {
+    const { net } = left();
+    const saved = JSON.parse(JSON.stringify(net.saved)) as SavedRoom;
+    saved.kept[0]!.snap.tips = [1];
+    expect(readSavedRoom(saved)?.kept).toEqual([]);
+    expect(readSavedRoom({ ...saved, v: 4 })).toBeUndefined();
+    expect(readSavedRoom({ ...saved, kept: 'x' })?.kept).toEqual([]);
+  });
+  it('keeps six at most, the newest first', () => {
+    const { people, host } = left();
+    for (let i = 0; i < 7; i++) {
+      agree(people);
+      host.say({ t: 'aside' });
+    }
+    expect(host.room.kept).toHaveLength(6);
+    expect(new Set(host.room.kept.map((k) => k.id)).size).toBe(6);
+  });
+  it('only its players or the host throw it away, and a new game can be chosen instead', () => {
+    const { people, host, a } = left(3);
+    const { id } = host.room.kept[0]!;
+    people[2]!.say({ t: 'drop', id });
+    expect(host.room.kept).toHaveLength(1);
+    host.say({ t: 'resume', id });
+    a.say({ t: 'setup', setup: { aimHelp: 1 } });
+    expect(host.room.resuming).toBe(id);
+    a.say({ t: 'setup', setup: { game: '8-ball' } });
+    expect(host.room.resuming).toBeUndefined();
+    host.say({ t: 'resume', id });
+    a.say({ t: 'drop', id });
+    expect(host.room).toMatchObject({ kept: [] });
+    expect(host.room.resuming).toBeUndefined();
+  });
+  it('a question that was open is gone when the game goes on', () => {
+    const { people, host } = table(2, { game: '9-ball' });
+    agree(people);
+    play(people, 2);
+    host.say({ t: 'act', a: { k: 'ask', what: 'rerack' } });
+    expect(host.snap.vote).toBeDefined();
+    people[1]!.say({ t: 'aside' });
+    host.say({ t: 'resume', id: host.room.kept[0]!.id });
+    agree(people);
+    expect(host.snap.vote).toBeUndefined();
+  });
+  it('when a player drops out, the other can keep the game for later', () => {
+    const { net, people, host } = table(2, { game: '9-ball' });
+    agree(people);
+    const a = people[1]!;
+    a.drop();
+    host.say({ t: 'aside' });
+    expect(host.room.seats).toEqual([host.you, null, null, null]);
+    host.say({ t: 'resume', id: host.room.kept[0]!.id });
+    const back = new Guest(net, 'P2', { token: a.token });
+    agree([host, back]);
+    expect(host.room.players).toEqual([host.you, a.you]);
   });
 });

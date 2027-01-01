@@ -265,16 +265,19 @@ export interface LocalEvents {
   aim(seat: number, pose: AimPose): void;
 }
 
-/** A match on this computer. `bots` gives the level of the seats the computer plays. */
+/**
+ * A match on this computer, new or going on from where it was left. `bots` gives the level of
+ * the seats the computer plays.
+ */
 export function localMatch(
-  config: MatchConfig,
+  from: MatchConfig | Snapshot,
   names: string[],
   bots: (Level | undefined)[],
   seed: () => number,
   news: LocalEvents,
   brain: Brain,
-): { session: MatchSession; stop(): void } {
-  const core = MatchCore.start(config, seed());
+): { session: MatchSession; snapshot(): Snapshot; stop(): void } {
+  const core = 'match' in from ? MatchCore.resume(from) : MatchCore.start(from, seed());
   const act = (seat: number, a: Action): boolean => {
     if (!core.act(seat, a, seed())) return false;
     // The people sit together, so one "yes" speaks for all of them.
@@ -315,5 +318,5 @@ export function localMatch(
   session.names = names;
   session.mine = names.map((_, i) => i).filter((i) => !bots[i]);
   driver.update();
-  return { session, stop: () => driver.stop() };
+  return { session, snapshot: () => core.snapshot, stop: () => driver.stop() };
 }

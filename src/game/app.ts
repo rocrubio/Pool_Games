@@ -4,7 +4,7 @@ import { practiceFouls } from '../rules/practiceFouls';
 import { isDoubleHit, reportShot, touchingBalls } from '../rules/report';
 import { baulkLine } from '../rules/snookerSight';
 import { colourName } from '../rules/snooker';
-import type { RuleId } from '../rules/types';
+import type { Game, RuleId } from '../rules/types';
 import type { MatchState } from '../rules/match';
 import type { RackKind } from '../rules/racks';
 import { ActionRow } from '../ui/actions';
@@ -45,6 +45,7 @@ import type { Board } from '../render/textures';
 import { View } from '../render/view';
 import { AimGuide } from './aimGuide';
 import type { Action, Ask, Play, Snapshot } from './matchCore';
+import { leaveGame, takeKept } from './keptGames';
 import { localMatch, MatchSession } from './matchSession';
 import { PracticeSession } from './practice';
 import { AimSender, RemoteAim } from './remoteAim';
@@ -83,7 +84,8 @@ export class App {
   private stats: Stats = loadStats();
   private readonly practice = new PracticeSession('8-ball', newSeed());
   private match: MatchSession | undefined;
-  private stopBots: (() => void) | undefined;
+  /** The match on this computer, with what is needed to keep it. */
+  private local: { id: string; setup: SetupChoice; of: ReturnType<typeof localMatch> } | undefined;
   private setup: SetupChoice = loadSetup();
   /** The regular on each seat of the match on this computer. */
   private seated: (Level | undefined)[] = [];
@@ -154,6 +156,8 @@ export class App {
         news: (n) => this.inbox.push(n),
         forgetNews: () => (this.inbox = []),
         stopGame: () => this.stopGame(),
+        stepAway: () => this.stepAway(),
+        enterMatch: () => this.enterGame(),
         endMatch: () => this.endMatch(),
         leave: () => this.leave(),
         changed: () => {
@@ -188,7 +192,7 @@ export class App {
       (screen) => screen === 'hub' || screen === 'lobby',
     );
     this.table = this.makeTable();
-    ui.append(this.table, this.hub.tag, this.screens.el, this.chat.el);
+    ui.append(this.table, this.hub.tag, this.screens.el, this.chat.el, this.room.bar.el);
     this.listen();
     this.controls = this.makeControls();
 
@@ -263,20 +267,20 @@ export class App {
   }
 
   private makeDecisions(): Decisions {
-    const send = (f: (o: NonNullable<RoomClient['online']>) => void, alone?: () => void) => () => {
-      if (this.room.online) f(this.room.online);
-      else alone?.();
+    const either = (inRoom: () => void, alone: () => void) => () => {
+      if (this.room.online) inRoom();
+      else alone();
     };
     return new Decisions({
       choose: (id) => this.request({ k: 'choose', id }),
       nextFrame: () => this.request({ k: 'next' }),
       swap: (t) => this.act((m) => m.link.act({ k: 'swap' }, t)),
-      rematch: send(
-        (o) => o.send({ t: 'start' }),
+      rematch: either(
+        () => this.room.ready(true),
         () => this.startMatch(),
       ),
-      setup: send(
-        (o) => o.send({ t: 'lobby' }),
+      setup: either(
+        () => this.room.leaveTable(),
         () => this.pickAgain(),
       ),
       leave: () => this.leave(),
@@ -382,6 +386,8 @@ export class App {
       const place = inHub() ? this.view.placeAt(e.clientX, e.clientY) : undefined;
       if (place && place !== 'hub') this.go(place);
     });
+    // Closing the page is leaving the table too.
+    window.addEventListener('pagehide', () => this.keepLocal());
     window.addEventListener('keydown', (e) => {
       if (!inHub() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       const place = PLACES[Number(e.key) - 1];
@@ -423,6 +429,7 @@ export class App {
   /** Something in the room was chosen. */
   private go(place: Station): void {
     this.play('select');
+    if (this.room.visit(place)) return;
     switch (place) {
       case 'hub':
         return;
@@ -447,12 +454,13 @@ export class App {
     this.canvas.style.cursor = '';
     this.actions.toggle(false);
     this.dirty = true;
+    this.room.shown(screen);
     if (this.playing || !screen) return;
     const station: Station | undefined =
       screen === 'pick'
         ? this.setup.game
         : screen === 'lobby'
-          ? 'online'
+          ? this.room.station
           : screen === 'settings' || screen === 'help' || screen === 'rules' || screen === 'pause'
             ? undefined
             : screen;
@@ -489,9 +497,16 @@ export class App {
       rules: () => this.screens.showRules(this.game, undefined, 'pause'),
       rerack: free && m.state.frame.phase !== 'over' ? ask('rerack') : undefined,
       concede: free && !m.state.frame.gone?.includes(m.myTeam) ? ask('concede') : undefined,
+      aside: this.room.online && { text: this.asideText, do: () => this.room.leaveTable() },
       leave: () => this.leave(),
       leaveWarning: this.room.leaveWarning,
     });
+  }
+
+  private get asideText(): string {
+    const m = this.match;
+    if (!m?.mine.length) return 'Walk about the club';
+    return m.state.winner === undefined ? 'Leave the table, keep the game' : 'Leave the table';
   }
 
   private bookScreen(): HTMLElement {
@@ -528,16 +543,16 @@ export class App {
     this.enterGame();
   }
 
-  private startMatch(): void {
+  private startMatch(from?: Snapshot, id: string = crypto.randomUUID()): void {
     const c = this.setup;
+    this.putAway();
     this.editing = false;
     this.asking = undefined;
-    this.stopBots?.();
     this.inbox = [];
     this.remote.clear();
     this.seated = botsIn(c);
-    const { session, stop } = localMatch(
-      toConfig(c),
+    const of = localMatch(
+      from ?? toConfig(c),
       seatNames(c),
       this.seated,
       newSeed,
@@ -548,11 +563,33 @@ export class App {
       },
       workerBrain,
     );
-    this.match = session;
-    this.stopBots = stop;
+    this.local = { id, setup: c, of };
+    this.match = of.session;
     this.layTable();
     this.enterGame();
     this.announceOpening();
+  }
+
+  /** Goes on with the game of this kind that was left on this computer. */
+  resume(game: Game): void {
+    const kept = takeKept(game);
+    if (!kept) return;
+    saveSetup((this.setup = kept.setup));
+    this.startMatch(kept.snap, kept.id);
+  }
+
+  /** Stops the match on this computer and keeps it, unless it is over. */
+  private putAway(): void {
+    if (!this.local) return;
+    this.local.of.stop();
+    this.keepLocal();
+    this.local = undefined;
+  }
+
+  private keepLocal(): void {
+    if (!this.local) return;
+    const { id, setup, of } = this.local;
+    leaveGame({ id, setup, snap: of.snapshot(), when: Date.now() });
   }
 
   private enterGame(): void {
@@ -567,7 +604,7 @@ export class App {
 
   /** The regulars who play come to the table. */
   private placeOpponents(): void {
-    const levels = this.playing && this.match ? this.levels.filter((l) => l !== undefined) : [];
+    const levels = this.match ? this.levels.filter((l) => l !== undefined) : [];
     const key = levels.join();
     if (key === this.placed) return;
     this.placed = key;
@@ -598,13 +635,20 @@ export class App {
     this.placeOpponents();
   }
 
+  /** Walks away from a table where others play on: the balls keep rolling. */
+  private stepAway(): void {
+    this.view.rig.follow(false);
+    this.showGame(false);
+    this.messages.clear();
+  }
+
   private endMatch(): void {
-    this.stopBots?.();
-    this.stopBots = undefined;
+    this.putAway();
     this.asking = undefined;
     if (!this.match) return;
     this.match = undefined;
     this.seated = [];
+    this.placeOpponents();
     this.layTable();
   }
 
@@ -631,7 +675,7 @@ export class App {
       });
       this.room.seatPlayers();
       this.layTable();
-      this.chat.show(true);
+      if (!this.room.atTable) return;
       this.enterGame();
       this.announceOpening();
       return;
@@ -899,7 +943,8 @@ export class App {
   private start(m: Motion): void {
     this.player.start(m);
     this.guide.clear();
-    this.view.rig.follow(true);
+    // Someone who walks about only sees the balls roll.
+    if (this.playing) this.view.rig.follow(true);
     this.dirty = true;
   }
 

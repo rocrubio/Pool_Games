@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { concede, go, rackUp } from './club';
+import { concede, go } from './club';
 
 test.setTimeout(150_000);
 const LONG = { timeout: 40_000 };
@@ -77,6 +77,18 @@ async function shot(pages: Page[], power = 1): Promise<void> {
   await inStep(pages);
 }
 
+/** Everyone who has a seat presses "I'm ready". */
+async function allReady(pages: Page[]): Promise<void> {
+  for (const p of pages) await p.getByRole('button', { name: "I'm ready" }).click(LONG);
+}
+
+/** After a match somebody asks for another game, and the panel is open for everyone again. */
+async function another(who: Page, pages: Page[]): Promise<void> {
+  await who.getByRole('button', { name: 'Choose another game' }).click();
+  for (const p of pages) if (p !== who) await expect(p.locator('.lobby')).toBeVisible(LONG);
+  await who.getByRole('button', { name: /^Room / }).click();
+}
+
 const choose = (p: Page, name: string) => p.getByRole('radio', { name, exact: true }).check();
 
 test('two browsers play every game in step, by code and by link', async ({ browser }) => {
@@ -88,24 +100,26 @@ test('two browsers play every game in step, by code and by link', async ({ brows
   await choose(host, '9-ball');
   await choose(host, 'Line');
   await expect(guest.locator('.lobby')).toContainText('9-ball');
-  await rackUp(host);
+  await expect(guest.locator('#room-news')).toContainText('Ann would like');
+  await allReady(both);
   await inStep(both);
   // Two fouls each and a third by the first player: the frame is over.
   for (let i = 0; i < 5; i++) await shot(both);
   for (const p of both) await expect(p.locator('.choice')).toContainText(/takes the match\s*1–0/);
-  await host.getByRole('button', { name: 'Back to the lobby' }).click();
+  await another(guest, both);
 
   for (const game of ['8-ball', 'Snooker']) {
-    await choose(host, game);
-    if (game === 'Snooker') await choose(host, '6');
-    await rackUp(host);
+    await choose(guest, game);
+    if (game === 'Snooker') await choose(guest, '6');
+    await expect(host.locator('#room-news')).toContainText(`Bo would like ${game}`);
+    await allReady(both);
     await inStep(both);
     await shot(both, 18);
     await concede(guest);
     for (const p of both)
       await expect(p.locator('.choice')).toContainText(/(Ann takes|You take) the match/, LONG);
     await inStep(both);
-    await host.getByRole('button', { name: 'Back to the lobby' }).click();
+    await another(host, both);
   }
 
   await host.getByRole('button', { name: 'Close the room' }).click();
@@ -125,7 +139,7 @@ test('four people: 2v2, cutthroat with a watcher, and no fifth', async ({ browse
   await expect(fifth.locator('#online-message')).toContainText('at most 4 people', LONG);
   await fifth.context().close();
 
-  await rackUp(host);
+  await allReady(all);
   await inStep(all);
   await expect(host.locator('.team')).toHaveCount(2);
   await shot(all);
@@ -133,13 +147,15 @@ test('four people: 2v2, cutthroat with a watcher, and no fifth', async ({ browse
   await expect(all[1]!.locator('.choice')).toContainText('Waiting for Cy', LONG);
   await all[2]!.getByRole('button', { name: 'Yes, agree' }).click();
   await expect(all[3]!.locator('.choice')).toContainText('Bo & Di take the match', LONG);
-  await host.getByRole('button', { name: 'Back to the lobby' }).click();
+  await another(host, all);
 
   await choose(host, 'Cutthroat');
   await expect(host.getByRole('button', { name: 'Needs exactly 3 players' })).toBeDisabled();
-  await all[3]!.getByRole('button', { name: 'Watch' }).click();
+  await all[3]!.getByRole('button', { name: 'Change seat 4' }).click();
+  await all[3]!.getByRole('button', { name: 'Just watch' }).click();
   await expect(host.locator('#watchers')).toHaveText('Watching: Di');
-  await rackUp(host);
+  await allReady(all.slice(0, 3));
+  await all[3]!.locator('.lobby').getByRole('button', { name: 'Watch', exact: true }).click(LONG);
   await inStep(all);
   await expect(all[3]!.locator('.team')).toHaveCount(3);
   const before = await table(host);
@@ -157,7 +173,7 @@ test('chat, a guest reload and a host reload', async ({ browser }) => {
   await expect(guest.locator('#code')).toHaveText(code, LONG);
   const both = [host, guest];
   await choose(host, '9-ball');
-  await rackUp(host);
+  await allReady(both);
   await inStep(both);
   await shot(both);
 
@@ -182,5 +198,43 @@ test('chat, a guest reload and a host reload', async ({ browser }) => {
   await expect(host.locator('.choice')).toBeHidden(LONG);
   await inStep(both);
   expect(await table(guest)).toBe(state);
+  await shot(both);
+});
+
+test('leaving the table keeps the game and the room', async ({ browser }) => {
+  const { host, code } = await create(browser, 'Ann');
+  const guest = await join(browser, code, 'Bo');
+  await expect(guest.locator('#code')).toHaveText(code, LONG);
+  const both = [host, guest];
+  await choose(host, '9-ball');
+  await allReady(both);
+  await inStep(both);
+  await shot(both, 3);
+  const state = await table(host);
+
+  await guest.keyboard.press('Escape');
+  await guest.getByRole('button', { name: 'Leave the table, keep the game' }).click();
+  await expect(host.locator('#room-news')).toContainText('Bo left the table', LONG);
+  // Whoever left walks about and can answer from there.
+  const bar = guest.locator('.room-bar');
+  await expect(bar).toContainText(code);
+  await choose(host, '8-ball');
+  await host.getByRole('button', { name: "I'm ready" }).click();
+  await expect(bar).toContainText('Ann would like 8-ball');
+  await bar.getByRole('button', { name: "I'm ready" }).click();
+  await inStep(both);
+  expect(await table(host)).not.toBe(state);
+
+  await host.keyboard.press('Escape');
+  await host.getByRole('button', { name: 'Leave the table, keep the game' }).click();
+  await expect(guest.locator('.kept li')).toHaveCount(2, LONG);
+  await guest
+    .locator('.kept li', { hasText: '9-ball' })
+    .getByRole('button', { name: 'Go on with it' })
+    .click();
+  await guest.getByRole('button', { name: "I'm ready" }).click();
+  await host.locator('.room-bar').getByRole('button', { name: "I'm ready" }).click(LONG);
+  await inStep(both);
+  expect(await table(host)).toBe(state);
   await shot(both);
 });

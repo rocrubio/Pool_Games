@@ -8,6 +8,8 @@ export interface PauseActions {
   /** Missing when it is not possible now. */
   rerack?: (() => void) | undefined;
   concede?: (() => void) | undefined;
+  /** In a room: leaves the table, not the room. */
+  aside?: { text: string; do(): void } | undefined;
   leave(): void;
   /** Asked before leaving, when that has consequences for others. */
   leaveWarning?: string | undefined;
@@ -24,6 +26,7 @@ export function pausePanel(on: PauseActions): HTMLElement {
     h('button', { click: on.rules }, 'Rules'),
     ...(on.rerack ? [h('button', { click: on.rerack }, 'Re-rack')] : []),
     ...(on.concede ? [h('button', { click: on.concede }, 'Concede')] : []),
+    ...(on.aside ? [h('button', { click: on.aside.do }, on.aside.text)] : []),
     on.leaveWarning
       ? sure('Leave the room', on.leaveWarning, on.leave)
       : h('button', { click: on.leave }, 'Leave the table'),

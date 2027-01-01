@@ -1,7 +1,10 @@
 import type { Level } from '../bots/level';
 import { Online } from '../net/online';
 import type { LinkState } from '../net/peer';
-import type { RoomSetup, RoomView } from '../net/protocol';
+import type { AvatarLook } from '../characters/look';
+import type { Place, RoomSetup, RoomView } from '../net/protocol';
+import type { Station } from '../render/station';
+import type { Game } from '../rules/types';
 import {
   holdHost,
   isCode,
@@ -14,11 +17,15 @@ import {
 import type { ChatBox } from '../ui/chat';
 import type { RoomContext } from '../ui/decisions';
 import { lobbyPanel, onlinePanel, type OnlineState } from '../ui/lobby';
-import type { Screens } from '../ui/screens';
+import { waitingFor } from '../ui/roomWords';
+import { RoomBar } from '../ui/roomBar';
+import type { Screen, Screens } from '../ui/screens';
+import type { DrinkId } from './drinks';
 import type { Play, Snapshot } from './matchCore';
 import type { MatchSession } from './matchSession';
 import type { RemoteAim } from './remoteAim';
 import type { Settings } from './settings';
+import { loadYou } from './you';
 
 const LINK_TEXT = {
   'not-found': 'No room with that code is open. Check the code, or ask the host to open it again.',
@@ -36,17 +43,50 @@ export interface RoomPort {
   forgetNews(): void;
   /** Goes back to the club without leaving the room. */
   stopGame(): void;
+  /** Leaves the table while the others play on. */
+  stepAway(): void;
+  /** Steps up to the table where the match is. */
+  enterMatch(): void;
   endMatch(): void;
   leave(): void;
   /** Settings of the room or who sits where changed. */
   changed(): void;
 }
 
+/** Somebody else in the room, as the club shows them. */
+export interface Other {
+  id: string;
+  name: string;
+  look: AvatarLook;
+  drink: DrinkId | undefined;
+  place: Place;
+}
+
+/** Where people are until they take their first step: in a row by the door. */
+const arrival = (i: number): Place => ({ x: -3 + 0.7 * i, z: 6.9, turn: 2.7, gait: 0 });
+
+const isGame = (place: Station): place is Game =>
+  place === '8-ball' || place === '9-ball' || place === 'snooker' || place === 'cutthroat';
+
 /** Our place in an online room, from typing the code to leaving. */
 export class RoomClient {
   online: Online | undefined;
   /** Terms for a room opened from a game table. */
   wanted: Partial<RoomSetup> = {};
+  /** The room and the last news, at the top of the picture while walking about. */
+  readonly bar = new RoomBar({
+    open: () => this.openPanel('online'),
+    ready: (yes) => this.ready(yes),
+    watch: () => this.watch(),
+  });
+  /** Where the camera goes when the panel opens; undefined leaves it where it is. */
+  station: Station | undefined = 'online';
+  private readonly places = new Map<string, Place>();
+  /** Looks on at the table instead of walking about. */
+  private watching = false;
+  /** We asked to leave the table, so we do not need the panel afterwards. */
+  private leaving = false;
+  private drawn = '';
   private link: LinkState = { s: 'connecting' };
   private choosing: number | undefined;
   private joining: OnlineState = {
@@ -85,6 +125,89 @@ export class RoomClient {
     return this.online.isHost ? 'Really? This closes it for everyone' : 'Really leave?';
   }
 
+  // --- what the club needs ----------------------------------------------------------------
+
+  /** Everyone else who is here now, for the club to draw. Empty without a room. */
+  others(): Other[] {
+    const people = this.room?.people ?? [];
+    return people.flatMap(({ id, name, look, drink, bot, connected }, i) =>
+      bot || !connected || id === this.online!.you
+        ? []
+        : [{ id, name, look, drink, place: this.places.get(id) ?? arrival(i) }],
+    );
+  }
+
+  /** Tells the others where we stand. Call it in every frame: it sends only what is needed. */
+  move(place: Place): void {
+    this.online?.move(place);
+  }
+
+  /** What we hold in our hand; undefined once the glass is empty. */
+  setDrink(id: DrinkId | undefined): void {
+    this.online?.setDrink(id);
+  }
+
+  setLook(look: AvatarLook): void {
+    this.online?.setLook(look);
+  }
+
+  /** Suggests a game to everyone. Nothing happens during a match or if it is the one on offer. */
+  propose(game: Game): void {
+    const { room } = this;
+    if (room && !room.players && room.setup.game !== game) {
+      this.online!.send({ t: 'setup', setup: { game } });
+    }
+  }
+
+  /** Something in the club was chosen. True if the room deals with it. */
+  visit(place: Station): boolean {
+    if (!this.room || (place !== 'online' && !isGame(place))) return false;
+    if (isGame(place)) this.propose(place);
+    this.openPanel(place);
+    return true;
+  }
+
+  /** At the table of the match, as a player or to look on. */
+  get atTable(): boolean {
+    return !!this.room?.players && (this.online!.seat >= 0 || this.watching);
+  }
+
+  watch(): void {
+    if (!this.room?.players || !this.port.match()) return;
+    this.watching = true;
+    this.port.enterMatch();
+  }
+
+  /** A player puts the match aside for everyone; who only looks on just walks away. */
+  leaveTable(): void {
+    if (this.online?.seat === -1 && this.watching) {
+      this.watching = false;
+      this.port.stepAway();
+      this.screens().show('hub');
+      return;
+    }
+    this.leaving = true;
+    this.online?.send({ t: 'aside' });
+  }
+
+  ready(yes: boolean): void {
+    const { rev } = this.room ?? {};
+    if (rev !== undefined) this.online!.send({ t: 'ready', yes, rev });
+  }
+
+  /** The app says which screen is up, so that chat and news fit around it. */
+  shown(screen: Screen | undefined): void {
+    this.bar.el.hidden = !this.room || screen !== 'hub';
+    if (this.room) this.chat.show(true, screen === 'lobby');
+  }
+
+  private openPanel(station: Station | undefined): void {
+    this.station = station;
+    this.screens().show('lobby', 'hub');
+  }
+
+  // --- screens ------------------------------------------------------------------------------
+
   /** Follows a room link in the address bar. */
   readLink(): void {
     const code = readCode(location.hash);
@@ -116,15 +239,7 @@ export class RoomClient {
   lobbyScreen(): HTMLElement {
     const { online } = this;
     if (!online?.room) return this.joinScreen();
-    const status =
-      this.link.s === 'open'
-        ? ''
-        : this.link.s === 'failed'
-          ? LINK_TEXT[this.link.why]
-          : online.isHost
-            ? 'Opening the room. Friends can join in a moment…'
-            : 'Waiting for the host to come back…';
-    return lobbyPanel(online.room, online.you, status, this.choosing, {
+    return lobbyPanel(online.room, online.you, this.status, this.choosing, {
       setup: (setup) => online.send({ t: 'setup', setup }),
       addBot: (seat, level) => online.send({ t: 'bot', seat, level }),
       sit: (seat, person) => online.send({ t: 'seat', seat, ...(person ? { person } : {}) }),
@@ -132,11 +247,24 @@ export class RoomClient {
         this.choosing = seat;
         this.screens().redraw('lobby');
       },
-      start: () => online.send({ t: 'start' }),
+      ready: (yes) => this.ready(yes),
+      resume: (id) => online.send({ t: 'resume', id }),
+      drop: (id) => online.send({ t: 'drop', id }),
+      watch: () => this.watch(),
       rules: () => this.screens().showRules(online.room!.setup.game, undefined, 'lobby'),
       settings: () => this.screens().show('settings', 'lobby'),
+      close: () => this.screens().dismiss(),
       leave: () => this.port.leave(),
     });
+  }
+
+  /** What is wrong with the connection, if anything. */
+  private get status(): string {
+    if (this.link.s === 'open') return '';
+    if (this.link.s === 'failed') return LINK_TEXT[this.link.why];
+    return this.online?.isHost
+      ? 'Opening the room. Friends can join in a moment…'
+      : 'Waiting for the host to come back…';
   }
 
   leave(): void {
@@ -169,6 +297,7 @@ export class RoomClient {
       snap: (snap: Snapshot) => this.port.news({ snap }),
       play: (play: Play) => this.port.news({ play }),
       aim: this.remote.set.bind(this.remote),
+      walk: (id: string, place: Place) => void this.places.set(id, place),
       chat: (from: string, text: string) => this.chat.add(from, text),
       react: (from: string, n: number) => this.chat.react(from, n),
       link: (s: LinkState) => this.onLink(s),
@@ -177,28 +306,55 @@ export class RoomClient {
     this.port.endMatch();
     const { aimHelp, cloth } = this.port.settings();
     this.online = hosting
-      ? Online.host(name, events, own ? saved : undefined, { aimHelp, cloth, ...this.wanted })
-      : Online.join(code!, name, events);
+      ? Online.host(name, loadYou(), events, own ? saved : undefined, {
+          aimHelp,
+          cloth,
+          ...this.wanted,
+        })
+      : Online.join(code!, name, loadYou(), events);
   }
 
   private onRoom(r: RoomView): void {
-    const screens = this.screens();
-    if (this.joining.busy) {
+    const arrived = this.joining.busy;
+    if (arrived) {
       this.joining = { ...this.joining, busy: false, message: '' };
       history.replaceState(null, '', `#room=${r.code}`);
     }
-    if (r.players) this.seatPlayers();
-    else {
-      if (this.port.match() || this.port.inGame()) {
-        this.port.stopGame();
-        this.port.endMatch();
-      }
-      this.port.forgetNews();
-      if (screens.screen === 'lobby') screens.redraw('lobby');
-      else if (!screens.inside('lobby')) screens.show('lobby');
-      this.chat.show(true, true);
-    }
+    const seated = this.online!.seat >= 0;
+    if (r.players) {
+      this.seatPlayers();
+      if (this.port.match() && this.atTable && !this.port.inGame()) this.port.enterMatch();
+    } else this.matchIsOver();
+    // The panel is shown once; after that it is there for whoever wants it.
+    if (arrived && !seated) this.openPanel('online');
+    this.leaving = false;
+    this.redraw();
     this.port.changed();
+  }
+
+  /** There is no match, or no longer: whoever was at the table is back in the club. */
+  private matchIsOver(): void {
+    this.watching = false;
+    const wasThere = this.port.inGame();
+    if (wasThere) this.port.stopGame();
+    if (this.port.match()) this.port.endMatch();
+    this.port.forgetNews();
+    if (!wasThere) return;
+    if (this.leaving) this.screens().show('hub');
+    else this.openPanel(undefined);
+  }
+
+  /** Draws the panel and the bar again, but not for every sip somebody takes. */
+  private redraw(): void {
+    const { online, room } = this;
+    if (!online || !room) return;
+    const people = room.people.map((p) => ({ ...p, drink: undefined }));
+    const now = JSON.stringify([{ ...room, people }, this.status]);
+    if (now === this.drawn) return;
+    this.drawn = now;
+    this.bar.update(room, online.you, this.status);
+    this.shown(this.screens().screen);
+    this.screens().redraw('lobby');
   }
 
   private onLink(s: LinkState): void {
@@ -206,7 +362,7 @@ export class RoomClient {
     // A guest whose first attempts failed is not in the room at all.
     if (s.s === 'failed' && !this.online?.isHost) return this.ended(LINK_TEXT[s.why]);
     this.seatPlayers();
-    this.screens().redraw('lobby');
+    this.redraw();
     this.port.changed();
   }
 
@@ -227,6 +383,10 @@ export class RoomClient {
     releaseHost();
     this.link = { s: 'connecting' };
     this.remote.clear();
+    this.places.clear();
+    this.watching = this.leaving = false;
+    this.drawn = '';
+    this.bar.el.hidden = true;
     this.chat.show(false);
     this.port.endMatch();
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -254,6 +414,11 @@ export class RoomClient {
     const seat = players.findIndex((id) => !people.find((p) => p.id === id)?.connected);
     return {
       isHost: online.isHost,
+      agreed: room.ready.includes(online.you),
+      keen: people
+        .filter((p) => p.id !== online.you && room.ready.includes(p.id))
+        .map((p) => p.name),
+      waiting: waitingFor(room, online.you),
       hostLost: !online.isHost && this.link.s !== 'open',
       watching: online.seat < 0,
       bots: players.flatMap((id, i) => {
