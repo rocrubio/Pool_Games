@@ -10,7 +10,7 @@ import type { MatchIo, RoomMatch } from './roomMatch';
 import { foosSeat, type FoosSnap } from './side';
 
 /** Milliseconds between two pictures of the table sent to the guests. */
-const SEND_EVERY = 33;
+const SEND_EVERY = 30;
 /** Longest wait between two ticks before the page counts as hung: play pauses. */
 export const HUNG = 700;
 /** Seconds of play between two looks of the regulars. */
