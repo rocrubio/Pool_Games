@@ -4,23 +4,36 @@ import {
   Group,
   Vector3,
   type Mesh,
+  type PerspectiveCamera,
   type Points,
   type ShaderMaterial,
   type Texture,
 } from 'three';
 import { LEVELS } from '../../bots/level';
 import type { Quality } from '../../game/settings';
+import type { OnFoot } from '../cameras';
 import type { Station } from '../station';
 import { makeDust, makeHalos, makeWindows, tubeMaterial } from './air';
 import { addBanquette, addBar } from './bar';
 import { Batch, type Look } from './batch';
 import { addCat, addTail } from './cat';
 import { addDecor } from './decor';
+import { Guests } from './guests';
 import { addJukebox } from './jukebox';
+import { Keeper } from './keeper';
 import { addLamps, makeBeams } from './lamps';
+import { Me } from './me';
+import { Mirror } from './mirror';
 import { addNeon } from './neon';
-import { paintBoards, paintBricks, paintGrain, paintPlaster, type Slices } from './paint';
-import { People } from './people';
+import {
+  paintBoards,
+  paintBricks,
+  paintGrain,
+  paintPlaster,
+  paintTiles,
+  type Slices,
+} from './paint';
+import { FACE_TO_FACE, People, TOO_CLOSE } from './people';
 import { addPhone } from './phone';
 import { BANQUETTES, BLOCKS, FLOOR_Y, ROOM, SLOTS, slotFor, TABLES, type Slot } from './plan';
 import { paintChalkboard, paintPrints, paintRunner } from './prints';
@@ -31,16 +44,39 @@ import { setSimple, shared, surface } from './surface';
 /** Above this the camera looks down through the ceiling and the lamps. */
 const OVERHEAD = 1.75;
 const LAMPS_OFF = 0.98;
+/** Friends round the table must not hide the shot. */
+const IN_THE_WAY = 1.5;
+/** How sharp the mirror is, and every how many pictures it looks again. */
+const GLASS = {
+  low: { width: 192, every: 4 },
+  medium: { width: 384, every: 2 },
+  high: { width: 640, every: 1 },
+};
 
 const FAN = { x: -2.2, y: FLOOR_Y + ROOM.height - 0.72, z: 1.6 };
 const CAT = { x: ROOM.east - 0.4, y: FLOOR_Y + 0.463, z: 4.95 };
 
 const LAST: Record<string, number> = { wall: 2, floor: 2.1, overhead: 2.2 };
 
+/** What the club needs to know of each picture. The ball is in world space. */
+interface Scene {
+  camera: PerspectiveCamera;
+  ball: Vector3;
+  calm: boolean;
+  /** Where the camera is; undefined at the table. */
+  place: Station | undefined;
+  /** Somebody walking about, if that is how the room is seen. */
+  foot: (OnFoot & { ahead: number }) | undefined;
+}
+
 /** The whole basement, except the table in use. */
 export class Club {
   readonly group = new Group();
   readonly people = new People();
+  readonly guests = new Guests();
+  readonly keeper = new Keeper();
+  readonly me = new Me();
+  readonly mirror = new Mirror();
   private readonly overhead = new Group();
   private readonly lamps = {} as Record<Slot, Group>;
   private readonly stills = {} as Record<Slot, Group>;
@@ -56,7 +92,8 @@ export class Club {
   private quality: Quality = 'medium';
 
   constructor() {
-    this.group.add(this.overhead, this.board, this.beams, this.people.group);
+    this.group.add(this.overhead, this.board, this.beams, this.mirror.mesh);
+    this.group.add(this.people.group, this.guests.group, this.keeper.group, this.me.group);
     for (const s of SLOTS) {
       this.lamps[s] = new Group();
       this.stills[s] = new Group();
@@ -117,6 +154,7 @@ export class Club {
         tubes: tubeMaterial(),
         chalk: surface({ map: paintChalkboard() }),
         rug: surface({ map: paintRunner() }),
+        tiles: surface({ map: paintTiles(), shine: true }),
       },
       (m, key) => {
         m.name = key;
@@ -149,6 +187,8 @@ export class Club {
 
   /** The regulars come in once the room is shown: each takes a moment to make. */
   *invite(): Slices<void> {
+    this.keeper.enter();
+    yield;
     for (const l of LEVELS) {
       this.people.add(l);
       yield;
@@ -267,11 +307,15 @@ export class Club {
     this.quality = q;
     setSimple(q === 'low');
     this.beams.visible = q === 'high';
+    this.mirror.setQuality(GLASS[q].width, GLASS[q].every);
     if (this.dust) this.dust.visible = q !== 'low';
   }
 
   /** `eye` in room coordinates. */
-  update(t: number, dt: number, eye: Vector3, ball: Vector3, calm: boolean): void {
+  update(t: number, dt: number, seen: Scene): void {
+    const { camera, ball, calm, place, foot } = seen;
+    const shift = this.group.position;
+    const eye = camera.position.clone().sub(shift);
     shared.uTime.value = calm ? 0 : t;
     this.glow += (this.wanted - this.glow) * (1 - Math.exp(-9 * dt));
     shared.uHintGlow.value = this.glow;
@@ -291,6 +335,10 @@ export class Club {
         this.tail.rotation.y = 0.16 * flick * Math.sin(t * 7);
       }
     }
-    this.people.update(t, dt, eye, ball);
+    const hide = foot ? FACE_TO_FACE : TOO_CLOSE;
+    this.people.update(t, dt, eye, camera.position, ball, hide);
+    this.guests.update(t, dt, eye, camera, ball, foot ? FACE_TO_FACE : IN_THE_WAY);
+    this.keeper.update(t, dt, camera.position, place === 'bar');
+    this.me.update(t, dt, camera, shift, foot, calm, place === 'bar');
   }
 }

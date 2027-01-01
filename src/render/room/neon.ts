@@ -1,8 +1,8 @@
 import { CatmullRomCurve3, Color, TubeGeometry, Vector3 } from 'three';
 import type { Batch } from './batch';
 import { canvas, toTexture } from './paint';
-import { NEON_Y, RING_Y } from './light';
-import { CHALKBOARD, FLOOR_Y, ROOM } from './plan';
+import { NAME_Y, NAME_Z, RING_Y } from './light';
+import { BAR, FLOOR_Y, ROOM } from './plan';
 
 type P = readonly [number, number];
 /** One bent piece of glass; `closed` joins its ends. */
@@ -24,20 +24,18 @@ const SCRIPT: Record<string, Glyph> = {
     strokes: [
       {
         points: [
-          [0.62, 1.34],
-          [0.38, 1.6],
-          [0.6, 1.95],
-          [0.98, 1.88],
-          [1.0, 1.45],
-          [0.78, 0.8],
-          [0.52, 0.2],
-          [0.24, 0.02],
-          [0.08, 0.16],
-          [0.24, 0.32],
-          [0.6, 0.14],
-          [1.0, -0.04],
-          [1.42, 0.08],
-          [1.62, 0.34],
+          [1.02, 1.62],
+          [0.9, 1.94],
+          [0.66, 1.84],
+          [0.62, 1.3],
+          [0.54, 0.6],
+          [0.34, 0.08],
+          [0.08, 0.06],
+          [0.16, 0.27],
+          [0.55, 0.1],
+          [0.95, -0.03],
+          [1.36, 0.08],
+          [1.58, 0.34],
         ],
       },
     ],
@@ -354,99 +352,143 @@ interface Sign {
   tube: number;
 }
 
+/** Over the menu, past the last shelf. */
+const BAR_END = BAR.x + BAR.width / 2 + 0.42;
+
 const RED = '#ff2f22';
 const AMBER = '#ffa02e';
 const TEAL = '#22e0d2';
-const EAST = ROOM.east - 0.07;
+const ROSE = '#ff5a7a';
+
+/** Three shallow waves along the lower edge of an umbrella. */
+const scallops = (): P[] =>
+  [-1, 0, 1].flatMap((k) =>
+    arc(k * 0.227, 0, 0.113, Math.PI, 0, 6).map(([x, y]) => [x, y * 0.5] as const),
+  );
+const drop = (x: number, y: number): Stroke => ({
+  points: [
+    [x, y + 0.075],
+    [x - 0.012, y],
+    [x - 0.022, y - 0.075],
+  ],
+});
+const UMBRELLA = {
+  at: [ROOM.east - 0.07, RING_Y - 0.06, 1.5] as const,
+  turn: -Math.PI / 2,
+  tube: 0.0105,
+};
+const COUPE = {
+  at: [BAR_END, FLOOR_Y + 2.34, ROOM.north + 0.07] as const,
+  turn: 0,
+  tube: 0.0085,
+};
 
 /** The signs, in the units of the room. */
 const SIGNS: readonly Sign[] = [
   {
     strokes: write('Last Frame', SCRIPT, 0.225, 0.05),
     colour: RED,
-    at: [EAST, NEON_Y - 0.12, 4.86],
-    turn: -Math.PI / 2,
+    at: [ROOM.west + 0.07, NAME_Y, NAME_Z],
+    turn: Math.PI / 2,
     tube: 0.0105,
   },
-  // The house mark: a cue ball with its tail.
+  // An umbrella in the rain: what it does outside all night.
   {
-    strokes: [
-      { closed: true, points: arc(1.02, -0.27, 0.075) },
-      {
-        points: [
-          [0.9, -0.22],
-          [0.5, -0.2],
-          [0.05, -0.245],
-          [-0.5, -0.2],
-        ],
-      },
-      {
-        points: [
-          [0.89, -0.275],
-          [0.55, -0.265],
-          [0.2, -0.3],
-          [-0.12, -0.275],
-        ],
-      },
-      {
-        points: [
-          [0.905, -0.325],
-          [0.68, -0.325],
-          [0.45, -0.35],
-        ],
-      },
-    ],
-    colour: '#ffd9a0',
-    at: [EAST, NEON_Y - 0.1, 4.86],
-    turn: -Math.PI / 2,
-    tube: 0.008,
-  },
-  {
-    strokes: [{ closed: true, points: arc(0, 0, 0.36, 0, Math.PI * 2, 28) }],
+    ...UMBRELLA,
     colour: AMBER,
-    at: [EAST, RING_Y, 1.5],
-    turn: -Math.PI / 2,
-    tube: 0.0105,
-  },
-  {
     strokes: [
+      { points: arc(0, 0, 0.34, 0, Math.PI, 14) },
+      { points: scallops() },
       {
-        closed: true,
         points: [
-          [0, 0.012],
-          [0.082, 0.085],
-          [0.07, 0.17],
-          [0, 0.205],
-          [-0.07, 0.17],
-          [-0.082, 0.085],
-          [0, 0.012],
-          [0.105, -0.075],
-          [0.09, -0.18],
-          [0, -0.215],
-          [-0.09, -0.18],
-          [-0.105, -0.075],
+          [0, 0.34],
+          [0, 0.42],
         ],
       },
     ],
-    colour: RED,
-    at: [EAST, RING_Y, 1.5],
-    turn: -Math.PI / 2,
-    tube: 0.0105,
   },
   {
+    ...UMBRELLA,
+    colour: '#ffd9a0',
     strokes: [
-      ...write('OPEN LATE', PRINT, 0.165),
+      {
+        points: [
+          [0, 0.03],
+          [0, -0.15],
+          [0, -0.3],
+          [0.035, -0.36],
+          [0.09, -0.35],
+          [0.105, -0.29],
+        ],
+      },
+    ],
+  },
+  {
+    ...UMBRELLA,
+    colour: TEAL,
+    strokes: [
+      drop(-0.46, 0.2),
+      drop(-0.36, -0.14),
+      drop(-0.17, -0.27),
+      drop(0.27, -0.2),
+      drop(0.45, 0.02),
+      drop(0.42, 0.34),
+      drop(-0.33, 0.43),
+    ],
+  },
+  // A coupe at the end of the bar.
+  {
+    ...COUPE,
+    colour: TEAL,
+    strokes: [
+      {
+        points: [
+          [-0.2, 0.2],
+          [-0.17, 0.09],
+          [-0.07, 0.02],
+          [0, 0.005],
+          [0.07, 0.02],
+          [0.17, 0.09],
+          [0.2, 0.2],
+        ],
+      },
       {
         sharp: true,
         points: [
-          [-0.62, -0.075],
-          [0.6, -0.075],
+          [0, 0],
+          [0, -0.2],
+        ],
+      },
+      {
+        sharp: true,
+        points: [
+          [-0.11, -0.205],
+          [0.11, -0.205],
         ],
       },
     ],
+  },
+  {
+    ...COUPE,
+    colour: ROSE,
+    strokes: [
+      {
+        points: [
+          [-0.16, 0.135],
+          [-0.05, 0.15],
+          [0.05, 0.125],
+          [0.16, 0.14],
+        ],
+      },
+      { closed: true, points: arc(0.06, 0.25, 0.032, 0, Math.PI * 2, 8) },
+      { closed: true, points: arc(-0.05, 0.31, 0.022, 0, Math.PI * 2, 8) },
+    ],
+  },
+  {
+    strokes: write('OPEN LATE', PRINT, 0.165),
     colour: TEAL,
-    at: [CHALKBOARD.x, FLOOR_Y + 2.56, ROOM.north + 0.07],
-    turn: 0,
+    at: [-3, FLOOR_Y + 2.42, ROOM.south - 0.07],
+    turn: Math.PI,
     tube: 0.0085,
   },
 ];
@@ -467,9 +509,10 @@ export function addNeon(b: Batch): { halo: ReturnType<typeof toTexture> } {
   g.globalCompositeOperation = 'lighter';
   // Which part of the sheet each group of signs uses: top, height, metres across.
   const sheet = [
-    { signs: [SIGNS[0]!, SIGNS[1]!], y: 0, h: 384, w: 3.2, left: 0, px: 1024, up: 0.16 },
-    { signs: [SIGNS[2]!, SIGNS[3]!], y: 384, h: 384, w: 1.35, left: 0, px: 384, up: 0 },
-    { signs: [SIGNS[4]!], y: 384, h: 384, w: 1.95, left: 400, px: 624, up: 0.06 },
+    { signs: SIGNS.slice(0, 1), y: 0, h: 384, w: 3.2, left: 0, px: 1024, up: 0.2 },
+    { signs: SIGNS.slice(1, 4), y: 384, h: 384, w: 1.45, left: 0, px: 384, up: 0.03 },
+    { signs: SIGNS.slice(4, 6), y: 384, h: 384, w: 0.85, left: 386, px: 254, up: 0.05 },
+    { signs: SIGNS.slice(6), y: 384, h: 384, w: 1.95, left: 642, px: 382, up: 0.08 },
   ];
   for (const { signs, y, h, w, left, px, up } of sheet) {
     const k = px / w;

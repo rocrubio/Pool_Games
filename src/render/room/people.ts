@@ -2,10 +2,13 @@ import { Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, Vector
 import { LEVELS, type Level } from '../../bots/level';
 import { makeFigure, type Figure } from '../../characters/figures';
 import { contactTexture } from '../textures';
-import { besideTable, FLOOR_Y, HOMES, type Slot, type Stand } from './plan';
+import { besideTable, FLOOR_Y, HOMES, type Round, type Slot, type Stand } from './plan';
 
-/** Closer to the camera than this, somebody would fill the picture. */
-const TOO_CLOSE = 0.8;
+/** Closer to the camera than this, somebody would fill the picture. On foot people may be near. */
+export const TOO_CLOSE = 0.8;
+export const FACE_TO_FACE = 0.42;
+/** Within this distance they notice you. */
+const HELLO = 2.3;
 
 /** The regulars: who stands where, and where they look. */
 export class People {
@@ -64,14 +67,28 @@ export class People {
     this.shades.instanceMatrix.needsUpdate = true;
   }
 
-  /** `camera` in room coordinates, `ball` in the world. */
-  update(t: number, dt: number, camera: Vector3, ball: { x: number; y: number; z: number }): void {
+  /** What is in the way of somebody walking. */
+  get solids(): Round[] {
+    return [...this.figures.keys()].map((l) => ({ ...this.where.get(l)!, r: 0.24 }));
+  }
+
+  /** `camera` in room coordinates, `eye` and `ball` in the world. */
+  update(
+    t: number,
+    dt: number,
+    camera: Vector3,
+    eye: Vector3,
+    ball: { x: number; y: number; z: number },
+    hide: number,
+  ): void {
     this.playing.forEach((l, i) => this.settle(l, i, camera));
     for (const [level, f] of this.figures) {
       const { x, z } = this.where.get(level)!;
-      f.group.visible = Math.hypot(camera.x - x, camera.z - z) > TOO_CLOSE;
+      const gap = Math.hypot(camera.x - x, camera.z - z);
+      f.group.visible = gap > hide;
       if (!f.group.visible) continue;
-      f.lookAt(this.playing.includes(level) ? ball : undefined);
+      const met = hide < TOO_CLOSE && gap < HELLO;
+      f.lookAt(this.playing.includes(level) ? ball : met ? eye : undefined);
       f.update(t, dt);
     }
   }

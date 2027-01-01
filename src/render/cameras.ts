@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { clamp } from '../physics/dmath';
 import type { Table } from '../physics/table';
-import { bend, EYE, keepClear, type Pose } from './room/plan';
+import { bend, EYE, keepClear, sight, type Pose } from './room/plan';
 import { v3 } from './space';
 
 export type ViewMode = 'aim' | 'top' | 'free';
@@ -28,6 +28,18 @@ interface Move {
   via: Vector3 | undefined;
 }
 
+/** Somebody on foot: where they are, where they look, and metres walked so far. */
+export interface OnFoot {
+  x: number;
+  z: number;
+  turn: number;
+  pitch: number;
+  walked: number;
+  readonly speed: number;
+}
+/** Rise and fall of the head at a step, and the length of two steps. */
+const BOB = { up: 0.011, side: 0.006, steps: 1.36 };
+
 const blank = (): Shot => ({ at: new Vector3(-0.8, 0.4, 2.8), look: new Vector3(), fov: 46 });
 const ease = (t: number): number => t * t * t * (t * (6 * t - 15) + 10);
 const copy = (s: Shot): Shot => ({ at: s.at.clone(), look: s.look.clone(), fov: s.fov });
@@ -47,6 +59,7 @@ export class CameraRig {
   private freeDistance = 3.2;
   private following = false;
   private station: Pose | undefined;
+  private foot: OnFoot | undefined;
   private long = false;
   private readonly room = new Vector3();
   private readonly now = blank();
@@ -105,7 +118,22 @@ export class CameraRig {
 
   /** Goes to a place in the room (in room coordinates), or to the table to play. */
   visit(pose: Pose | undefined): void {
+    this.go(pose, undefined);
+  }
+
+  /** Sees with the eyes of somebody who walks about, until the next visit. */
+  walk(foot: OnFoot): void {
+    this.go(undefined, foot);
+  }
+
+  /** Still on the way to where it was sent. */
+  get gliding(): boolean {
+    return this.move !== undefined;
+  }
+
+  private go(pose: Pose | undefined, foot: OnFoot | undefined): void {
     this.station = pose;
+    this.foot = foot;
     // Marks the next move as a new one even if it starts and ends at the same kind of place.
     this.key = '';
     this.long = true;
@@ -132,10 +160,17 @@ export class CameraRig {
     const up =
       this.following &&
       (this.key === 'stand' || Math.hypot(cue.x - start.x, cue.y - start.y) > 0.003);
-    const key = this.station ? 'station' : this.mode === 'aim' && up ? 'stand' : this.mode;
+    const key = this.foot
+      ? 'walk'
+      : this.station
+        ? 'station'
+        : this.mode === 'aim' && up
+          ? 'stand'
+          : this.mode;
     const target = blank();
     const fresh = key !== this.key;
     if (key === 'station') this.atStation(target, dt);
+    else if (key === 'walk') this.onFoot(target, this.foot!);
     else if (key === 'top') this.above(target);
     else if (key === 'free') {
       this.sphere(target.at, target.look, this.freeYaw, this.freePitch, this.freeDistance);
@@ -149,7 +184,10 @@ export class CameraRig {
     }
 
     if (fresh) this.begin(key, target);
-    const k = this.reducedMotion || fresh ? 1 : 1 - Math.exp(-(key === 'aim' ? 20 : 9) * dt);
+    const k =
+      this.reducedMotion || fresh || key === 'walk'
+        ? 1
+        : 1 - Math.exp(-(key === 'aim' ? 20 : 9) * dt);
     this.goal.at.lerp(target.at, k);
     this.goal.look.lerp(target.look, k);
     this.goal.fov += (target.fov - this.goal.fov) * k;
@@ -234,6 +272,23 @@ export class CameraRig {
       free * reach * (0.075 * this.lean.x + 0.006 * Math.sin(t * 0.23)),
     );
     out.look.y += free * reach * (0.035 * this.lean.y + 0.003 * Math.sin(t * 0.41));
+  }
+
+  private onFoot(out: Shot, foot: OnFoot): void {
+    const calm = this.reducedMotion;
+    const swing = (foot.walked / BOB.steps) * 2 * Math.PI;
+    const k = calm ? 0 : Math.min(1, foot.speed / 1.6);
+    const breath = calm ? 0 : 0.003 * Math.sin(this.time * 1.1);
+    const s = sight(foot, EYE + breath - BOB.up * k * Math.cos(2 * swing));
+    const side = BOB.side * k * Math.sin(swing);
+    const [x, z] = [-Math.cos(foot.turn) * side, Math.sin(foot.turn) * side];
+    out.at.set(...s.at).add(this.room);
+    out.look.set(...s.look).add(this.room);
+    for (const p of [out.at, out.look]) {
+      p.x += x;
+      p.z += z;
+    }
+    out.fov = this.camera.aspect < 1.5 ? s.fov * Math.min(1.2, 1.5 / this.camera.aspect) : s.fov;
   }
 
   private above(out: Shot): void {

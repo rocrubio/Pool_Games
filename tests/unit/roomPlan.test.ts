@@ -8,11 +8,15 @@ import {
   keepClear,
   poseOf,
   ROOM,
+  ROUNDS,
+  sight,
   SLOTS,
   TABLES,
+  within,
   type Block,
   type Pose,
 } from '../../src/render/room/plan';
+import { stuck, Walker } from '../../src/game/walker';
 import { lightAt, type Rgb } from '../../src/render/room/light';
 import { STATIONS } from '../../src/render/station';
 
@@ -58,6 +62,56 @@ describe('floor plan', () => {
       for (const b of BLOCKS)
         expect(outside(b, p.x, p.z), JSON.stringify([p, b])).toBeGreaterThan(0.2);
     }
+  });
+});
+
+describe('walking up to things', () => {
+  const spots = ((): { x: number; z: number }[] => {
+    const all = [];
+    for (let x = ROOM.west + 0.3; x < ROOM.east; x += 0.35)
+      for (let z = ROOM.north + 0.3; z < ROOM.south; z += 0.35) all.push({ x, z });
+    return all.filter((p) => !stuck(p));
+  })();
+
+  test('stools and round tables are not inside the furniture', () => {
+    for (const r of ROUNDS) expect(inRoom(r.x, r.z, r.r), JSON.stringify(r)).toBe(true);
+  });
+
+  test('every place can be used by somebody standing near it', () => {
+    const found = new Set<string>();
+    for (const p of spots)
+      for (let k = 0; k < 8; k++) {
+        const place = within({ ...p, turn: (k * Math.PI) / 4 });
+        if (place) found.add(place);
+      }
+    const wanted = STATIONS.filter((s) => s !== 'hub' && s !== 'cutthroat');
+    expect([...found].sort()).toEqual([...wanted].sort());
+  });
+
+  test('the way from anywhere to every place is free', () => {
+    const w = new Walker();
+    const bad: string[] = [];
+    for (const p of spots.filter((_, i) => i % 7 === 0))
+      for (const to of STATIONS) {
+        if (to === 'hub') continue;
+        w.place(p.x, p.z, 0);
+        const [a, c] = [sight(w).at, poseOf(to, 'eight').at];
+        const b = bend(a, c);
+        for (let i = 0; i <= 24; i++) {
+          const t = i / 24;
+          const at = [0, 1, 2].map(
+            (n) => (1 - t) ** 2 * a[n]! + 2 * t * (1 - t) * b[n]! + t * t * c[n]!,
+          );
+          const into = BLOCKS.some(
+            (q) => at[1]! < FLOOR_Y + q.h && outside(q, at[0]!, at[2]!) < -0.02,
+          );
+          if (into) {
+            bad.push(`${to} from ${p.x.toFixed(2)},${p.z.toFixed(2)}`);
+            break;
+          }
+        }
+      }
+    expect(bad).toEqual([]);
   });
 });
 

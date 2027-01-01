@@ -136,7 +136,7 @@ test('a cue of your own is still there after a reload', async ({ page }) => {
   await page.getByRole('button', { name: /Deep end/ }).click();
   await page.getByRole('radio', { name: 'Checks' }).check();
   await page.getByRole('button', { name: 'Take it' }).click();
-  await expect(page.locator('.strip')).toContainText('Made to measure');
+  await expect(page.locator('.hub .places')).toContainText('Made to measure');
   await page.reload();
   await go(page, 'Your cue');
   await expect(page.getByRole('radio', { name: 'Checks' })).toBeChecked();

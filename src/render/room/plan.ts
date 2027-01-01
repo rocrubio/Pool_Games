@@ -69,11 +69,47 @@ export const BANQUETTES = [
   { z: 1.5, length: 1.7 },
   { z: -2.7, length: 3 },
 ] as const;
-export const HIGH_TABLES: readonly Spot[] = [
-  { x: -4.75, z: -0.9 },
-  { x: -4.75, z: 4.6 },
-];
+export const HIGH_TABLES: readonly Spot[] = [{ x: -4.75, z: -2.05 }];
 export const LEDGE = { x: 2.2, width: 3.6 } as const;
+export const DARTS = { x: ROOM.west, z: -0.42 } as const;
+/** The reading corner: a leather chair, a little table, a lamp and a bookcase under the window. */
+export const ARMCHAIR = { x: -4.82, z: 3.62, turn: 1.95 } as const;
+export const SIDE_TABLE = { x: -4.72, z: 4.38 } as const;
+export const BOOKCASE = { x: ROOM.west + 0.17, z: 5.15, width: 1.3, h: 1.42 } as const;
+export const READING_LAMP = { x: -5.2, z: 4.2 } as const;
+/** A full-length mirror. `low` is its lower edge above the floor. */
+export const MIRROR = { x: ROOM.west + 0.055, z: -4.6, w: 0.96, h: 1.96, low: 0.14 } as const;
+
+/** A round thing on the floor that nobody can walk through. */
+export interface Round extends Spot {
+  r: number;
+}
+export const BAR_STOOLS: readonly Spot[] = [-3.25, -2.45, -0.45, 0.55, 1.3].map((x) => ({
+  x,
+  z: BAR.front + 0.42,
+}));
+export const LEDGE_STOOLS: readonly Spot[] = [-1.15, -0.45, 0.45, 1.2].map((x) => ({
+  x: LEDGE.x + x,
+  z: ROOM.south - 0.52,
+}));
+export const HIGH_STOOLS: readonly Spot[] = HIGH_TABLES.flatMap((t) => [
+  { x: t.x + 0.55, z: t.z + 0.3 },
+  { x: t.x + 0.08, z: t.z - 0.62 },
+]);
+export const LOW_TABLES: readonly Spot[] = BANQUETTES.flatMap((b) =>
+  (b.length > 2 ? [-0.75, 0.75] : [0]).map((k) => ({ x: ROOM.east - 0.98, z: b.z + k })),
+);
+/** Small things that stand about: only walking bothers with them. */
+export const ROUNDS: readonly Round[] = [
+  ...[...BAR_STOOLS, ...LEDGE_STOOLS, ...HIGH_STOOLS].map((p) => ({ ...p, r: 0.21 })),
+  ...LOW_TABLES.map((p) => ({ ...p, r: 0.27 })),
+  { x: 4.95, z: 7.05, r: 0.3 },
+  { x: 4.95, z: -6.75, r: 0.3 },
+  { x: -5.05, z: 7.65, r: 0.3 },
+  { x: -5.05, z: 6.75, r: 0.24 },
+  { x: -4.1, z: 7.85, r: 0.14 },
+  { ...READING_LAMP, r: 0.14 },
+];
 
 const table = (slot: Slot, place: Station): Block => {
   const t = TABLES[slot];
@@ -85,11 +121,15 @@ export const BLOCKS: readonly Block[] = [
   table('eight', '8-ball'),
   table('nine', '9-ball'),
   table('snooker', 'snooker'),
-  { x: BAR.x, z: (BAR.front + BAR.back) / 2, hx: BAR.width / 2, hz: 1.15, h: 2.5 },
+  { x: BAR.x, z: (BAR.front + BAR.back) / 2, hx: BAR.width / 2, hz: 1.15, h: 2.5, place: 'bar' },
   { ...JUKEBOX, hx: 0.42, hz: 0.5, h: 1.6, place: 'jukebox' },
   { ...PHONE, hx: 0.56, hz: 0.52, h: 2.45, place: 'online' },
   { x: CHALKBOARD.x, z: ROOM.north + 0.05, hx: 0.75, hz: 0.08, h: 2.3, place: 'stats' },
   { x: ROOM.west + 0.08, z: CUE_RACK.z, hx: 0.12, hz: 0.75, h: 2.1, place: 'cue' },
+  { x: MIRROR.x, z: MIRROR.z, hx: 0.09, hz: MIRROR.w / 2 + 0.1, h: 2.24, place: 'you' },
+  { x: ARMCHAIR.x, z: ARMCHAIR.z, hx: 0.42, hz: 0.42, h: 1.02 },
+  { x: SIDE_TABLE.x, z: SIDE_TABLE.z, hx: 0.2, hz: 0.2, h: 0.56 },
+  { x: BOOKCASE.x, z: BOOKCASE.z, hx: 0.17, hz: BOOKCASE.width / 2, h: BOOKCASE.h },
   ...POSTS.map((p) => ({ ...p, hx: 0.1, hz: 0.1, h: ROOM.height })),
   ...BANQUETTES.map((b) => ({ x: ROOM.east - 0.33, z: b.z, hx: 0.34, hz: b.length / 2, h: 1.05 })),
   ...HIGH_TABLES.map((p) => ({ ...p, hx: 0.32, hz: 0.32, h: 1.08 })),
@@ -117,8 +157,7 @@ function over(slot: Slot): Pose {
 }
 
 /** Camera poses in room coordinates. The cue lies on whichever table is in use. */
-export const POSES: Record<Exclude<Station, 'cue'>, Pose> = {
-  hub: { at: [-2.05, EYE, 7.55], look: [1.0, 0.28, 0.6], fov: 50 },
+export const POSES: Record<Exclude<Station, 'cue' | 'hub'>, Pose> = {
   '8-ball': over('eight'),
   cutthroat: over('eight'),
   '9-ball': over('nine'),
@@ -126,7 +165,27 @@ export const POSES: Record<Exclude<Station, 'cue'>, Pose> = {
   online: { at: [-3.45, EYE - 0.12, -4.45], look: [-4.12, 0.42, -7.2], fov: 50 },
   jukebox: { at: [2.42, 0.5, -0.5], look: [5.0, -0.34, -0.35], fov: 48 },
   stats: { at: [3.35, EYE, -5.05], look: [3.35, 0.72, -7.4], fov: 46 },
+  bar: { at: [0.02, EYE - 0.1, -4.2], look: [0.78, 0.28, -6.35], fov: 46 },
+  you: { at: [-2.28, 0.34, -3.6], look: [-4.7, 0.02, -5.05], fov: 46 },
 };
+
+/** Where you stand when you come in, and how you look about from there. */
+export const START = { x: 3.1, z: 7.15, turn: -2.42, pitch: -0.07 } as const;
+export const WALK_FOV = 52;
+/** What somebody standing at this point with this heading sees. Pitch is up. */
+export function sight(p: { x: number; z: number; turn: number; pitch: number }, y = EYE): Pose {
+  const flat = 3 * Math.cos(p.pitch);
+  return {
+    at: [p.x, y, p.z],
+    look: [p.x + Math.sin(p.turn) * flat, y + 3 * Math.sin(p.pitch), p.z + Math.cos(p.turn) * flat],
+    fov: WALK_FOV,
+  };
+}
+/** Where your own figure stands for the mirror, and the one behind the bar. */
+export const YOU_SPOT: Stand = { x: -4.62, z: -4.52, turn: 1.25 };
+export const KEEPER: Stand = { x: 0.1, z: -6.38, turn: 0 };
+/** Where a glass is put down for you, and how high the counter is. */
+export const SERVED = { x: 0.06, y: FLOOR_Y + 1.09, z: -5.2 } as const;
 
 /** Close over the cloth, relative to the table in use. */
 export const CUE_POSE: Pose = { at: [-0.22, 0.72, 0.98], look: [-0.04, -0.12, 0.16], fov: 46 };
@@ -134,6 +193,7 @@ export const CUE_POSE: Pose = { at: [-0.22, 0.72, 0.98], look: [-0.04, -0.12, 0.
 export const CUE_LIES = { tip: [-0.72, 0.034, -0.43], butt: [0.62, 0.034, 0.17] } as const;
 
 export function poseOf(place: Station, slot: Slot): Pose {
+  if (place === 'hub') return sight(START);
   if (place !== 'cue') return POSES[place];
   const { x, z } = TABLES[slot];
   const move = ([a, b, c]: Pose['at']): Pose['at'] => [a + x, b, c + z];
@@ -143,15 +203,53 @@ export function poseOf(place: Station, slot: Slot): Pose {
 /** The open aisle on the west side; long glides bend through it. */
 export const AISLE_X = -1.85;
 
-/** Middle control point of the glide between two places. */
+/** Whether the curved way from a to b with this middle point keeps out of everything tall. */
+function open(a: Pose['at'], m: Pose['at'], b: Pose['at']): boolean {
+  for (let i = 1; i < 24; i++) {
+    const t = i / 24;
+    const at = (k: 0 | 1 | 2): number =>
+      (1 - t) ** 2 * a[k] + 2 * t * (1 - t) * m[k] + t * t * b[k];
+    const [x, y, z] = [at(0), at(1), at(2)];
+    for (const k of BLOCKS) {
+      if (y > FLOOR_Y + k.h + 0.06) continue;
+      if (Math.abs(x - k.x) < k.hx + 0.12 && Math.abs(z - k.z) < k.hz + 0.12) return false;
+    }
+  }
+  return true;
+}
+
+/** Middle control point of the glide between two places: round the tables if that works. */
 export function bend(a: Pose['at'], b: Pose['at']): [number, number, number] {
   const mid: [number, number, number] = [
     (a[0] + b[0]) / 2,
     Math.max(EYE, (a[1] + b[1]) / 2),
     (a[2] + b[2]) / 2,
   ];
-  if (Math.abs(a[2] - b[2]) > 4) mid[0] = 2 * AISLE_X - mid[0];
-  return mid;
+  const aisle = 2 * AISLE_X - mid[0];
+  const ways = Math.abs(a[2] - b[2]) > 4 ? [aisle, mid[0]] : [mid[0], aisle];
+  for (const x of [...ways, -1, 1, 3, -4, 4.5])
+    for (const dz of [0, 1.5, -1.5, 3, -3])
+      if (open(a, [x, mid[1], mid[2] + dz], b)) return [x, mid[1], mid[2] + dz];
+  return [ways[0]!, mid[1], mid[2]];
+}
+
+/** How near you must be to use something, from its edge. */
+const REACH = 1.05;
+/** What somebody standing here could use: close by, and more or less in front. */
+export function within(p: { x: number; z: number; turn: number }): Station | undefined {
+  let best = Infinity;
+  let found: Station | undefined;
+  for (const b of BLOCKS) {
+    if (!b.place) continue;
+    const dx = Math.min(b.x + b.hx, Math.max(b.x - b.hx, p.x)) - p.x;
+    const dz = Math.min(b.z + b.hz, Math.max(b.z - b.hz, p.z)) - p.z;
+    const gap = Math.hypot(dx, dz);
+    const ahead = gap < 1e-6 ? 1 : (dx * Math.sin(p.turn) + dz * Math.cos(p.turn)) / gap;
+    if (gap > REACH || ahead < 0.35) continue;
+    const cost = gap + (1 - ahead) * 0.8;
+    if (cost < best) [best, found] = [cost, b.place];
+  }
+  return found;
 }
 
 /** Keeps a camera inside the room and above the furniture. */

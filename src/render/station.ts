@@ -9,5 +9,7 @@ export const STATIONS = [
   'jukebox',
   'cue',
   'stats',
+  'bar',
+  'you',
 ] as const;
 export type Station = (typeof STATIONS)[number];

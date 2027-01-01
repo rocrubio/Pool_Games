@@ -76,6 +76,9 @@ function pixels(data: Uint8Array, w: number, h: number, colour: boolean): DataTe
   return t;
 }
 
+/** Size in metres of one repeat of the glazed tiles. */
+export const TILE = { w: 0.6, h: 0.9 } as const;
+
 export const BRICK_TILE = { w: 2.4, h: 3.12 } as const;
 
 /** Old hand-made bricks: colour, and the way every point faces. */
@@ -261,4 +264,37 @@ export function toTexture(c: HTMLCanvasElement, wrap = false): CanvasTexture {
   t.anisotropy = 4;
   if (wrap) t.wrapS = t.wrapT = RepeatWrapping;
   return t;
+}
+
+/** Glazed tiles in bottle green, each a little different, with pale joints. */
+export function paintTiles(): CanvasTexture {
+  const [W, H] = [512, 768];
+  const [c, g] = canvas(W, H);
+  const rng = createRng(23);
+  g.fillStyle = '#0b1512';
+  g.fillRect(0, 0, W, H);
+  const [nx, ny] = [8, 6];
+  const [w, h] = [W / nx, H / ny];
+  for (let row = 0; row < ny; row++) {
+    for (let col = 0; col < nx; col++) {
+      const [x, y] = [col * w + 2, row * h + 2];
+      const light = 17 + rng() * 9;
+      const shine = g.createLinearGradient(x, y, x + w, y + h);
+      shine.addColorStop(0, `hsl(${168 + rng() * 14} 34% ${light + 9}%)`);
+      shine.addColorStop(0.35, `hsl(${170 + rng() * 12} 38% ${light}%)`);
+      shine.addColorStop(1, `hsl(${172 + rng() * 12} 42% ${light - 6}%)`);
+      g.fillStyle = shine;
+      g.beginPath();
+      g.roundRect(x, y, w - 4, h - 4, 5);
+      g.fill();
+      g.strokeStyle = 'rgb(214 255 232 / 16%)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(x + 5, y + h - 12);
+      g.lineTo(x + 5, y + 5);
+      g.lineTo(x + w - 12, y + 5);
+      g.stroke();
+    }
+  }
+  return toTexture(c, true);
 }

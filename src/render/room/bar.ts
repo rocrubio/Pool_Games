@@ -1,7 +1,8 @@
-import { CylinderGeometry, BoxGeometry, Color, LatheGeometry, Vector2 } from 'three';
+import { CylinderGeometry, BoxGeometry, Color, LatheGeometry, PlaneGeometry, Vector2 } from 'three';
 import { createRng } from '../../physics/dmath';
 import type { Batch, Look } from './batch';
-import { BAR, HOMES, ROOM } from './plan';
+import { BAR, BAR_STOOLS, LOW_TABLES, ROOM } from './plan';
+import { TILE } from './paint';
 import type { Print, Region } from './prints';
 import { BRASS, DARK, IRON, WALNUT } from './shell';
 
@@ -33,8 +34,8 @@ function addTill(b: Batch, x: number): void {
   }
 }
 
-export const OXBLOOD: Look = {
-  colour: '#741820',
+export const LEATHER: Look = {
+  colour: '#2c5a55',
   gloss: 0.42,
   wrap: 0.3,
 };
@@ -243,7 +244,7 @@ function addStool(b: Batch, x: number, z: number, turn = 0): void {
       [0.02, 0.083],
       [0, 0.076],
     ],
-    OXBLOOD,
+    LEATHER,
     0,
     0.72,
     0,
@@ -344,12 +345,18 @@ export function addBar(b: Batch, at: Record<Print, Region>): void {
   b.box('wood', [W + 0.02, 0.09, 0.56], DARK, 0, 0.99, 0);
   b.box('plain', [W + 0.16, 0.05, 0.74], STONE, 0, 1.065, 0.02);
   const n = 8;
-  for (let i = 0; i < n; i++) {
-    const x = (i + 0.5 - n / 2) * (W / n);
-    b.box('wood', [W / n - 0.12, 0.68, 0.03], { ...WALNUT, colour: '#74381f' }, x, 0.54, 0.255);
-    b.box('wood', [W / n - 0.24, 0.55, 0.03], { ...WALNUT, colour: '#4c2214' }, x, 0.54, 0.266);
-    if (i) b.box('wood', [0.055, 0.82, 0.045], DARK, x - W / n / 2, 0.55, 0.265);
+  // Glazed tiles between walnut posts.
+  const tiles = new PlaneGeometry(W, 0.78, 40, 6);
+  const uv = tiles.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++)
+    uv.setXY(i, (uv.getX(i) * W) / TILE.w, (uv.getY(i) * 0.78) / TILE.h);
+  b.add('tiles', tiles, { colour: '#ffffff', gloss: 0.82 }, 0, 0.55, 0.262);
+  for (let i = 0; i <= n; i += 2) {
+    const x = (i - n / 2) * (W / n);
+    b.box('wood', [0.09, 0.84, 0.06], DARK, x, 0.55, 0.265);
+    b.ball('plain', 0.02, BRASS, x, 0.86, 0.3);
   }
+  b.rod('plain', [0.008, 0.008], W, BRASS, 0, 0.945, 0.28, [0, 0, Math.PI / 2], 8);
   b.box('plain', [W, 0.014, 0.014], GLOW, 0, 1.03, 0.33);
   b.rod('plain', [0.024, 0.024], W - 0.1, BRASS, 0, 0.19, 0.42, [0, 0, Math.PI / 2]);
   for (let i = -3; i <= 3; i++) {
@@ -397,7 +404,7 @@ export function addBar(b: Batch, at: Record<Print, Region>): void {
   addDrink(b, 1.35, 0, 0.12, 'wine');
   addDrink(b, 1.52, 0, 0.18, 'pint');
   addDrink(b, 2.5, 0, 0.1, 'short');
-  for (const x of [-2.1, 0.95]) {
+  for (const x of [-2.1, 1.95]) {
     b.lathe(
       'plain',
       [
@@ -477,6 +484,12 @@ export function addBar(b: Batch, at: Record<Print, Region>): void {
   for (let i = 0; i <= 3; i++) {
     b.box('wood', [0.09, 1.42, 0.3], WALNUT, (i / 3 - 0.5) * W, 1.67, 0.15);
   }
+  // Tiled wall from end to end of the bar, up to the ceiling.
+  const high = new PlaneGeometry(W + 0.3, 2.94, 30, 14);
+  const at2 = high.getAttribute('uv');
+  for (let i = 0; i < at2.count; i++)
+    at2.setXY(i, (at2.getX(i) * (W + 0.3)) / TILE.w, (at2.getY(i) * 2.94) / TILE.h);
+  b.add('tiles', high, { colour: '#ffffff', gloss: 0.8 }, 0, 1.5, 0.012);
   b.box('wood', [W + 0.2, 0.1, 0.36], WALNUT, 0, 2.4, 0.18);
   b.box('wood', [W + 0.1, 0.05, 0.32], DARK, 0, 2.33, 0.16);
   addBottles(b);
@@ -525,8 +538,7 @@ export function addBar(b: Batch, at: Record<Print, Region>): void {
   b.box('wood', [0.5, 0.64, 0.03], DARK, 0, 1.62, 0.02);
   b.card('prints', 0.44, 0.58, { colour: '#fff', emit: 0.42, region: at.menu }, 0, 1.62, 0.04);
 
-  const seats = [-3.25, -2.45, -1.75, -0.35, 0.45, 1.25];
-  for (const x of seats) if (Math.abs(x - HOMES.fair.x) > 0.3) addStool(b, x, BAR.front + 0.42);
+  for (const s of BAR_STOOLS) addStool(b, s.x, s.z);
 }
 
 /** Leather bench with buttoned back, and the tables in front of it. */
@@ -541,7 +553,7 @@ export function addBanquette(b: Batch, z: number, length: number, dressed: boole
     'plain',
     seat,
     {
-      ...OXBLOOD,
+      ...LEATHER,
       paint: (x, y, _z, c) => {
         const u = Math.abs((((x + length / 2) / 0.5) % 1) - 0.5) * 2;
         c.multiplyScalar((u > 0.93 ? 0.45 : 1) * (y < 0 ? 0.6 : 1));
@@ -558,7 +570,7 @@ export function addBanquette(b: Batch, z: number, length: number, dressed: boole
     'plain',
     back,
     {
-      ...OXBLOOD,
+      ...LEATHER,
       paint: (x, y, _z, c) => {
         const u = Math.abs(((((x / 0.125) % 1) + 1.5) % 1) - 0.5) * 2;
         c.multiplyScalar(
@@ -577,8 +589,8 @@ export function addBanquette(b: Batch, z: number, length: number, dressed: boole
     b.box('wood', [0.09, 0.05, 0.5], DARK, s * (length / 2 + 0.02), 0.99, 0.25);
   }
   if (!dressed) return;
-  for (const k of length > 2 ? [-0.75, 0.75] : [0])
-    addRoundTable(b, ROOM.east - 0.98, z + k, 0.74, k);
+  for (const t of LOW_TABLES)
+    if (Math.abs(t.z - z) < length / 2) addRoundTable(b, t.x, t.z, 0.74, t.z - z);
 }
 
 function puff(g: BoxGeometry, length: number, hy: number, hz: number, unit: number): void {

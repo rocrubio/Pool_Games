@@ -1,7 +1,31 @@
-import { Group, HemisphereLight, PointLight, SpotLight } from 'three';
+import { Group, HemisphereLight, PointLight, SpotLight, Vector3 } from 'three';
 import type { TableKind } from '../../physics/table';
 import { setBallLamps } from '../balls';
+import type { Station } from '../station';
 import { LAMP_Y, TABLES } from './plan';
+
+interface Glow {
+  at: readonly [number, number, number];
+  colour: string;
+  power: number;
+  reach: number;
+}
+/** Seen from the table in use. */
+const USUAL: readonly [Glow, Glow] = [
+  { at: [-3.8, 1.3, 0.4], colour: '#ff4a30', power: 7, reach: 9 },
+  { at: [3.6, 1.5, -1.6], colour: '#6f94d0', power: 4.5, reach: 9 },
+];
+/** In room coordinates. */
+const MOODS: Partial<Record<Station, readonly [Glow, Glow]>> = {
+  you: [
+    { at: [-3.25, 1.05, -3.55], colour: '#ffd9b0', power: 7.5, reach: 7 },
+    { at: [-4.9, 1.25, -5.7], colour: '#ff9a4e', power: 4, reach: 5 },
+  ],
+  bar: [
+    { at: [0.95, 0.95, -5.1], colour: '#ffd3a2', power: 4.2, reach: 5 },
+    { at: [-0.7, 1.1, -7.0], colour: '#ff9a45', power: 3.5, reach: 4 },
+  ],
+};
 
 /** The only real lights: lamps over the table in use, and a little colour from the room. */
 export class TableLight {
@@ -9,15 +33,30 @@ export class TableLight {
   private spots: SpotLight[] = [];
   private power = 1;
   private size = 0;
+  private readonly sign = new PointLight();
+  private readonly street = new PointLight();
 
   constructor() {
     const sky = new HemisphereLight('#c08a6c', '#70402c', 0.95);
-    // The red sign from the east, the rainy street from the south-west.
-    const sign = new PointLight('#ff4a30', 7, 9);
-    sign.position.set(3.4, 1.2, 0.6);
-    const street = new PointLight('#5f88c8', 5, 9);
-    street.position.set(-4.4, 1.5, 2.4);
-    this.group.add(sky, sign, street);
+    this.group.add(sky, this.sign, this.street);
+    this.mood('hub', new Vector3());
+  }
+
+  /**
+   * The two small lights go where people need them. Usually they stand for the red sign and the
+   * rainy street; at the mirror and the bar they light whoever stands there. `shift` is where
+   * the room stands in the world.
+   */
+  mood(place: Station, shift: Vector3): void {
+    const own = MOODS[place];
+    (own ?? USUAL).forEach((m, i) => {
+      const light = i ? this.street : this.sign;
+      light.color.set(m.colour);
+      light.intensity = m.power;
+      light.distance = m.reach;
+      light.position.set(...m.at);
+      if (own) light.position.add(shift);
+    });
   }
 
   setKind(kind: TableKind): void {

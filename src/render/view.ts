@@ -4,6 +4,7 @@ import {
   FogExp2,
   PCFShadowMap,
   Plane,
+  Ray,
   Raycaster,
   Scene,
   Vector2,
@@ -17,13 +18,16 @@ import {
 import type { Table } from '../physics/table';
 import type { Level } from '../bots/level';
 import type { RackKind } from '../rules/racks';
+import type { AvatarLook } from '../characters/look';
+import type { DrinkId } from '../game/drinks';
 import type { Quality } from '../game/settings';
 import { AimLines } from './aimLines';
 import { BallsView } from './balls';
-import { CameraRig } from './cameras';
+import { CameraRig, type OnFoot } from './cameras';
 import { CueView, layCue } from './cue';
 import { Club } from './room/club';
-import { BLOCKS, CUE_LIES, FLOOR_Y, poseOf, type Slot } from './room/plan';
+import type { Guest, Seated } from './room/guests';
+import { BLOCKS, CUE_LIES, FLOOR_Y, poseOf, type Round, type Slot } from './room/plan';
 import { Post } from './room/post';
 import { capture, environment } from './room/reflections';
 import { HAZE, shared } from './room/surface';
@@ -47,6 +51,21 @@ const PLACES = BLOCKS.map((b) => ({
     new Vector3(b.x + b.hx, FLOOR_Y + b.h, b.z + b.hz),
   ),
 }));
+
+function hitBy(ray: Ray, reach: number): Station | undefined {
+  const hit = new Vector3();
+  let best = reach;
+  let found: Station | undefined;
+  for (const { place, box } of PLACES) {
+    if (!ray.intersectBox(box, hit)) continue;
+    const d = hit.distanceTo(ray.origin);
+    if (d < best) [best, found] = [d, place];
+  }
+  return found;
+}
+
+const isTable = (place: Station): boolean =>
+  place === '8-ball' || place === '9-ball' || place === 'snooker' || place === 'cutthroat';
 
 const pause = (ms = 0) => new Promise((r) => window.setTimeout(r, ms));
 
@@ -196,16 +215,89 @@ export class View {
     this.playing = false;
     this.cue.stand(undefined);
     this.anchor();
-    this.rig.visit(poseOf(place, this.slot));
+    this.light.mood(place, this.club.group.position);
+    if (place === 'hub' && this.foot) this.rig.walk(this.foot);
+    else this.rig.visit(poseOf(place, this.slot));
+    this.club.me.pose(place === 'you');
+    if (place !== 'bar') this.pickUp();
   }
   place: Station = 'hub';
+
+  /** The hub is seen through the eyes of this walker from now on. */
+  walkAs(foot: OnFoot & { ahead: number }): void {
+    this.foot = foot;
+    if (this.place === 'hub' && !this.playing) this.rig.walk(foot);
+  }
+  private foot: (OnFoot & { ahead: number }) | undefined;
+
+  // --- people ---------------------------------------------------------------------------
+
+  /** What the player looks like: in the mirror, and in the picture at the place `you`. */
+  setYou(look: AvatarLook): void {
+    this.club.me.setLook(look);
+  }
+
+  /** The figure in front of the mirror while choosing; `undefined` leaves it as it is. */
+  showYou(look: AvatarLook | undefined): void {
+    if (look) this.club.me.setLook(look);
+  }
+
+  /** Turns the figure in front of the mirror by a drag of so many pixels. */
+  turnYou(dx: number): void {
+    this.club.me.turn(dx);
+  }
+
+  /** Puts people where they are; call it with everybody whenever something changed. */
+  setGuests(list: readonly Guest[]): void {
+    this.club.guests.set(list);
+  }
+
+  /** Who of them plays at the table in use, and who of these is at the shot. */
+  seatGuests(list: readonly Seated[]): void {
+    this.club.guests.seat(list, this.slot);
+  }
+
+  guestReacts(id: string, mood: 'happy' | 'sad'): void {
+    this.club.guests.react(id, mood);
+  }
+
+  /** Everybody somebody on foot has to walk round. */
+  get crowd(): Round[] {
+    return [...this.club.people.solids, ...this.club.guests.solids];
+  }
+
+  // --- drinks ---------------------------------------------------------------------------
+
+  /** The bartender pours this and puts it on the counter; then it is in your hand. */
+  serve(id: DrinkId): void {
+    this.club.me.hold(undefined);
+    this.club.keeper.serve(id);
+    this.ordered = id;
+  }
+  private ordered: DrinkId | undefined;
+
+  private pickUp(): void {
+    if (!this.ordered) return;
+    this.club.me.hold(this.ordered, this.club.keeper.take());
+    this.ordered = undefined;
+  }
+
+  /** The glass in the hand, and how full it is. Without a drink the hand is empty. */
+  holdGlass(id: DrinkId | undefined, left: number): void {
+    if (this.ordered) return;
+    this.club.me.hold(id);
+    this.club.me.fill(left);
+  }
 
   /** Takes a seat at the table of this game; the camera follows the aim from here on. */
   enter(game: RackKind): void {
     this.game = game;
     this.playing = true;
+    this.pickUp();
+    this.club.me.pose(false);
     this.hint(undefined);
     this.anchor();
+    this.light.mood('hub', this.club.group.position);
     this.rig.visit(undefined);
   }
   game: RackKind = '8-ball';
@@ -214,7 +306,7 @@ export class View {
   private anchor(): void {
     const { kind } = this.table.table.spec;
     const nine = this.playing ? this.game === '9-ball' : this.place === '9-ball';
-    const other = this.place === 'cue' || this.place === 'hub';
+    const other = !isTable(this.place);
     let slot: Slot = kind === 'snooker' ? 'snooker' : nine ? 'nine' : 'eight';
     // The same table stays in use while walking about.
     if (!this.playing && other && kind === 'pool' && this.slot === 'nine') slot = 'nine';
@@ -225,21 +317,23 @@ export class View {
     this.club.people.setOpponents(this.levels, slot);
   }
 
+  /** What the eyes rest on, if it leads somewhere and is not too far away. */
+  lookedAt(reach = 3.2): Station | undefined {
+    const c = this.rig.camera;
+    const ray = new Ray(
+      c.position.clone().sub(this.club.group.position),
+      c.getWorldDirection(new Vector3()),
+    );
+    return this.ready ? hitBy(ray, reach) : undefined;
+  }
+
   /** The object in the room under the pointer that leads somewhere. */
   placeAt(clientX: number, clientY: number): Station | undefined {
     if (!this.ready || this.playing) return undefined;
     this.aimRay(clientX, clientY);
     const ray = this.ray.ray.clone();
     ray.origin.sub(this.club.group.position);
-    const hit = new Vector3();
-    let best = Infinity;
-    let found: Station | undefined;
-    for (const { place, box } of PLACES) {
-      if (!ray.intersectBox(box, hit)) continue;
-      const d = hit.distanceTo(ray.origin);
-      if (d < best) [best, found] = [d, place];
-    }
-    return found;
+    return hitBy(ray, Infinity);
   }
 
   /** Lights up the object that belongs to a place, or none. */
@@ -300,9 +394,17 @@ export class View {
     this.balls.settle();
     if (this.playing) cue.stand(rig.standing ? rig.camera : undefined);
     else this.showCue(this.place === 'cue');
-    const eye = rig.camera.position.clone().sub(club.group.position);
-    const ball = this.balls.get(0)?.position ?? new Vector3();
-    club.update(this.time, dt, eye, ball, rig.reducedMotion);
+    const { camera } = rig;
+    club.update(this.time, dt, {
+      camera,
+      ball: this.balls.get(0)?.position ?? new Vector3(),
+      calm: rig.reducedMotion,
+      place: this.playing ? undefined : this.place,
+      foot: !this.playing && this.place === 'hub' ? this.foot : undefined,
+    });
+    if (club.keeper.ready) this.pickUp();
+    const at = club.group.position;
+    club.mirror.update(renderer, this.scene, camera, at, this.place === 'you' && !this.playing);
     this.light.swell(club.swell);
     renderer.shadowMap.needsUpdate = this.moved();
     if (this.post) this.post.render(renderer, this.scene, rig.camera);

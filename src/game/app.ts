@@ -9,6 +9,7 @@ import type { MatchState } from '../rules/match';
 import type { RackKind } from '../rules/racks';
 import { ActionRow } from '../ui/actions';
 import { Badges } from '../ui/badges';
+import { barPanel } from '../ui/barPanel';
 import { bookPanel, WINS_TO_COLLECT } from '../ui/bookPanel';
 import { ChatBox } from '../ui/chat';
 import { cueName, cuePanel } from '../ui/cuePanel';
@@ -36,6 +37,7 @@ import { settingsPanel } from '../ui/settingsPanel';
 import { Sound } from '../audio/sound';
 import { wakeBrain, workerBrain } from '../bots/brain';
 import type { Level } from '../bots/level';
+import { DEFAULT_LOOK, randomLook, type AvatarLook } from '../characters/look';
 import { AimState } from '../input/aim';
 import { Controls } from '../input/controls';
 import { playShot, type ShotOutcome } from '../physics/shot';
@@ -44,10 +46,12 @@ import type { Station } from '../render/station';
 import type { Board } from '../render/textures';
 import { View } from '../render/view';
 import { AimGuide } from './aimGuide';
+import { blurFor, Concentration, feeling, type DrinkId } from './drinks';
 import type { Action, Ask, Play, Snapshot } from './matchCore';
 import { localMatch, MatchSession } from './matchSession';
 import { PracticeSession } from './practice';
 import { AimSender, RemoteAim } from './remoteAim';
+import { Roam } from './roam';
 import { RoomClient } from './roomClient';
 import { clothFor, loadSettings, saveSettings, type Settings } from './settings';
 import { restPull, ShotPlayer, type Motion, type Point } from './shotPlayer';
@@ -100,6 +104,7 @@ export class App {
   private readonly room: RoomClient;
   private readonly screens: Screens;
   private readonly hub: Hub;
+  private readonly roam: Roam;
   private readonly chat: ChatBox;
   private readonly hud: ShotHud;
   private readonly messages = new Messages();
@@ -182,6 +187,7 @@ export class App {
       help: () => this.screens.show('help', 'hub'),
       rules: () => this.screens.showRules('basics', undefined, 'hub'),
     });
+    this.roam = this.makeRoam();
     this.screens = new Screens(
       this.makeScreens(),
       (screen) => this.screenShown(screen),
@@ -298,6 +304,7 @@ export class App {
           record: musicMuted || !music ? 'Off' : recordName(id),
           book: `${this.stats.beaten.length} of ${WINS_TO_COLLECT} wins`,
           cue: cueName(cue),
+          feeling: this.tipsy,
         });
       },
       pick: () => {
@@ -322,6 +329,8 @@ export class App {
       jukebox: () => jukeboxPanel(this.settings, (s) => this.changeAndRedraw(s, 'jukebox'), done),
       stats: () => this.bookScreen(),
       cue: () => cuePanel(this.settings.cue, (cue) => this.changeAndRedraw({ cue }, 'cue'), done),
+      bar: () => this.barScreen(),
+      you: () => this.youScreen(),
       settings: () => settingsPanel(this.settings, change, done),
       help: () =>
         helpPanel(this.game, (game) => this.screens.showRules(game, undefined, 'help'), done),
@@ -329,6 +338,93 @@ export class App {
       pause: () => this.pauseScreen(),
     };
   }
+
+  /** The room is the menu: you walk about in it, and its objects can be used. */
+  private makeRoam(): Roam {
+    return new Roam(this.canvas, this.view, {
+      mode: () =>
+        this.playing
+          ? undefined
+          : this.screens.screen === 'hub'
+            ? 'walk'
+            : this.screens.screen === 'you'
+              ? 'turn'
+              : undefined,
+      use: (place) => this.go(place),
+      over: (place, x, y) => {
+        if (this.screens.screen !== 'hub') return;
+        this.hub.over(place, x, y);
+        this.canvas.style.cursor = place && place !== 'hub' ? 'pointer' : '';
+      },
+      near: (place) => this.hub.near(place),
+      moving: (on) => this.hub.walking(on),
+    });
+  }
+
+  // --- the bar and the mirror -----------------------------------------------------------
+
+  private barScreen(): HTMLElement {
+    const now = performance.now() / 1000;
+    return barPanel(this.concentration.glass(now), this.feeling, {
+      order: (id) => this.order(id),
+      back: () => this.back(),
+    });
+  }
+
+  private order(id: DrinkId): void {
+    this.concentration.drink(id, performance.now() / 1000);
+    this.view.serve(id);
+    window.setTimeout(() => this.sound.play(id === 'beer' ? 'bottle' : 'clink', 0.5), 1900);
+    this.screens.redraw('bar');
+  }
+
+  /** Keeps the glass and the head up to date, and blurs the picture while lining up a shot. */
+  private drinkUp(now: number): void {
+    const { concentration } = this;
+    const level = concentration.level(now);
+    this.view.holdGlass(concentration.glass(now), concentration.left(now));
+    const text = feeling(level);
+    if (this.feeling.textContent !== text) this.feeling.textContent = text;
+    this.feeling.style.setProperty('--level', `${Math.round(level * 100)}%`);
+
+    const mine = !this.match || this.match.canPlay;
+    const lining = this.playing && !this.screens.screen && mine && this.player.resting;
+    const pulse = this.settings.reducedMotion ? 1 : 0.78 + 0.22 * Math.sin(now * 1.15);
+    const px = lining ? (blurFor(level) * pulse * window.innerHeight) / 1080 : 0;
+    const filter = px < 0.15 ? '' : `blur(${px.toFixed(1)}px)`;
+    if (filter === this.blurred) return;
+    this.blurred = filter;
+    this.canvas.style.filter = filter;
+  }
+  /** Only worth a line when there is something to feel. */
+  private get tipsy(): string | undefined {
+    const level = this.concentration.level(performance.now() / 1000);
+    return level < 0.04 ? undefined : feeling(level);
+  }
+  private blurred = '';
+  private readonly concentration = new Concentration();
+  private readonly feeling = h('p', { class: 'feeling', role: 'status' });
+
+  /** Stands in until `youPanel` is there. */
+  private youScreen(): HTMLElement {
+    this.view.showYou(this.you);
+    return h(
+      'section',
+      { class: 'bar-card', 'aria-label': 'You' },
+      h('header', {}, h('h2', {}, 'You')),
+      h(
+        'footer',
+        {},
+        h(
+          'button',
+          { click: () => this.view.showYou((this.you = randomLook(Math.random))) },
+          'Surprise me',
+        ),
+        h('button', { class: 'gold', click: () => this.back() }, 'Done'),
+      ),
+    );
+  }
+  private you: AvatarLook = DEFAULT_LOOK;
 
   private makeControls(): Controls {
     return new Controls(this.canvas, {
@@ -366,25 +462,11 @@ export class App {
         if (now?.matches('button, input[type=radio]')) now.blur();
       }
     });
-    // The room is the menu: its objects can be pointed at and clicked.
-    const inHub = (): boolean => this.screens.screen === 'hub';
-    canvas.addEventListener('pointermove', (e) => {
-      if (!inHub()) return;
-      const place = this.view.placeAt(e.clientX, e.clientY);
-      this.hub.over(place, e.clientX, e.clientY);
-      canvas.style.cursor = place && place !== 'hub' ? 'pointer' : '';
-    });
-    canvas.addEventListener('pointerleave', () => {
-      if (inHub()) this.hub.over(undefined, 0, 0);
-    });
     canvas.addEventListener('pointerdown', () => this.actions.toggle(false));
-    canvas.addEventListener('click', (e) => {
-      const place = inHub() ? this.view.placeAt(e.clientX, e.clientY) : undefined;
-      if (place && place !== 'hub') this.go(place);
-    });
     window.addEventListener('keydown', (e) => {
-      if (!inHub() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      const place = PLACES[Number(e.key) - 1];
+      if (this.screens.screen !== 'hub' || e.repeat) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || !/^\d$/.test(e.key)) return;
+      const place = PLACES[(Number(e.key) + 9) % 10];
       if (!place) return;
       e.preventDefault();
       this.go(place);
@@ -432,6 +514,8 @@ export class App {
       case 'jukebox':
       case 'stats':
       case 'cue':
+      case 'bar':
+      case 'you':
         return this.screens.show(place, 'hub');
       default:
         saveSetup((this.setup = { ...this.setup, game: place }));
@@ -443,6 +527,7 @@ export class App {
   /** The camera goes to the place that belongs to a screen. */
   private screenShown(screen: Screen | undefined): void {
     this.ui.dataset.screen = screen ?? '';
+    this.roam.stop();
     this.hub.over(undefined, 0, 0);
     this.canvas.style.cursor = '';
     this.actions.toggle(false);
@@ -920,6 +1005,8 @@ export class App {
     const dt = Math.min(LONGEST_STEP, passed);
     this.last = now;
     this.controls.update(dt);
+    this.roam.update(dt);
+    this.drinkUp(now / 1000);
     this.readInbox();
 
     const other = this.otherAim(dt);

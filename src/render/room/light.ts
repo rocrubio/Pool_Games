@@ -3,11 +3,13 @@ import {
   BAR,
   CEILING_Y,
   CHALKBOARD,
+  DARTS,
   FLOOR_Y,
   JUKEBOX,
   LAMP_Y,
   LEDGE,
   PHONE,
+  READING_LAMP,
   ROOM,
   SLOTS,
   TABLES,
@@ -37,9 +39,9 @@ const WARM: Rgb = [1, 0.66, 0.36];
 const scale = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k];
 
 export const SCONCES: readonly { x: number; z: number; nx: number; nz: number }[] = [
-  ...[6.75, 2.32, 0.62, -1.0, -4.45].map((z) => ({ x: ROOM.east, z, nx: -1, nz: 0 })),
+  ...[6.75, 2.45, 0.55, -1.0, -4.45].map((z) => ({ x: ROOM.east, z, nx: -1, nz: 0 })),
   ...[4.45].map((x) => ({ x, z: ROOM.north, nx: 0, nz: 1 })),
-  ...[-4.4, 0.3, 3.2, 6.4].map((z) => ({ x: ROOM.west, z, nx: 1, nz: 0 })),
+  ...[-5.5, -3.7, 0.62, 3.05, 6.4].map((z) => ({ x: ROOM.west, z, nx: 1, nz: 0 })),
   ...[-0.4, 4.7].map((x) => ({ x, z: ROOM.south, nx: 0, nz: -1 })),
 ];
 export const SCONCE_Y = FLOOR_Y + 1.78;
@@ -59,7 +61,9 @@ export const WINDOWS: readonly {
 ];
 export const WINDOW = { y: FLOOR_Y + 2.52, h: 0.74 } as const;
 
-export const NEON_Y = FLOOR_Y + 1.6;
+/** The name of the house hangs between the darts and the cues. */
+export const NAME_Y = FLOOR_Y + 2.33;
+export const NAME_Z = 0.82;
 export const RING_Y = FLOOR_Y + 1.82;
 
 /** Festoon of small bulbs: posts to the south wall, and across the front of the bar. */
@@ -119,13 +123,17 @@ function lamps(): Lamp[] {
     add(-2.9, 0.75, z, [1.0, 0.58, 0.34], 1.6, 7);
     add(2, 1.75, z, [0.42, 0.21, 0.13], 1.4, 6);
   }
-  // The red sign over the banquette, the ring and the small teal one.
-  const E = ROOM.east - 0.13;
-  for (let i = 0; i < 6; i++) add(E, NEON_Y + 0.1, 3.85 + i * 0.42, [0.44, 0.035, 0.022], 0.05, 5);
-  for (const z of [1.25, 1.75]) add(E, RING_Y, z, [0.36, 0.19, 0.03], 0.05, 4);
-  for (const x of [2.9, 3.35, 3.8]) {
-    add(x, FLOOR_Y + 2.62, ROOM.north + 0.13, [0.03, 0.27, 0.24], 0.05, 3.6);
-  }
+  // The name in red, the umbrella, the coupe by the bar and the sign over the door.
+  const W = ROOM.west + 0.13;
+  for (let i = 0; i < 6; i++)
+    add(W, NAME_Y + 0.14, NAME_Z - 1.05 + i * 0.42, [0.5, 0.04, 0.025], 0.05, 5);
+  for (const z of [1.25, 1.75]) add(ROOM.east - 0.13, RING_Y, z, [0.34, 0.19, 0.05], 0.05, 4);
+  add(BAR.x + BAR.width / 2 + 0.42, FLOOR_Y + 2.36, ROOM.north + 0.13, [0.06, 0.3, 0.27], 0.05, 3);
+  for (const x of [-3.4, -2.6])
+    add(x, FLOOR_Y + 2.5, ROOM.south - 0.13, [0.03, 0.27, 0.24], 0.05, 3.6);
+  // The reading lamp and the little lamp over the dart board.
+  add(READING_LAMP.x + 0.05, FLOOR_Y + 1.5, READING_LAMP.z, [0.62, 0.38, 0.17], 0.08, 3.4);
+  add(DARTS.x + 0.42, FLOOR_Y + 2.2, DARTS.z, [0.5, 0.33, 0.16], 0.06, 2.6, [-0.6, -1, 0]);
   // Shelves behind the bar, the strip under its edge and the lamp on it.
   const left = BAR.x - BAR.width / 2;
   for (let i = 0; i < 6; i++) {

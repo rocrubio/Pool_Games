@@ -2,6 +2,7 @@ import '@fontsource/abril-fatface/latin-400.css';
 import '@fontsource-variable/figtree/index.css';
 import './ui/css/base.css';
 import './ui/css/hub.css';
+import './ui/css/bar.css';
 import './ui/css/picker.css';
 import './ui/css/table.css';
 import './ui/css/sheets.css';

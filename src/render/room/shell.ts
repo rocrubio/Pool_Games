@@ -14,7 +14,7 @@ import {
 import type { Batch, Look } from './batch';
 import { lightAt, mainDir, SCONCE_Y, SCONCES, WINDOW, WINDOWS, type Rgb } from './light';
 import { BOARD_TILE, BRICK_TILE, noise, type Slices } from './paint';
-import { BLOCKS, CEILING_Y, FLOOR_Y, POSTS, ROOM } from './plan';
+import { BLOCKS, CEILING_Y, FLOOR_Y, MIRROR, POSTS, ROOM } from './plan';
 import { surface } from './surface';
 
 interface Plane {
@@ -263,7 +263,13 @@ export function addWoodwork(b: Batch): void {
       );
     }
   };
-  wall(west, (north + south) / 2, Math.PI / 2, LZ);
+  // The panels leave room for the mirror.
+  const gap = MIRROR.w / 2 + 0.05;
+  for (const [a, e] of [
+    [north, MIRROR.z - gap],
+    [MIRROR.z + gap, south],
+  ] as const)
+    wall(west, (a + e) / 2, Math.PI / 2, e - a);
   wall((west + east) / 2, south, Math.PI, LX);
   // Brick walls only get a skirting board and a rail along the top.
   b.at(east, (north + south) / 2, -Math.PI / 2);

@@ -1,0 +1,245 @@
+import {
+  CanvasTexture,
+  Group,
+  SRGBColorSpace,
+  Sprite,
+  SpriteMaterial,
+  type PerspectiveCamera,
+  type Vector3,
+} from 'three';
+import { HEIGHT, sameLook, type AvatarLook } from '../../characters/look';
+import type { DrinkId } from '../../game/drinks';
+import { Body } from './body';
+import { canvas } from './paint';
+import { besideTable, EYE, FLOOR_Y, TABLES, type Round, type Slot, type Stand } from './plan';
+
+/** Where somebody is, in room coordinates. 0 looks south, a quarter turn looks east. */
+export interface Place {
+  x: number;
+  z: number;
+  turn: number;
+  gait: number;
+}
+export interface Guest {
+  id: string;
+  name: string;
+  look: AvatarLook;
+  drink?: DrinkId | undefined;
+  at: Place;
+}
+/** Somebody who plays. `shot` is there for the one whose turn it is. */
+export interface Seated {
+  id: string;
+  /** Cue ball and direction, in table coordinates. */
+  shot?: { x: number; y: number; angle: number } | undefined;
+}
+
+/** Further away than this somebody is put there rather than walking. */
+const JUMP = 4;
+const TAG = { near: 4.5, far: 10 };
+
+interface Shown {
+  guest: Guest;
+  body: Body | undefined;
+  tag: Sprite;
+  x: number;
+  z: number;
+  turn: number;
+}
+
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** The other people of an online room. */
+export class Guests {
+  readonly group = new Group();
+  private readonly shown = new Map<string, Shown>();
+  private seated: readonly Seated[] = [];
+  private slot: Slot = 'eight';
+  /** Places beside the table that the regulars have taken. */
+  taken = 0;
+  private busy = 0;
+
+  set(list: readonly Guest[]): void {
+    const here = new Set(list.map((g) => g.id));
+    for (const [id, s] of this.shown) if (!here.has(id)) this.drop(id, s);
+    for (const g of list) {
+      const s = this.shown.get(g.id);
+      if (!s) {
+        const tag = nameTag(g.name);
+        this.group.add(tag);
+        this.shown.set(g.id, { guest: g, body: undefined, tag, ...spot(g.at) });
+        continue;
+      }
+      if (s.guest.name !== g.name) {
+        forget(s.tag);
+        this.group.add((s.tag = nameTag(g.name)));
+      }
+      s.guest = g;
+    }
+  }
+
+  seat(list: readonly Seated[], slot: Slot): void {
+    this.seated = list;
+    this.slot = slot;
+  }
+
+  react(id: string, mood: 'happy' | 'sad'): void {
+    this.shown.get(id)?.body?.react(mood);
+  }
+
+  /** What is in the way of somebody walking. */
+  get solids(): Round[] {
+    return [...this.shown.values()].filter((s) => s.body).map(({ x, z }) => ({ x, z, r: 0.24 }));
+  }
+
+  /** `eye` in room coordinates, `watch` what the others look at, `hide` how close is too close. */
+  update(
+    t: number,
+    dt: number,
+    eye: Vector3,
+    camera: PerspectiveCamera,
+    watch: Vector3,
+    hide: number,
+  ): void {
+    this.build();
+    for (const s of this.shown.values()) {
+      const turn = this.seated.findIndex((p) => p.id === s.guest.id);
+      const seat = this.seated[turn];
+      const to = seat ? this.stand(seat, turn) : s.guest.at;
+      const speed = this.walk(s, to, dt);
+      const { body, tag } = s;
+      const gap = Math.hypot(eye.x - s.x, eye.z - s.z);
+      if (body) {
+        body.group.position.set(s.x, FLOOR_Y, s.z);
+        body.group.rotation.y = s.turn;
+        body.group.visible = gap > hide;
+        body.carry(s.guest.drink);
+        body.bent = !!seat?.shot && Math.abs(speed) < 0.3;
+        body.lookAt(seat ? watch : gap < 3 && !seat ? camera.position : undefined);
+        if (body.group.visible) body.update(t, dt, speed);
+      }
+      this.label(tag, s, gap, camera, gap > hide && !!body);
+    }
+  }
+
+  /** Moves somebody towards their place and returns their speed along the way they face. */
+  private walk(s: Shown, to: Stand, dt: number): number {
+    const [dx, dz] = [to.x - s.x, to.z - s.z];
+    const gap = Math.hypot(dx, dz);
+    if (gap > JUMP || dt <= 0) {
+      Object.assign(s, spot(to));
+      return 0;
+    }
+    // News comes ten times a second: close most of the gap until the next.
+    const step = Math.min(gap, Math.min(gap * 7, 3.6) * dt);
+    if (gap > 1e-4) {
+      s.x += (dx / gap) * step;
+      s.z += (dz / gap) * step;
+    }
+    s.turn += wrap(to.turn - s.turn) * (1 - Math.exp(-8 * dt));
+    const speed = step / dt;
+    if (speed < 0.05) return 0;
+    const ahead = (dx * Math.sin(s.turn) + dz * Math.cos(s.turn)) / gap;
+    return ahead < -0.3 ? -speed : speed;
+  }
+
+  private stand(p: Seated, i: number): Stand {
+    const t = TABLES[this.slot];
+    if (p.shot) return behindCue(t, p.shot);
+    const places = besideTable(this.slot);
+    // Out of the way of the one who plays.
+    const shooter = this.seated.find((s) => s.shot)?.shot;
+    const busy = shooter && behindCue(t, shooter);
+    const free = places.filter((s) => !busy || Math.hypot(s.x - busy.x, s.z - busy.z) > 0.9);
+    return free[(this.taken + i) % free.length]!;
+  }
+
+  private label(tag: Sprite, s: Shown, gap: number, camera: PerspectiveCamera, on: boolean): void {
+    const k = 1 - Math.min(1, Math.max(0, (gap - TAG.near) / (TAG.far - TAG.near)));
+    tag.visible = on && k > 0.02;
+    if (!tag.visible) return;
+    tag.material.opacity = k;
+    const tall = HEIGHT[s.guest.look.height] * 1.84;
+    tag.position.set(s.x, FLOOR_Y + tall + 0.13, s.z);
+    // About the same size on screen from two metres on.
+    const size = 0.026 * Math.max(1.6, Math.min(gap, 6)) * (camera.fov / 50);
+    tag.scale.set(size * (tag.userData.wide as number), size, 1);
+  }
+
+  /** Makes one person at a time: each takes a moment. */
+  private build(): void {
+    if (this.busy) return;
+    const next = [...this.shown.values()].find(
+      (s) => !s.body || !sameLook(s.body.look, s.guest.look),
+    );
+    if (!next) return;
+    this.busy = window.setTimeout(() => {
+      this.busy = 0;
+      if (this.shown.get(next.guest.id) !== next) return;
+      const body = new Body(next.guest.look);
+      next.body?.dispose();
+      next.body = body;
+      this.group.add(body.group);
+    }, 30);
+  }
+
+  private drop(id: string, s: Shown): void {
+    s.body?.dispose();
+    forget(s.tag);
+    this.shown.delete(id);
+  }
+}
+
+const spot = ({ x, z, turn }: Stand): Stand => ({ x, z, turn });
+
+/** At the rail, in line with the shot. */
+export function behindCue(
+  t: { x: number; z: number; hx: number; hz: number },
+  shot: { x: number; y: number; angle: number },
+): Stand {
+  const [dx, dz] = [-Math.cos(shot.angle), Math.sin(shot.angle)];
+  const reach = (d: number, from: number, half: number): number =>
+    Math.abs(d) < 1e-6 ? Infinity : (Math.sign(d) * half - from) / d;
+  const back = Math.min(reach(dx, shot.x, t.hx), reach(dz, -shot.y, t.hz)) + 0.34;
+  return {
+    x: t.x + shot.x + dx * back,
+    z: t.z - shot.y + dz * back,
+    turn: Math.atan2(-dx, -dz),
+  };
+}
+
+function nameTag(name: string): Sprite {
+  const size = 44;
+  const font = `600 ${size}px "Figtree Variable", system-ui, sans-serif`;
+  const probe = canvas(1, 1)[1];
+  probe.font = font;
+  const wide = Math.ceil(Math.min(520, probe.measureText(name).width)) + 52;
+  const [c, g] = canvas(wide, 76);
+  g.fillStyle = 'rgb(11 26 24 / 82%)';
+  g.strokeStyle = 'rgb(201 151 78 / 85%)';
+  g.lineWidth = 3;
+  g.beginPath();
+  g.roundRect(3, 3, wide - 6, 70, 12);
+  g.fill();
+  g.stroke();
+  g.font = font;
+  g.fillStyle = '#ffe9c7';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(name, wide / 2, 40, wide - 40);
+  const map = new CanvasTexture(c);
+  map.colorSpace = SRGBColorSpace;
+  const tag = new Sprite(
+    new SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false }),
+  );
+  tag.userData.wide = wide / 76;
+  tag.renderOrder = 8;
+  tag.position.y = EYE;
+  return tag;
+}
+
+function forget(tag: Sprite): void {
+  tag.removeFromParent();
+  tag.material.map?.dispose();
+  tag.material.dispose();
+}

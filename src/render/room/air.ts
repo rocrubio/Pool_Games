@@ -23,6 +23,7 @@ import {
   LAMP_Y,
   LEDGE,
   PHONE,
+  READING_LAMP,
   ROOM,
   SLOTS,
   TABLES,
@@ -71,7 +72,13 @@ function halos(): Halo[] {
     for (const k of b.length > 2 ? [-0.75, 0.75] : [0])
       onTable(ROOM.east - 0.98, b.z + k, h(0.81), k);
   }
-  HIGH_TABLES.forEach((t, i) => onTable(t.x, t.z, h(1.15), i ? 0.7 : -0.7));
+  for (const t of HIGH_TABLES) onTable(t.x, t.z, h(1.15), -0.7);
+  out.push({
+    at: [READING_LAMP.x, h(1.52), READING_LAMP.z],
+    size: 1.1,
+    colour: '#ffb868',
+    power: 0.3,
+  });
   candle(LEDGE.x - 1, h(1.19), ROOM.south - 0.16);
   candle(LEDGE.x + 0.9, h(1.19), ROOM.south - 0.16);
   out.push({ at: [JUKEBOX.x - 0.3, h(1.0), JUKEBOX.z], size: 1.9, colour: '#ff6a3a', power: 0.13 });

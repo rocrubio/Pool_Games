@@ -1,9 +1,19 @@
 import { BufferGeometry, Float32BufferAttribute, PlaneGeometry } from 'three';
 import { createRng } from '../../physics/dmath';
 import { addCandle, addDrink, addRoundTable, addStool } from './bar';
+import { addDartBoard, addMirrorFrame, addReadingCorner } from './corners';
 import type { Batch, Look } from './batch';
 import { BULBS } from './light';
-import { CHALKBOARD, CUE_RACK, FLOOR_Y, HIGH_TABLES, LEDGE, ROOM } from './plan';
+import {
+  CHALKBOARD,
+  CUE_RACK,
+  FLOOR_Y,
+  HIGH_STOOLS,
+  HIGH_TABLES,
+  LEDGE,
+  LEDGE_STOOLS,
+  ROOM,
+} from './plan';
 import type { Print, Region } from './prints';
 import { BRASS, DARK, IRON, WALNUT } from './shell';
 
@@ -253,18 +263,22 @@ export function addDecor(b: Batch, at: Record<Print, Region>): void {
   addPlant(b, 4.95, -6.75, 1.95, 6);
   addPlant(b, -5.05, 7.65, 1.45, 8);
 
-  // East wall between the lamps, over the snooker players' bench.
+  // East wall: the players' gallery over the long benches.
+  b.at(ROOM.east, 4.9, -Math.PI / 2);
+  addPicture(b, at.night, 0.6, 0.8, -0.98, 1.8, true);
+  addPicture(b, at.photo, 0.8, 0.6, -0.1, 1.84, false);
+  addPicture(b, at.cup, 0.54, 0.72, 0.8, 1.8, true);
   b.at(ROOM.east, -2.7, -Math.PI / 2);
-  addPicture(b, at.cup, 0.42, 0.56, -1.05, 1.72, true);
-  addPicture(b, at.photo, 0.6, 0.45, -0.42, 1.78, false);
-  addPicture(b, at.three, 0.46, 0.61, 0.24, 1.74, false);
-  addPicture(b, at.paths, 0.42, 0.56, 0.86, 1.72, true);
+  addPicture(b, at.paths, 0.54, 0.72, -0.72, 1.74, true);
+  addPicture(b, at.three, 0.54, 0.72, 0.1, 1.74, false);
+  addPicture(b, at.one, 0.54, 0.72, 0.9, 1.74, true);
   // West wall.
   b.at(ROOM.west, 0, Math.PI / 2);
-  addPicture(b, at.night, 0.54, 0.72, 5.25, 1.72, true);
-  addPicture(b, at.one, 0.54, 0.72, 3.55, 1.7, false);
-  addPicture(b, at.photo, 0.72, 0.54, -4.02, 1.7, true);
+  addPicture(b, at.photo, 0.5, 0.375, 5.98, 1.72, true);
   addPicture(b, at.cup, 0.48, 0.64, -7.2, 1.7, true);
+  addDartBoard(b, at.darts);
+  addMirrorFrame(b);
+  addReadingCorner(b);
   // South wall with a shelf to lean on.
   b.at(LEDGE.x, ROOM.south, Math.PI);
   b.box('wood', [LEDGE.width, 0.045, 0.3], { ...WALNUT, gloss: 0.5 }, 0, 1.1, 0.15);
@@ -277,7 +291,7 @@ export function addDecor(b: Batch, at: Record<Print, Region>): void {
   addDrink(b, 0.8, 0, 0.14, 'pint');
   addDrink(b, -0.7, 0, 0.17, 'pint');
   addDrink(b, -0.15, 0, 0.13, 'wine');
-  for (const x of [-1.15, -0.45, 0.45, 1.2]) addStool(b, LEDGE.x + x, ROOM.south - 0.52);
+  for (const p of LEDGE_STOOLS) addStool(b, p.x, p.z);
 
   // The way in: a panelled door with a round window.
   b.at(-3.0, ROOM.south, Math.PI);
@@ -302,11 +316,8 @@ export function addDecor(b: Batch, at: Record<Print, Region>): void {
   b.card('prints', 0.4, 0.4, { colour: '#fff', emit: 0.5, region: at.clock }, 0, 2.2, 0.03);
   b.ring('plain', 0.2, 0.02, BRASS, 0, 2.2, 0.03);
 
-  HIGH_TABLES.forEach((t, i) => {
-    addRoundTable(b, t.x, t.z, 1.08, i ? 0.7 : -0.7);
-    addStool(b, t.x + 0.55, t.z + 0.3);
-    addStool(b, t.x + 0.08, t.z - 0.62);
-  });
+  for (const t of HIGH_TABLES) addRoundTable(b, t.x, t.z, 1.08, -0.7);
+  for (const p of HIGH_STOOLS) addStool(b, p.x, p.z);
 
   // Coat stand with a coat, a scarf and a hat.
   b.at(-5.05, 6.75);
