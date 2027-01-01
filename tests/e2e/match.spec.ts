@@ -3,6 +3,8 @@ import { allReady, concede, create, inStep, join, LONG, phase, shot } from './cl
 
 // Two people who press the keys are needed, so each test is a room with friends in it.
 test.setTimeout(900_000);
+// A control that never shows fails the test by name instead of holding it to the end.
+test.use({ actionTimeout: 120_000 });
 // Small windows draw faster; only the test that clicks pockets needs the large one.
 const SIZE = { width: 960, height: 560 };
 const LARGE = { width: 1280, height: 720 };
@@ -64,6 +66,13 @@ test('9-ball: fouls, Why? link, warning, three fouls and a rematch', async ({ br
   await start(pages);
   const [page] = pages as [Page, Page];
   await expect(page.locator('#ball-on')).toContainText('the 1');
+  // The banner goes after 5 seconds, which software rendering can spend on a few pictures. It
+  // stays here, so that its link can be clicked however slowly the machine draws.
+  await page.evaluate(() => {
+    const set = window.setTimeout.bind(window);
+    window.setTimeout = ((f: () => void, ms?: number) =>
+      set(f, ms === 5200 ? 600_000 : ms)) as typeof window.setTimeout;
+  });
   await shot(pages);
   await expect(page.locator('.banner')).toContainText('Foul');
   await expect(page.locator('.banner')).toContainText('The cue ball hit nothing');
@@ -73,6 +82,8 @@ test('9-ball: fouls, Why? link, warning, three fouls and a rematch', async ({ br
   await expect(page.locator('article.target h3')).toHaveText('Wrong ball first');
   await expect(page.locator('article.target')).toBeInViewport();
   await page.keyboard.press('Escape');
+  // Put away as its timer would have: it lies where the next shots point and scroll.
+  await page.locator('.banner').evaluate((el) => ((el as HTMLElement).hidden = true));
 
   for (let i = 0; i < 3; i++) await shot(pages);
   await expect(page.locator('#hint')).toContainText('A third loses the frame');
@@ -111,7 +122,8 @@ test('8-ball: break options, calling a ball and pocket, safety, concede', async 
     Array.from({ length: (to - from) / 6 }, (_, i) => from + i * 6);
   // Aims past the balls, or the game would fill in the pocket by itself.
   await page.keyboard.down('d');
-  await page.waitForTimeout(600);
+  // Towards the head rail, where no ball lies, however many pictures the machine draws.
+  await page.waitForFunction(() => Math.cos(Number(document.body.dataset.aim)) < -0.2);
   await page.keyboard.up('d');
   await expect(page.locator('#call')).toHaveText('Call: click a ball');
   const x = await sweep(range(820, 940), 350);

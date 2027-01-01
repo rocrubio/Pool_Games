@@ -237,7 +237,13 @@ export const table = (p: Page): Promise<string | null> =>
 
 export async function inStep(pages: Page[]): Promise<void> {
   for (const p of pages) await expect(p.locator('body')).toHaveAttribute('data-phase', 'aim', LONG);
-  await expect.poll(async () => new Set(await Promise.all(pages.map(table))).size, LONG).toBe(1);
+  // A page that has no match yet has no table to compare.
+  await expect
+    .poll(async () => {
+      const seen = new Set(await Promise.all(pages.map(table)));
+      return seen.size === 1 && !seen.has('');
+    }, LONG)
+    .toBe(true);
 }
 
 /** The player at the table plays a soft shot; everyone must end on the same table. */

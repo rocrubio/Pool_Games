@@ -11,6 +11,7 @@ import {
 } from './club';
 
 test.setTimeout(900_000);
+test.use({ actionTimeout: 120_000 });
 const errors: string[] = [];
 test.beforeEach(() => void (errors.length = 0));
 test.afterEach(async ({ browser }) => {

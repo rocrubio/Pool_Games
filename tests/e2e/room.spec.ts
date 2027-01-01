@@ -63,10 +63,11 @@ test('a glass is sipped, put down and picked up, and blurs the picture', async (
   await home(page);
   await expect.poll(blur).toContain('blur');
   await choose(page, '8-ball');
-  await expect.poll(blur).toBe('');
+  // The room behind the picker stays blurred; what one has to read never is.
+  await expect(page.locator('#ui')).toHaveCSS('filter', 'none');
   await page.getByRole('button', { name: /^Practise/ }).click();
   await expect.poll(blur).toContain('blur');
   await page.keyboard.press('Escape');
-  await expect.poll(blur).toBe('');
+  await expect(page.locator('#ui')).toHaveCSS('filter', 'none');
   expect(errors).toEqual([]);
 });
