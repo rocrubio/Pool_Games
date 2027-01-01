@@ -459,7 +459,7 @@ Suggested build order (each stage playable and tested):
 
 5. Every row of section 4 works.
 6. With Shift held, the same key press turns the aim about 8× less than without it; pressing or releasing Shift does not move the aim. Nothing but Space shoots.
-6a. Walking never ends stuck or inside something; every place can be reached on foot, by click and by number.
+6a. Walking never ends stuck or inside something; every place can be reached on foot and by click.
 6b. The ball on is marked exactly when one ball is legal (section 4.3).
 
 **Physics**

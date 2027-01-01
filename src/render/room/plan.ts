@@ -209,7 +209,7 @@ export const VISITS: Partial<Record<Station, Stand>> = {
 };
 
 /** Close over the cloth, relative to the table in use. */
-export const CUE_POSE: Pose = { at: [-0.22, 0.72, 0.98], look: [-0.04, -0.12, 0.16], fov: 46 };
+const CUE_POSE: Pose = { at: [-0.22, 0.72, 0.98], look: [-0.04, -0.12, 0.16], fov: 46 };
 /** The cue on the table: tip and butt end. */
 export const CUE_LIES = { tip: [-0.72, 0.034, -0.43], butt: [0.62, 0.034, 0.17] } as const;
 

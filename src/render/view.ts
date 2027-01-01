@@ -286,10 +286,6 @@ export class View {
     this.club.guests.seat(list, this.slot);
   }
 
-  guestReacts(id: string, mood: 'happy' | 'sad'): void {
-    this.club.guests.react(id, mood);
-  }
-
   /** Everybody somebody on foot has to walk round. */
   get crowd(): Round[] {
     return [...this.club.people.solids, ...this.club.guests.solids];

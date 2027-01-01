@@ -79,7 +79,7 @@ export function skillAt(q: number): Skill {
 }
 
 /** Where each regular stands on that scale. */
-export const FOOSBALL_STANDING: Record<Level, number> = {
+const FOOSBALL_STANDING: Record<Level, number> = {
   easy: 0,
   fair: 0.25,
   medium: 0.5,

@@ -153,10 +153,6 @@ export class MatchSession {
   get canConcedeFrame(): boolean {
     return this.myTeam >= 0 && canConcedeFrame(this.state, this.myTeam);
   }
-  get online(): boolean {
-    return this.mine.length < this.names.length;
-  }
-
   ball(id: number): Ball | undefined {
     return this.balls.find((b) => b.id === id && b.state === 'on');
   }
@@ -280,10 +276,6 @@ export function localMatch(
   const core = 'match' in from ? MatchCore.resume(from) : MatchCore.start(from, seed());
   const act = (seat: number, a: Action): boolean => {
     if (!core.act(seat, a, seed())) return false;
-    // The people sit together, so one "yes" speaks for all of them.
-    for (const s of core.snapshot.vote?.waiting ?? []) {
-      if (!bots[s]) core.act(s, { k: 'answer', yes: true }, seed());
-    }
     news.snap(core.snapshot);
     driver.update();
     return true;

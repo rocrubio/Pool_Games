@@ -100,10 +100,6 @@ export class Guests {
     this.slot = slot;
   }
 
-  react(id: string, mood: 'happy' | 'sad'): void {
-    this.shown.get(id)?.body?.react(mood);
-  }
-
   /** What is in the way of somebody walking. */
   get solids(): Round[] {
     return [...this.shown.values()].filter((s) => s.body).map(({ x, z }) => ({ x, z, r: 0.42 }));

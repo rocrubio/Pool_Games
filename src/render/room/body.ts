@@ -77,10 +77,6 @@ export class Body {
     this.figure.lookAt(p);
   }
 
-  react(mood: 'happy' | 'sad'): void {
-    this.figure.react(mood);
-  }
-
   /** `speed` in metres a second, below zero backwards. */
   update(t: number, dt: number, speed: number): void {
     const { act } = this.figure;
