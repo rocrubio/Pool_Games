@@ -22,6 +22,11 @@ const QUALITIES = {
   '7alt': { voicing: [4, 8, 10, 3], tones: [0, 4, 10, 1, 3, 8], scale: [0, 1, 3, 4, 6, 8, 10] },
   m7b5: { voicing: [3, 6, 10, 0], tones: [0, 3, 6, 10], scale: [0, 3, 5, 6, 8, 10] },
   dim7: { voicing: [0, 3, 6, 9], tones: [0, 3, 6, 9], scale: [0, 2, 3, 5, 6, 8, 9, 11] },
+  // Plain chords, for the guitars of the rumba and the rock and roll.
+  '': { voicing: [0, 4, 7, 0], tones: [0, 4, 7], scale: [0, 2, 4, 5, 7, 9, 11] },
+  m: { voicing: [0, 3, 7, 0], tones: [0, 3, 7], scale: [0, 2, 3, 5, 7, 8, 9, 10] },
+  '7': { voicing: [4, 7, 10, 0], tones: [0, 4, 7, 10], scale: [0, 2, 3, 4, 5, 6, 7, 9, 10] },
+  '7b9': { voicing: [4, 7, 10, 1], tones: [0, 4, 7, 10, 1], scale: [0, 1, 4, 5, 7, 8, 10] },
 } as const satisfies Record<string, Quality>;
 
 const LETTERS: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -47,6 +52,12 @@ export function parsePitch(name: string): number {
   const shift = match[2] === 'b' ? -1 : match[2] === '#' ? 1 : 0;
   return LETTERS[match[1]!]! + shift + 12 * (Number(match[3]) + 1);
 }
+
+/** The chords of one bar and where in it each begins. */
+export type Chords = { at: number; chord: Chord }[];
+
+export const chordAt = (chords: Chords, at: number): Chord =>
+  (chords.filter((c) => c.at <= at + 1e-6).at(-1) ?? chords[0]!).chord;
 
 export const has = (set: readonly number[], chord: Chord, pitch: number): boolean =>
   set.includes((((pitch - chord.root) % 12) + 12) % 12);

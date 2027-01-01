@@ -37,7 +37,7 @@ interface Pluck {
 }
 
 /** A plucked string: its first shape runs round and round and loses overtones on the way. */
-function string(p: Pluck): Samples {
+export function string(p: Pluck): Samples {
   const w = (TAU * p.hz) / R;
   const k = Math.exp((-TAU * p.loss) / R);
   // The loss filter delays the wave too, so the string has to be that much shorter.
@@ -225,7 +225,7 @@ interface Horn {
   attack: number;
 }
 
-const HORNS: Record<'sax' | 'trumpet', Horn> = {
+const HORNS: Record<'sax' | 'trumpet' | 'horn', Horn> = {
   sax: {
     open: [1.6, 5.2],
     low: 150,
@@ -251,6 +251,19 @@ const HORNS: Record<'sax' | 'trumpet', Horn> = {
     vibrato: 0.13,
     attack: 0.022,
   },
+  // Soft and round, for the chords behind a ballad.
+  horn: {
+    open: [1.3, 2.8],
+    low: 120,
+    body: [
+      [450, 1.4, 5],
+      [1250, 2, -2],
+      [2100, 2.5, -4],
+    ],
+    breath: 0.04,
+    vibrato: 0.09,
+    attack: 0.07,
+  },
 };
 
 /** Rounds off the jump of a sawtooth so that it does not fold back as false tones. */
@@ -267,7 +280,7 @@ function corner(phase: number, step: number): number {
 }
 
 /** A whole phrase in one breath: the pitch glides, the tone opens with the pressure. */
-export function blow(kind: 'sax' | 'trumpet', notes: readonly Blown[], rng: Rng): Samples {
+export function blow(kind: 'sax' | 'trumpet' | 'horn', notes: readonly Blown[], rng: Rng): Samples {
   const horn = HORNS[kind];
   const end = notes.at(-1)!.at + notes.at(-1)!.seconds;
   const s = silence(end + 0.25, R);

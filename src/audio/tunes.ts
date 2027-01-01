@@ -1,36 +1,75 @@
+import type { GrooveName } from './grooves';
+import { GROOVE_TUNES } from './grooveTunes';
 import type { RecordId } from './records';
 
 /** The written part of each record: own changes and own themes. */
 
-export type LeadVoice = 'sax' | 'trumpet' | 'guitar' | 'vibes' | 'keys';
+export type LeadVoice =
+  | 'sax'
+  | 'trumpet'
+  | 'guitar'
+  | 'vibes'
+  | 'keys'
+  | 'twang'
+  | 'piano'
+  | 'flute'
+  | 'nylon'
+  | 'organ'
+  | 'horn'
+  | 'clean';
 
-export interface Tune {
+/** What every record has written down. */
+interface Written {
   bpm: number;
   /** Makes the records equally loud. */
   level: number;
-  /** Long to short eighth. */
+  /** Long to short eighth; 1 is straight. */
   swing: number;
-  comp: 'rhodes' | 'felt' | 'guitar';
   /** Bars, split by |; two chords in a bar share it. */
   form: Record<string, string>;
   /** Melodies by part: bars split by |, notes as `beat pitch length`, in straight eighths. */
   themes: Record<string, string>;
   intro: string;
   ending: string;
-  plan: readonly Part[];
 }
 
-export interface Part {
+/** A jazz record: its rhythm section swings, and is steered by the feel of each part. */
+export interface SwingTune extends Written {
+  groove?: undefined;
+  comp: 'rhodes' | 'felt' | 'guitar';
+  plan: readonly SwingPart[];
+}
+
+/** A record in another style, with rhythm section patterns of its own. */
+export interface GrooveTune extends Written {
+  groove: GrooveName;
+  comp?: undefined;
+  /** Who plays over the intro. */
+  opening?: { lead: LeadVoice; theme: string };
+  plan: readonly GroovePart[];
+}
+
+export type Tune = SwingTune | GrooveTune;
+
+interface Section {
   part: string;
   lead?: LeadVoice;
   /** Plays the written theme; otherwise the lead improvises. */
   theme?: string;
-  feel: 'two' | 'walk' | 'still';
   /** 0 to 1: how much the band leans in. */
   heat: number;
 }
 
-const SLOW_TRAIN: Tune = {
+export interface SwingPart extends Section {
+  feel: 'two' | 'walk' | 'still';
+}
+
+export interface GroovePart extends Section {
+  /** Stop time in the first four bars. */
+  stops?: boolean;
+}
+
+const SLOW_TRAIN: SwingTune = {
   bpm: 84,
   level: 0.9,
   swing: 1.75,
@@ -68,7 +107,7 @@ const SLOW_TRAIN: Tune = {
   ],
 };
 
-const BRASS_RAIL: Tune = {
+const BRASS_RAIL: SwingTune = {
   bpm: 118,
   level: 0.9,
   swing: 1.6,
@@ -105,7 +144,7 @@ const BRASS_RAIL: Tune = {
   ],
 };
 
-const WET_STREETS: Tune = {
+const WET_STREETS: SwingTune = {
   bpm: 72,
   level: 1.15,
   swing: 1.6,
@@ -138,4 +177,5 @@ export const TUNES: Record<RecordId, Tune> = {
   'slow-train': SLOW_TRAIN,
   'brass-rail': BRASS_RAIL,
   'wet-streets': WET_STREETS,
+  ...GROOVE_TUNES,
 };

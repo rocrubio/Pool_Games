@@ -13,6 +13,16 @@ import {
   vibesNote,
   type Blown,
 } from './instruments';
+import {
+  flute,
+  nylonNote,
+  organNote,
+  percussion,
+  pianoNote,
+  Rotor,
+  twangNote,
+  type Percussion,
+} from './timbres';
 import { compose, perform, type TimedNote } from './music';
 import type { RecordId } from './records';
 import { TUNES, type LeadVoice, type Tune } from './tunes';
@@ -21,6 +31,26 @@ import { createRng } from '../physics/dmath';
 /** Plays a record without end, a few seconds at a time. */
 
 const R = BAND_RATE;
+const SLAP_BACK = 0.115;
+const PITCHED = {
+  rhodes: rhodesNote,
+  felt: feltNote,
+  guitar: guitarNote,
+  vibes: vibesNote,
+  nylon: nylonNote,
+  twang: twangNote,
+  piano: pianoNote,
+};
+const HAND: ReadonlySet<string> = new Set<Percussion>([
+  'snare',
+  'slap',
+  'clap',
+  'palm',
+  'cajon',
+  'cajonTop',
+  'shaker',
+  'brush',
+]);
 const PAUSE = 4;
 
 interface Place {
@@ -51,6 +81,28 @@ const PLACES = {
   ride: { pan: 0.42, gain: 0.22, room: 0.14 },
   hat: { pan: -0.42, gain: 0.13, room: 0.1 },
   crash: { pan: 0.3, gain: 0.27, room: 0.2 },
+  // The other styles.
+  twang: { pan: -0.15, gain: 0.4, room: 0.12, release: 0.07 },
+  echo: { pan: 0.32, gain: 0.155, room: 0.1, release: 0.07 },
+  boogie: { pan: 0.28, gain: 0.17, room: 0.14, release: 0.1 },
+  pianoLead: { pan: 0.22, gain: 0.36, room: 0.18, release: 0.12 },
+  strum: { pan: 0.3, gain: 0.15, room: 0.16, release: 0.08 },
+  nylon: { pan: -0.2, gain: 0.45, room: 0.22, release: 0.12 },
+  arp: { pan: 0.34, gain: 0.2, room: 0.22, release: 0.25 },
+  clean: { pan: 0.18, gain: 0.46, room: 0.22, release: 0.12 },
+  organPad: { pan: 0, gain: 0.075, room: 0.14 },
+  organ: { pan: 0, gain: 0.2, room: 0.2 },
+  hornPad: { pan: -0.3, gain: 0.075, room: 0.3 },
+  flute: { pan: -0.16, gain: 0.22, room: 0.3 },
+  horn: { pan: -0.2, gain: 0.23, room: 0.3 },
+  snare: { pan: -0.12, gain: 0.42, room: 0.18 },
+  slap: { pan: -0.05, gain: 0.14, room: 0.06 },
+  clap: { pan: -0.34, gain: 0.27, room: 0.2 },
+  palm: { pan: 0.4, gain: 0.16, room: 0.2 },
+  cajon: { pan: 0.05, gain: 0.34, room: 0.08 },
+  cajonTop: { pan: 0.1, gain: 0.17, room: 0.12 },
+  shaker: { pan: -0.4, gain: 0.15, room: 0.1 },
+  brush: { pan: -0.2, gain: 0.3, room: 0.16 },
 } as const satisfies Record<string, Place>;
 type PlaceName = keyof typeof PLACES;
 
@@ -65,6 +117,8 @@ interface Sounding {
   scoop: number;
   /** Swayed by the motor of the vibraphone or the tremolo of the electric piano. */
   sway: number;
+  /** Goes through the rotating speaker. */
+  turning: boolean;
 }
 
 /** Notes already computed. The least recently used go first when there are too many. */
@@ -128,6 +182,7 @@ class Room {
 export class Band {
   private readonly shelf = new Shelf();
   private readonly room = new Room();
+  private readonly rotor = new Rotor();
   private readonly rng: Rng;
   private readonly tune: Tune;
   private waiting: TimedNote[] = [];
@@ -173,10 +228,12 @@ export class Band {
     const left = silence(seconds, R).subarray(0, n) as Samples;
     const right = silence(seconds, R).subarray(0, n) as Samples;
     const send = new Float32Array(n);
+    const organ = new Float32Array(n);
     const end = this.now + n;
     while (this.until < end) this.begin();
     this.cue(end);
-    this.playing = this.playing.filter((v) => this.mix(v, left, right, send, n));
+    this.playing = this.playing.filter((v) => this.mix(v, left, right, send, n, organ));
+    if (this.tune.groove === 'soul') this.rotor.run(organ, [left, right]);
     this.room.run(send, [left, right]);
     [left, right].forEach((side, k) => this.colour(side, k));
     this.now = end;
@@ -187,13 +244,16 @@ export class Band {
     const { notes, seconds } = perform(this.record, compose(this.record, this.rng), this.rng);
     this.base = this.until;
     // Horns breathe in phrases, so theirs are taken together.
-    const horns = notes.filter((n) => n.lead === 'sax' || n.lead === 'trumpet');
+    const horns = notes.filter(
+      (n) => n.lead === 'sax' || n.lead === 'trumpet' || n.lead === 'flute' || n.lead === 'horn',
+    );
     this.waiting.push(...notes.filter((n) => !horns.includes(n)));
     this.waiting.forEach((n) => (n.time += this.base / R));
     for (let i = 0; i < horns.length;) {
       let j = i + 1;
       while (
         j < horns.length &&
+        horns[j]!.lead === horns[i]!.lead &&
         horns[j]!.time - (horns[j - 1]!.time + horns[j - 1]!.seconds) < 0.09
       )
         j++;
@@ -213,14 +273,14 @@ export class Band {
   }
 
   private phrase(notes: readonly TimedNote[]): void {
-    const kind = notes[0]!.lead as 'sax' | 'trumpet';
+    const kind = notes[0]!.lead as 'sax' | 'trumpet' | 'flute' | 'horn';
     const from = notes[0]!.time;
     const blown = notes.map((n, i): Blown => {
       const next = notes[i + 1];
       const seconds = next ? next.time - n.time : n.seconds * 0.94;
       return { at: n.time - from, seconds, pitch: n.pitch, gain: n.gain, scoop: n.scoop ?? 0 };
     });
-    const buffer = blow(kind, blown, this.rng);
+    const buffer = kind === 'flute' ? flute(blown, this.rng) : blow(kind, blown, this.rng);
     this.sound(kind, buffer, { ...notes[0]!, gain: 1, seconds: Infinity, scoop: 0 }, 1);
   }
 
@@ -234,14 +294,15 @@ export class Band {
       rate,
       gain: n.gain * place.gain,
       place,
-      scoop: name === 'bass' || name === 'guitar' ? (n.scoop ?? 0) : 0,
+      scoop: name === 'bass' || name === 'guitar' || name === 'clean' ? (n.scoop ?? 0) : 0,
+      turning: name === 'organ' || name === 'organPad',
       sway: name === 'vibes' ? 0.22 : name === 'rhodes' || name === 'solo' ? 0.16 : 0,
     });
   }
 
   /** Computes every other pitch and three strengths; the rest is a small change of speed. */
-  private note(kind: 'rhodes' | 'felt' | 'guitar' | 'vibes', place: PlaceName, n: TimedNote): void {
-    const make = { rhodes: rhodesNote, felt: feltNote, guitar: guitarNote, vibes: vibesNote }[kind];
+  private note(kind: keyof typeof PITCHED, place: PlaceName, n: TimedNote): void {
+    const make = PITCHED[kind];
     const zone = 2 * Math.round(n.pitch / 2);
     const force = Math.min(2, Math.floor(n.gain * 3.6 - 0.6));
     const level = Math.max(0, force);
@@ -256,7 +317,7 @@ export class Band {
     const take = Math.floor(rng() * 3);
     if (n.voice === 'comp') {
       if (this.tune.comp === 'guitar') this.note('guitar', 'chop', n);
-      else this.note(this.tune.comp, this.tune.comp, n);
+      else this.note(this.tune.comp!, this.tune.comp!, n);
     } else if (n.voice === 'lead') this.lead(n.lead!, n);
     else if (n.voice === 'bass') {
       if (n.beats < 0.3) {
@@ -285,8 +346,21 @@ export class Band {
         n,
         1,
       );
+    } else if (n.voice === 'piano') this.note('piano', 'boogie', n);
+    else if (n.voice === 'strum') this.note('nylon', 'strum', n);
+    else if (n.voice === 'arp') this.note('guitar', 'arp', n);
+    else if (n.voice === 'organ') this.organ('organPad', n);
+    else if (n.voice === 'horns') this.horns(n);
+    else if (HAND.has(n.voice)) {
+      const kind = n.voice as Percussion;
+      this.sound(
+        kind,
+        shelf.get(`${kind} ${take}`, () => percussion(kind, rng)),
+        n,
+        between(rng, 0.98, 1.02),
+      );
     } else {
-      const kind = n.voice;
+      const kind = n.voice as Parameters<typeof drum>[0];
       this.sound(
         kind,
         shelf.get(`${kind} ${take}`, () => drum(kind, rng)),
@@ -301,11 +375,41 @@ export class Band {
       if (this.tune.comp === 'felt') this.note('felt', 'touch', n);
       else this.note('rhodes', 'solo', n);
     } else if (kind === 'guitar') this.note('guitar', 'guitar', n);
-    else this.note('vibes', 'vibes', n);
+    else if (kind === 'clean') this.note('guitar', 'clean', n);
+    else if (kind === 'nylon') this.note('nylon', 'nylon', n);
+    else if (kind === 'piano') this.note('piano', 'pianoLead', n);
+    else if (kind === 'organ') this.organ('organ', n);
+    else if (kind === 'twang') {
+      this.note('twang', 'twang', n);
+      // Slap-back: the tape gives the note back once, a moment later.
+      this.note('twang', 'echo', { ...n, time: n.time + SLAP_BACK });
+    } else this.note('vibes', 'vibes', n);
+  }
+
+  private organ(place: 'organ' | 'organPad', n: TimedNote): void {
+    const held = Math.max(1, Math.round(n.seconds * 20)) / 20;
+    const buffer = this.shelf.get(`organ ${n.pitch} ${held}`, () =>
+      organNote(n.pitch, held, this.rng),
+    );
+    this.sound(place, buffer, n, 1);
+  }
+
+  private horns(n: TimedNote): void {
+    const held = Math.max(1, Math.round(n.seconds * 10)) / 10;
+    const note = { at: 0, seconds: held, pitch: n.pitch, gain: 0.7, scoop: 0 };
+    const buffer = this.shelf.get(`horns ${n.pitch} ${held}`, () => blow('horn', [note], this.rng));
+    this.sound('hornPad', buffer, n, 1);
   }
 
   /** Adds one note; false once it has died away. */
-  private mix(v: Sounding, left: Samples, right: Samples, send: Float32Array, n: number): boolean {
+  private mix(
+    v: Sounding,
+    left: Samples,
+    right: Samples,
+    send: Float32Array,
+    n: number,
+    organ: Float32Array,
+  ): boolean {
     const { buffer, place } = v;
     const from = Math.max(0, v.start - this.now);
     const l = v.gain * Math.cos(((place.pan + 1) * Math.PI) / 4) * Math.SQRT2;
@@ -325,8 +429,11 @@ export class Band {
       const part = at - k;
       let x = (buffer[k]! + (buffer[k + 1]! - buffer[k]!) * part) * level;
       if (v.sway) x *= 1 + v.sway * Math.sin(((this.now + i) / R) * 2 * Math.PI * 4.3);
-      left[i]! += x * l;
-      right[i]! += x * r;
+      if (v.turning) organ[i]! += x * v.gain;
+      else {
+        left[i]! += x * l;
+        right[i]! += x * r;
+      }
       send[i]! += x * v.gain * place.room;
     }
     return true;
