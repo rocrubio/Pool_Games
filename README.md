@@ -6,7 +6,7 @@
 
 - 8-ball, 9-ball, cutthroat and snooker, each with a referee that knows the rules and says why something is a foul.
 - Darts on a steel-tip board: 501 and 301, cricket, round the clock and practice, for two to four players or two against two. You aim with the mouse and time the release.
-- Foosball (futbolín) on a rustic Spanish table with its own ball physics: one against one, two against two with a swap of halves, and practice.
+- Foosball (futbolín) on a rustic Spanish table with its own ball physics: one against one, two against two with a swap of halves, and practice with the whole table to yourself.
 - A basement club you walk about in. There is no menu: go to a table to play, to the jukebox for another record, to the bar for a drink, to the notice board by the way in for settings and how to play. A name shows when you come near something or point at it.
 - Panels built like a 1950s bar machine: chrome, enamel, paper title cards and lit keys.
 - A mirror where you put together your own person. Friends in a room see you walk about as that person.

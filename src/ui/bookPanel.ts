@@ -120,7 +120,7 @@ export function bookPanel(
               h(
                 'p',
                 { class: 'lead empty' },
-                'Nothing written yet. Win or lose a frame and it goes in the book.',
+                'Nothing written yet. Win or lose a match and it goes in the book.',
               ),
             ]),
         ...(past.length ? [h('h3', {}, 'Matches'), h('ol', { class: 'past' }, ...past)] : []),

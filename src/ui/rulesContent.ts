@@ -169,7 +169,7 @@ const FOOSBALL: RuleEntry[] = [
   {
     ids: [],
     title: 'Practice',
-    text: 'You play alone against bars that stand still. R brings a new ball in.',
+    text: 'You play alone: the other side has its players lifted out of the way, so the whole table is yours. The ball comes in through the side hole, and R brings it back.',
     example: 'Practise passing from midfield to attack, and press R when the ball is lost.',
   },
 ];
