@@ -1,5 +1,5 @@
 /* Wood grain and the painted lines of the floor, made on a canvas when first wanted. */
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
+import { CanvasTexture, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from 'three';
 import { GOAL, TABLE } from '../../foosball/config';
 import { createRng } from '../../physics/dmath';
 
@@ -123,4 +123,12 @@ export function floorTexture(): CanvasTexture {
     g.fillRect(rng() * w, rng() * h, 1 + rng() * 7, 1 + rng() * 2);
   }
   return texture(c);
+}
+
+/**
+ * The players' paint: old enamel, half matt, not the gloss of plastic. One material for all
+ * of them; the colours are in the vertices.
+ */
+export function enamelMaterial(): MeshStandardMaterial {
+  return new MeshStandardMaterial({ vertexColors: true, roughness: 0.56, metalness: 0.12 });
 }

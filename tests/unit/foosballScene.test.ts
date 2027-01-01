@@ -80,6 +80,30 @@ describe('foosball players', () => {
     }
   });
 
+  it('has a near and a far figure within their budgets', () => {
+    for (const team of [0, 1] as const) {
+      for (let seed = 0; seed < 32; seed++) {
+        const count = (detail: 'near' | 'far') =>
+          figureParts(team, seed, detail).reduce(
+            (n, g) => n + g.getAttribute('position').count / 3,
+            0,
+          );
+        expect(count('near')).toBeLessThanOrEqual(2500);
+        expect(count('far')).toBeLessThanOrEqual(450);
+      }
+    }
+  });
+
+  it('keeps the far figure to the same shape', () => {
+    for (const g of figureParts(0, 2, 'far')) {
+      const pos = g.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        const p = new Vector3().fromBufferAttribute(pos, i);
+        expect(outside(p)).toBeLessThan(p.y < -0.042 ? 0.001 : 0.0025);
+      }
+    }
+  });
+
   it('moves them as the physics moves the bars', () => {
     const scene = new FoosballScene();
     const a = createSim();
@@ -207,7 +231,8 @@ describe('the place of the foosball table', () => {
   });
 
   it('leaves walkways of 0.8 m to walls, furniture and stools', () => {
-    for (const b of BLOCKS) expect(gap(table, b), `${b.x} ${b.z}`).toBeGreaterThanOrEqual(0.8);
+    for (const b of BLOCKS.filter((o) => o !== table))
+      expect(gap(table, b), `${b.x} ${b.z}`).toBeGreaterThanOrEqual(0.8);
     for (const r of ROUNDS) expect(gap(table, point(r, r.r))).toBeGreaterThanOrEqual(0.8);
     expect(table.x - table.hx - ROOM.west).toBeGreaterThanOrEqual(0.8);
     expect(ROOM.south - table.z - table.hz).toBeGreaterThanOrEqual(0.8);
@@ -237,7 +262,8 @@ describe('the place of the foosball table', () => {
           bar.s = (s * [0.655, 0.2, 0.2, 0.16][BARS[i]!.role]!) / 2;
         });
         const at = stationOf(side, holding, sim.bars);
-        for (const b of BLOCKS) expect(gap(point(at.stand, 0.22), b)).toBeGreaterThan(0);
+        for (const b of BLOCKS.filter((o) => o !== table))
+          expect(gap(point(at.stand, 0.22), b)).toBeGreaterThan(0);
         for (const hand of [at.left, at.right]) {
           expect(hand[1]).toBeCloseTo(PLAY_Y + SWING.axisHeight);
           expect(Math.hypot(hand[0] - at.stand.x, hand[2] - at.stand.z)).toBeLessThan(0.75);
