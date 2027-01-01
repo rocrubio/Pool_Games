@@ -1,18 +1,23 @@
+import { parseLook, type AvatarLook } from '../characters/look';
+import type { DrinkId } from '../game/drinks';
 import type { Action, Play, ShotRequest, Snapshot } from '../game/matchCore';
 import { CLOTHS, type AimHelp, type Cloth } from '../game/settings';
 import { LEVELS, type Level } from '../bots/level';
 import { CUE } from '../physics/config';
 import type { Shot } from '../physics/types';
+import { ROOM } from '../render/room/plan';
 import { BEST_OF, type BestOf } from '../rules/match';
 import type { Reds } from '../rules/racks';
 import type { Call, Game } from '../rules/types';
 
 /** Raise when messages change in a way older pages cannot read. */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 export const MAX_PEOPLE = 4;
 export const SEATS = 4;
 export const NAME_LENGTH = 16;
 export const CHAT_LENGTH = 200;
+/** Games that were left and can be gone on with. */
+export const MAX_KEPT = 6;
 export const REACTIONS = ['👏', '🔥', '😮', '😂', '😬', '🎱', '👍', '💀'] as const;
 
 export interface RoomSetup {
@@ -30,7 +35,46 @@ export interface Person {
   host: boolean;
   /** Set for a computer player. */
   bot?: Level;
+  look: AvatarLook;
+  /** What they hold in their hand. */
+  drink?: DrinkId | undefined;
 }
+
+/** Where somebody stands, in the coordinates of `render/room/plan.ts`. */
+export interface Place {
+  x: number;
+  z: number;
+  /** 0 looks south (+z), a quarter turn looks east. */
+  turn: number;
+  /** 0 stands, 1 walks at full pace. */
+  gait: number;
+}
+
+/** A game that was left before its end. */
+export interface KeptView {
+  id: string;
+  game: Game;
+  /** One name per seat, and whose seat it was. */
+  players: string[];
+  ids: string[];
+  /** Seats of each team, and the frames each team has won. */
+  teams: number[][];
+  score: number[];
+  /** Snooker: points in the frame that was left. */
+  points?: number[];
+  /** When it was left, in milliseconds since 1970. */
+  when: number;
+}
+
+/** The last thing somebody changed about what is played, or who plays. */
+export type Change = { by: string } & (
+  | { k: 'terms'; terms: Partial<RoomSetup> }
+  | { k: 'seats' }
+  | { k: 'joined' }
+  | { k: 'gone' }
+  | { k: 'resume'; game: Game }
+  | { k: 'left'; game: Game; kept: boolean }
+);
 
 export interface RoomView {
   code: string;
@@ -40,6 +84,14 @@ export interface RoomView {
   seats: (string | null)[];
   /** During a match: who holds each seat of the match. */
   players?: (string | null)[];
+  /** Seated people who agree to start. Computer players always do. */
+  ready: string[];
+  /** Goes up whenever the ticks are cleared, so that nobody agrees to what they have not seen. */
+  rev: number;
+  change?: Change;
+  kept: KeptView[];
+  /** The kept game that is proposed, if it is not a new one. */
+  resuming?: string;
 }
 
 export interface AimPose {
@@ -48,12 +100,20 @@ export interface AimPose {
 }
 
 export type ToHost =
-  | { t: 'hello'; v: number; name: string; token?: string }
+  | { t: 'hello'; v: number; name: string; look: AvatarLook; token?: string }
   | { t: 'name'; name: string }
   | { t: 'seat'; seat: number | null; person?: string }
+  | { t: 'look'; look: AvatarLook }
+  | { t: 'walk'; place: Place }
+  | { t: 'drink'; id: DrinkId | null }
   | { t: 'setup'; setup: Partial<RoomSetup> }
-  | { t: 'start' }
-  | { t: 'lobby' }
+  /** Agrees to start, or takes that back. After a match it asks for a rematch. */
+  | { t: 'ready'; yes: boolean; rev: number }
+  /** Leaves the table for everyone; an unfinished match is kept. */
+  | { t: 'aside' }
+  /** Proposes a kept game, or a new one again. */
+  | { t: 'resume'; id: string | null }
+  | { t: 'drop'; id: string }
   | { t: 'free'; seat: number }
   | { t: 'bot'; seat: number; level: Level }
   | { t: 'shot'; r: ShotRequest }
@@ -71,6 +131,7 @@ export type ToClient =
   | { t: 'snap'; snap: Snapshot }
   | { t: 'play'; play: Play }
   | { t: 'aim'; seat: number; pose: AimPose }
+  | { t: 'walk'; id: string; place: Place }
   | { t: 'chat'; from: string; name: string; text: string }
   | { t: 'react'; from: string; name: string; n: number }
   | { t: 'pong' }
@@ -127,6 +188,16 @@ function readCall(v: unknown): Call | undefined {
   if (v.pushOut === true) c.pushOut = true;
   return c;
 }
+
+function readPlace(v: unknown): Place | undefined {
+  if (!isObj(v)) return undefined;
+  const { x, z, turn, gait } = v;
+  if (!num(x, ROOM.west, ROOM.east) || !num(z, ROOM.north, ROOM.south)) return undefined;
+  return num(turn, -100, 100) && num(gait, 0, 1) ? { x, z, turn, gait } : undefined;
+}
+
+const isDrink = (v: unknown): v is DrinkId => typeof v === 'string' && /^[a-z-]{1,24}$/.test(v);
+const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64;
 
 const CHOICES = [
   'accept',
@@ -193,7 +264,7 @@ export function readToHost(raw: unknown): ToHost | undefined {
       if (!int(v.v, 0, 1e6)) return undefined;
       const token = typeof v.token === 'string' && v.token.length <= 64 ? v.token : undefined;
       const name = cleanText(v.name, NAME_LENGTH);
-      return { t: 'hello', v: v.v, name, ...(token ? { token } : {}) };
+      return { t: 'hello', v: v.v, name, look: parseLook(v.look), ...(token ? { token } : {}) };
     }
     case 'name':
       return { t: 'name', name: cleanText(v.name, NAME_LENGTH) };
@@ -206,14 +277,29 @@ export function readToHost(raw: unknown): ToHost | undefined {
       const setup = readSetup(v.setup);
       return setup && { t: 'setup', setup };
     }
+    case 'look':
+      return isObj(v.look) ? { t: 'look', look: parseLook(v.look) } : undefined;
+    case 'walk': {
+      const place = readPlace(v.place);
+      return place && { t: 'walk', place };
+    }
+    case 'drink':
+      return v.id === null || isDrink(v.id) ? { t: 'drink', id: v.id } : undefined;
+    case 'ready':
+      return typeof v.yes === 'boolean' && int(v.rev, 0, Number.MAX_SAFE_INTEGER)
+        ? { t: 'ready', yes: v.yes, rev: v.rev }
+        : undefined;
+    case 'resume':
+      return v.id === null || isId(v.id) ? { t: 'resume', id: v.id } : undefined;
+    case 'drop':
+      return isId(v.id) ? { t: 'drop', id: v.id } : undefined;
     case 'free':
       return int(v.seat, 0, SEATS - 1) ? { t: 'free', seat: v.seat } : undefined;
     case 'bot':
       return int(v.seat, 0, SEATS - 1) && oneOf(v.level, LEVELS)
         ? { t: 'bot', seat: v.seat, level: v.level }
         : undefined;
-    case 'start':
-    case 'lobby':
+    case 'aside':
     case 'ping':
     case 'bye':
       return { t: v.t };
@@ -249,6 +335,7 @@ const FROM_HOST = [
   'snap',
   'play',
   'aim',
+  'walk',
   'chat',
   'react',
   'pong',

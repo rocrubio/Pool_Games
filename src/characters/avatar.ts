@@ -432,6 +432,9 @@ function glasses(s: Sculptor, h: Head, look: AvatarLook): void {
 const TURN = Math.PI / 180;
 
 /** Its own pieces of cloth over the shirt, so that the edges stay sharp: fronts, back, buttons. */
+/** Up to here a waistcoat goes all the way round. */
+const ARMPIT = 1.16;
+
 function waistcoat(s: Sculptor, shape: Trunk, colour: Rgb, rig: Rig): void {
   const neckline = (y: number): number => lerp(-0.011, 0.064, smooth(1.065, 1.36, y) ** 0.8);
   const armhole = (y: number): number => lerp(91, 56, smooth(1.1, 1.21, y));
@@ -499,10 +502,10 @@ function clothe(s: Sculptor, look: AvatarLook, stance: Stance, shape: Trunk, ski
   const vest = top === 'waistcoat';
   const body = (a: number, y: number, p: V3): Rgb => {
     if (top === 'jumper') return rib(a / (Math.PI * 2), 44);
-    // What the waistcoat leaves free is shirt; the soft border between them lies under it.
-    const side = Math.abs(Math.atan2(p[0], p[2]));
-    const shirt = (side < 0.9 && y > 1.05) || (side < 2.3 && y > 1.2) || y > 1.33;
-    return vest && shirt ? white : wave(colour, y);
+    // What the waistcoat leaves free is shirt; the border between them lies under it.
+    // The two halves of the back leave a seam, so there it has the colour too.
+    const back = Math.abs(Math.atan2(p[0], p[2])) > 2.3;
+    return vest && y > (back ? 1.33 : ARMPIT) ? white : wave(colour, y);
   };
   trunk(s, shape, {
     nu: 28,
@@ -511,7 +514,7 @@ function clothe(s: Sculptor, look: AvatarLook, stance: Stance, shape: Trunk, ski
     look: top === 'jumper' || top === 'hoodie' ? KNIT : CLOTH,
     rig,
     paint: body,
-    lines: vest ? [1.2] : [],
+    lines: vest ? [ARMPIT] : [],
   });
   if (vest) waistcoat(s, shape, colour, rig);
   if (vest || top === 'shirt') {

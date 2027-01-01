@@ -5,6 +5,7 @@ import { getTable, type Table } from '../physics/table';
 import { makeBall, type Ball, type Shot } from '../physics/types';
 import {
   activeSeat,
+  BEST_OF,
   callableBalls,
   canClaimFrame,
   canConcedeFrame,
@@ -75,6 +76,52 @@ export interface Play {
   duration: number;
   before: Ball[];
   after: Snapshot;
+}
+
+const PHASES = ['break', 'play', 'choice', 'over'];
+const PLACEMENTS = ['none', 'kitchen', 'd', 'anywhere'];
+
+/** Checks a saved state from storage. Undefined if a match could not go on from it. */
+export function readSnapshot(v: unknown): Snapshot | undefined {
+  const s = v as Snapshot | null | undefined;
+  try {
+    if (!s) return undefined;
+    const { config, frame, balls, score } = s.match;
+    const team = (t: unknown): boolean => Number.isInteger(t) && !!config.teams[t as number];
+    const numbers = (list: unknown, n: number): boolean =>
+      Array.isArray(list) && list.length === n && list.every(Number.isFinite);
+    const seats = config.teams.flat();
+    const n = config.teams.length;
+    const sane =
+      ['8-ball', '9-ball', 'snooker', 'cutthroat'].includes(config.game) &&
+      BEST_OF.includes(config.bestOf) &&
+      (config.game === 'cutthroat' ? n === 3 && seats.length === 3 : n === 2) &&
+      (n === 3 || seats.length === 2 || seats.length === 4) &&
+      [...seats].sort().every((seat, i) => seat === i) &&
+      numbers(s.tips, seats.length) &&
+      s.tips.every((t) => t >= 0 && t <= 1) &&
+      numbers(score, n) &&
+      numbers(frame.order, n) &&
+      numbers(frame.fouls, n) &&
+      frame.game === config.game &&
+      PHASES.includes(frame.phase) &&
+      PLACEMENTS.includes(frame.placement) &&
+      team(frame.team) &&
+      team(frame.breaker) &&
+      (frame.phase !== 'choice' ||
+        (team(frame.choice?.team) && Array.isArray(frame.choice?.options))) &&
+      (config.game !== 'snooker' || numbers(frame.snooker?.points, 2)) &&
+      balls.some((b) => b.id === 0) &&
+      balls.every(
+        (b) =>
+          Number.isInteger(b.id) &&
+          ['on', 'pocketed', 'off'].includes(b.state) &&
+          [b.x, b.y, b.z].every(Number.isFinite),
+      );
+    return sane ? s : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 const seatCount = (c: MatchConfig): number => c.teams.flat().length;

@@ -1,5 +1,6 @@
 import { LEVELS, type Level } from '../bots/level';
 import type { AvatarLook } from '../characters/look';
+import type { KeptSummary } from '../game/keptGames';
 import type { AimHelp } from '../game/settings';
 import type { Game } from '../rules/types';
 import { h, segmented, sure } from './dom';
@@ -15,6 +16,7 @@ import {
   seatBot,
   type SetupChoice,
 } from './matchSetup';
+import { ago } from './roomWords';
 
 const LINES: Record<Game, string> = {
   '8-ball': 'Clear your seven, then call the black.',
@@ -23,25 +25,18 @@ const LINES: Record<Game, string> = {
   cutthroat: 'Five balls each. The last one with a ball left wins.',
 };
 
-/** A game that was left and can go on. */
-export interface KeptGame {
-  names: readonly string[];
-  /** Frames won by each side, or the score as it should be read. */
-  score: readonly number[] | string;
-}
-
 export interface PickerState {
   aimHelp: AimHelp;
   /** The player's own person. */
   you: { look: AvatarLook; name: string };
   /** The game that was left at this table, if there is one. */
-  kept?: KeptGame | undefined;
+  kept?: KeptSummary | undefined;
 }
 
 export interface PickerActions {
   /** Goes on with the kept game, or throws it away. */
-  resume?(): void;
-  drop?(): void;
+  resume(): void;
+  drop(): void;
   /** Opens the mirror. */
   you(): void;
   change(c: SetupChoice): void;
@@ -140,8 +135,10 @@ export class Picker {
   private goOn(): HTMLElement[] {
     const { kept } = this.state;
     const { resume, drop } = this.on;
-    if (!kept || !resume) return [];
-    const score = typeof kept.score === 'string' ? kept.score : kept.score.join('–');
+    if (!kept) return [];
+    const frames = kept.score.some(Boolean) ? [`${kept.score.join('–')} in frames`] : [];
+    const points = kept.points ? [`${kept.points.join('–')} in points`] : [];
+    const about = [kept.names.join(' against '), ...frames, ...points, ago(Date.now() - kept.when)];
     return [
       h(
         'div',
@@ -151,9 +148,9 @@ export class Picker {
           { class: 'gold', click: resume },
           h('b', {}, 'Go on with your game'),
           ' ',
-          h('span', {}, `${kept.names.join(' against ')}${score ? `, ${score}` : ''}`),
+          h('span', {}, about.join(', ')),
         ),
-        ...(drop ? [sure('Throw it away', 'Really throw it away?', drop, 'quiet')] : []),
+        sure('Throw it away', 'Really throw it away?', drop, 'quiet'),
       ),
     ];
   }

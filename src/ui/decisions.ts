@@ -1,10 +1,12 @@
 import type { Ask } from '../game/matchCore';
 import type { MatchSession } from '../game/matchSession';
+import type { AvatarLook } from '../characters/look';
 import type { ChoiceId, Team } from '../rules/types';
 import { LEVEL_NAMES, LEVELS, type Level } from '../bots/level';
 import { ballIcon } from './ballIcon';
 import { does, h } from './dom';
-import { character, face } from './face';
+import { character, face, personFace } from './face';
+import { listOf } from './roomWords';
 
 const CHOICES: Record<ChoiceId, [title: string, text: string]> = {
   accept: ['Play on', 'Take the table as it is'],
@@ -37,6 +39,10 @@ export interface ChoiceActions {
 /** What only exists in a room. */
 export interface RoomContext {
   isHost: boolean;
+  /** We asked for a rematch; `keen` did too, and it waits for the others. */
+  agreed: boolean;
+  keen: string[];
+  waiting: string[];
   /** The line to the host is down. */
   hostLost: boolean;
   /** First seat without a connected player. */
@@ -73,6 +79,7 @@ export class Decisions {
     levels: readonly (Level | undefined)[],
     busy: boolean,
     asking: Ask | undefined,
+    looks: readonly (AvatarLook | undefined)[] = [],
     room?: RoomContext,
   ): void {
     const content =
@@ -89,7 +96,7 @@ export class Decisions {
     const { title, text, options = [], winner } = content;
     this.el.classList.toggle('end', winner !== undefined);
     this.el.replaceChildren(
-      ...(winner === undefined ? [] : [victor(m, winner, levels)]),
+      ...(winner === undefined ? [] : [victor(m, winner, levels, looks)]),
       h('h2', {}, title),
       ...(text ? [h('p', {}, text)] : []),
       ...(options.length
@@ -122,7 +129,8 @@ export class Decisions {
     }
     if (!r.missing) return undefined;
     const { seat, name } = r.missing;
-    const lobby: Option = { title: 'Back to the lobby', do: on.setup };
+    const later: Option[] =
+      r.watching && !r.isHost ? [] : [{ title: 'Keep the game for later', do: on.setup }];
     const bots = LEVELS.map((level): Option => ({
       title: LEVEL_NAMES[level],
       text: 'plays on',
@@ -134,14 +142,14 @@ export class Decisions {
       return {
         title: `${name} lost the connection`,
         text: 'The match goes on when they are back.',
-        options: r.isHost ? [...bots, free, lobby] : [],
+        options: [...(r.isHost ? [...bots, free] : []), ...later],
       };
     }
     const take: Option = { title: 'Take the seat', do: () => on.takeSeat(seat) };
     return {
       title: 'A seat is empty',
       text: 'Someone who is watching can take it.',
-      options: [...(r.watching ? [take] : []), ...(r.isHost ? [...bots, lobby] : [])],
+      options: [...(r.watching ? [take] : []), ...(r.isHost ? bots : []), ...later],
     };
   }
 
@@ -159,20 +167,14 @@ export class Decisions {
         title: `${does(m.teamName(winner), 'take')} the match`,
         text: standing(score, winner),
       };
-      if (room && !room.isHost) {
-        return { ...end, text: `${end.text}. The host decides what comes next.` };
-      }
-      const lobby: Option = { title: 'Back to the lobby', do: on.setup };
+      const again: Option = { title: 'Rematch', do: on.rematch };
+      if (room) return { ...end, ...this.afterMatch(end.text, again, room, m.names.length) };
       return {
         ...end,
         options: [
-          { title: 'Rematch', do: on.rematch },
-          ...(room
-            ? [lobby]
-            : [
-                { title: 'Another game', do: on.setup },
-                { title: 'Back to the club', do: on.leave },
-              ]),
+          again,
+          { title: 'Another game', do: on.setup },
+          { title: 'Back to the club', do: on.leave },
         ],
       };
     }
@@ -188,6 +190,26 @@ export class Decisions {
         return { title, text, do: () => on.choose(id) };
       }),
     };
+  }
+
+  /** In a room the players decide together what comes next. */
+  private afterMatch(
+    score: string,
+    again: Option,
+    r: RoomContext,
+    seats: number,
+  ): { text: string; options: Option[] } {
+    const alone = r.isHost && r.bots.length === seats;
+    if (r.watching && !alone) {
+      return { text: `${score}. The players decide what comes next.`, options: [] };
+    }
+    const other: Option = { title: 'Choose another game', do: this.on.setup };
+    if (r.agreed) {
+      const text = `${score}. Rematch: waiting for ${listOf(r.waiting)}.`;
+      return { text, options: [other] };
+    }
+    const keen = r.keen.length ? `. ${does(listOf(r.keen), 'want')} a rematch.` : '';
+    return { text: score + keen, options: [again, other] };
   }
 
   private vote(m: MatchSession): Content {
@@ -274,12 +296,19 @@ const standing = (score: number[], winner: Team): string =>
     ? [score[winner], ...score.filter((_, t) => t !== winner)].join('–')
     : 'By concession';
 
-function victor(m: MatchSession, t: Team, levels: readonly (Level | undefined)[]): HTMLElement {
+function victor(
+  m: MatchSession,
+  t: Team,
+  levels: readonly (Level | undefined)[],
+  looks: readonly (AvatarLook | undefined)[],
+): HTMLElement {
   return h(
     'div',
     { class: 'victor' },
     ...m.state.config.teams[t]!.map((seat) => {
       const level = levels[seat];
+      const look = looks[seat];
+      if (look) return h('span', { class: 'medal' }, personFace(look, m.names[seat] ?? '?'));
       return level
         ? h('span', { class: 'medal', title: character(level).name }, face(level))
         : h(

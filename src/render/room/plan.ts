@@ -187,6 +187,14 @@ export const KEEPER: Stand = { x: 0.1, z: -6.38, turn: 0 };
 /** Where a glass is put down for you, and how high the counter is. */
 export const SERVED = { x: 0.06, y: FLOOR_Y + 1.09, z: -5.2 } as const;
 
+/** Where the others see you while you are busy with something. */
+export const VISITS: Partial<Record<Station, Stand>> = {
+  jukebox: { x: 4.2, z: -0.4, turn: Math.PI / 2 },
+  stats: { x: 3.35, z: -6.1, turn: Math.PI },
+  bar: { x: 0.05, z: -4.15, turn: Math.PI },
+  you: YOU_SPOT,
+};
+
 /** Close over the cloth, relative to the table in use. */
 export const CUE_POSE: Pose = { at: [-0.22, 0.72, 0.98], look: [-0.04, -0.12, 0.16], fov: 46 };
 /** The cue on the table: tip and butt end. */

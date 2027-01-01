@@ -34,7 +34,8 @@ export class Roam {
   private readonly held = new Set<string>();
   private fast = false;
   private drag: { id: number; x: number; y: number; far: number } | undefined;
-  private close: Station | undefined;
+  /** What E would use now. */
+  near: Station | undefined;
   private still = true;
 
   constructor(
@@ -68,7 +69,7 @@ export class Roam {
     if (still !== this.still) this.on.moving(!(this.still = still));
     const near =
       walking && !this.view.rig.gliding ? (within(this.walker) ?? this.view.lookedAt()) : undefined;
-    if (near !== this.close) this.on.near((this.close = near));
+    if (near !== this.near) this.on.near((this.near = near));
   }
 
   private steering(on: boolean): Steering {
@@ -88,9 +89,9 @@ export class Roam {
     if (e.code in KEYS) {
       e.preventDefault();
       this.held.add(e.code);
-    } else if (e.code === 'KeyE' && !e.repeat && this.close) {
+    } else if (e.code === 'KeyE' && !e.repeat && this.near) {
       e.preventDefault();
-      this.on.use(this.close);
+      this.on.use(this.near);
     }
   };
 

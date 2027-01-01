@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { think } from '../../src/bots/think';
+import { DEFAULT_LOOK } from '../../src/characters/look';
 import type { Snapshot } from '../../src/game/matchCore';
 import { localMatch } from '../../src/game/matchSession';
 import { DEFAULT_ROOM, HostRoom, type SavedRoom } from '../../src/net/hostRoom';
@@ -23,13 +24,14 @@ function open(from?: SavedRoom, n = 0) {
     const got: ToClient[] = [];
     const line = room.connect({ send: (m) => got.push(m), close: () => undefined }, host);
     const say = (m: ToHost) => line.receive(JSON.stringify(m));
-    say({ t: 'hello', v: PROTOCOL, name, ...(token ? { token } : {}) });
+    say({ t: 'hello', v: PROTOCOL, name, look: DEFAULT_LOOK, ...(token ? { token } : {}) });
     const welcome = got.find((m) => m.t === 'welcome')!;
     const last = <T extends ToClient['t']>(t: T) =>
       got.filter((m): m is ToClient & { t: T } => m.t === t).at(-1);
     return {
       got,
       say,
+      ready: () => say({ t: 'ready', yes: true, rev: last('room')!.room.rev }),
       drop: () => line.closed(),
       you: welcome.you,
       token: welcome.token,
@@ -57,7 +59,7 @@ describe('computer players in a room', () => {
     host.say({ t: 'bot', seat: 0, level: 'easy' });
     host.say({ t: 'bot', seat: 1, level: 'medium' });
     expect(host.room.people.filter((p) => p.bot).map((p) => p.name)).toEqual(['Tilly', 'Noor']);
-    host.say({ t: 'start' });
+    host.ready();
     for (let i = 0; i < 80 && host.snap.match.frame.phase !== 'over'; i++) await pass(20);
     expect(host.snap.match.frame.phase).toBe('over');
     expect(host.got.filter((m) => m.t === 'aim').length).toBeGreaterThan(host.plays() * 15);
@@ -77,7 +79,7 @@ describe('computer players in a room', () => {
       host.say({ t: 'bot', seat: 0, level: 'medium' });
       host.say({ t: 'bot', seat: 1, level: 'medium' });
       if (game === 'cutthroat') host.say({ t: 'bot', seat: 2, level: 'medium' });
-      host.say({ t: 'start' });
+      host.ready();
       for (let i = 0; i < 300 && host.snap.match.winner === undefined; i++) {
         await pass(20);
         // Watchers cannot get in between.
@@ -100,7 +102,8 @@ describe('computer players in a room', () => {
     const { join, saved } = open();
     const host = join('Ann', true);
     const bo = join('Bo');
-    host.say({ t: 'start' });
+    host.ready();
+    bo.ready();
     bo.drop();
     bo.say({ t: 'bot', seat: 1, level: 'hard' });
     expect(host.room.people).toHaveLength(2);
@@ -124,6 +127,40 @@ describe('computer players in a room', () => {
     bo2.say({ t: 'seat', seat: 1 });
     expect(bo2.room.players![1]).toBe(bo2.you);
     expect(bo2.room.people.some((p) => p.bot)).toBe(false);
+  });
+
+  it('a kept game brings its computer back, who plays on', async () => {
+    const { join, saved } = open();
+    const host = join('Ann', true);
+    host.say({ t: 'bot', seat: 1, level: 'medium' });
+    host.ready();
+    const noor = host.room.players![1];
+    host.say({ t: 'aside' });
+    const before = host.snap;
+    host.say({ t: 'bot', seat: 1, level: 'easy' });
+    expect(host.room.people.some((p) => p.id === noor)).toBe(false);
+    await pass(60);
+    expect(host.plays()).toBe(0);
+
+    const again = open(saved(), 100);
+    const ann = again.join('Ann', true);
+    ann.say({ t: 'bot', seat: 0, level: 'easy' });
+    ann.say({ t: 'resume', id: ann.room.kept[0]!.id });
+    expect(ann.room.seats.slice(0, 2)).toEqual([ann.you, noor]);
+    ann.ready();
+    expect(ann.snap).toEqual(before);
+    if (ann.snap.match.frame.team === 0) {
+      ann.say({
+        t: 'shot',
+        r: {
+          shot: { angle: 0, power: 0.02, side: 0, top: 0, elevation: 0 },
+          call: {},
+          cue: ann.snap.match.balls.find((b) => b.id === 0)!,
+        },
+      });
+    }
+    for (let i = 0; i < 20 && ann.plays() < 2; i++) await pass(10);
+    expect(ann.got.some((m) => m.t === 'aim' && m.seat === 1)).toBe(true);
   });
 
   it('declines a re-rack early on and follows a partner who concedes', async () => {

@@ -1,4 +1,6 @@
 import { workerBrain } from '../bots/brain';
+import type { AvatarLook } from '../characters/look';
+import type { DrinkId } from '../game/drinks';
 import type { Action, Play, ShotRequest, Snapshot } from '../game/matchCore';
 import { DEFAULT_ROOM, HostRoom, type SavedRoom } from './hostRoom';
 import { GuestPeer, HostPeer, type LinkState } from './peer';
@@ -6,6 +8,7 @@ import {
   PROTOCOL,
   readToClient,
   type AimPose,
+  type Place,
   type RoomSetup,
   type RoomView,
   type ToClient,
@@ -18,6 +21,7 @@ export interface OnlineEvents {
   snap(s: Snapshot): void;
   play(p: Play): void;
   aim(seat: number, pose: AimPose): void;
+  walk(id: string, place: Place): void;
   chat(name: string, text: string, mine: boolean): void;
   react(name: string, n: number): void;
   link(s: LinkState): void;
@@ -30,6 +34,16 @@ const REFUSED = {
   replaced: 'You joined this room from another tab, so this one was disconnected.',
 };
 
+/** Milliseconds between two steps sent, and between two looks while somebody is choosing. */
+const STEP_EVERY = 100;
+const LOOK_EVERY = 700;
+const REST_AFTER = 1500;
+
+const moved = (a: Place, b: Place): boolean =>
+  Math.hypot(a.x - b.x, a.z - b.z) > 0.01 ||
+  Math.abs(Math.sin((a.turn - b.turn) / 2)) > 0.005 ||
+  Math.abs(a.gait - b.gait) > 0.04;
+
 const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]!;
 
 /** One person's place in a room. The host uses the same path as everyone else. */
@@ -37,11 +51,17 @@ export class Online {
   room: RoomView | undefined;
   you = '';
   private stopped = false;
+  private place: Place | undefined;
+  private steppedAt = 0;
+  private rested = false;
+  private drink: DrinkId | undefined;
+  private lookTimer: number | undefined;
 
   private constructor(
     readonly code: string,
     readonly isHost: boolean,
     private name: string,
+    private look: AvatarLook,
     private readonly on: OnlineEvents,
   ) {}
 
@@ -50,12 +70,13 @@ export class Online {
 
   static host(
     name: string,
+    look: AvatarLook,
     on: OnlineEvents,
     saved?: SavedRoom,
     setup?: Partial<RoomSetup>,
   ): Online {
     const code = saved?.code ?? newCode();
-    const me = new Online(code, true, name, on);
+    const me = new Online(code, true, name, look, on);
     const room = new HostRoom(saved ?? { code, setup: { ...DEFAULT_ROOM, ...setup } }, {
       token: newToken,
       seed: newSeed,
@@ -79,8 +100,8 @@ export class Online {
     return me;
   }
 
-  static join(code: string, name: string, on: OnlineEvents): Online {
-    const me = new Online(code, false, name, on);
+  static join(code: string, name: string, look: AvatarLook, on: OnlineEvents): Online {
+    const me = new Online(code, false, name, look, on);
     const peer = new GuestPeer(code, {
       opened: () => me.hello(),
       receive: (raw) => me.receive(raw),
@@ -104,6 +125,34 @@ export class Online {
     this.send({ t: 'act', a });
   }
 
+  /**
+   * May be called in every frame: sends about ten steps a second while something moves, and the
+   * resting place once more, in case the host was too busy for the last step.
+   */
+  move(place: Place): void {
+    const wait = performance.now() - this.steppedAt;
+    const still = !!this.place && !moved(this.place, place);
+    if (still ? this.rested || wait < REST_AFTER : wait < STEP_EVERY) return;
+    this.rested = still;
+    this.steppedAt = performance.now();
+    this.place = { ...place, turn: place.turn % (2 * Math.PI) };
+    if (this.you) this.send({ t: 'walk', place: this.place });
+  }
+
+  setDrink(id: DrinkId | undefined): void {
+    if (id === this.drink) return;
+    this.drink = id;
+    if (this.you) this.send({ t: 'drink', id: id ?? null });
+  }
+
+  setLook(look: AvatarLook): void {
+    this.look = look;
+    this.lookTimer ??= window.setTimeout(() => {
+      this.lookTimer = undefined;
+      if (!this.stopped) this.send({ t: 'look', look: this.look });
+    }, LOOK_EVERY);
+  }
+
   leave(): void {
     if (this.stopped) return;
     this.stopped = true;
@@ -117,7 +166,13 @@ export class Online {
 
   private hello(): void {
     const token = this.isHost ? undefined : loadToken(this.code);
-    this.send({ t: 'hello', v: PROTOCOL, name: this.name, ...(token ? { token } : {}) });
+    this.send({
+      t: 'hello',
+      v: PROTOCOL,
+      name: this.name,
+      look: this.look,
+      ...(token ? { token } : {}),
+    });
   }
 
   private receive(raw: unknown): void {
@@ -130,6 +185,9 @@ export class Online {
       case 'welcome':
         this.you = m.you;
         if (!this.isHost) saveToken(this.code, m.token);
+        // A host who reloaded has forgotten what is never saved.
+        if (this.place) this.send({ t: 'walk', place: this.place });
+        if (this.drink) this.send({ t: 'drink', id: this.drink });
         return;
       case 'room':
         this.room = m.room;
@@ -141,6 +199,8 @@ export class Online {
         return this.on.play(m.play);
       case 'aim':
         return this.on.aim(m.seat, m.pose);
+      case 'walk':
+        return this.on.walk(m.id, m.place);
       case 'chat':
         return this.on.chat(m.name, m.text, m.from === this.you);
       case 'react':

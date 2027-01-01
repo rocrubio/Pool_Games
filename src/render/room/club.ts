@@ -46,6 +46,8 @@ const OVERHEAD = 1.75;
 const LAMPS_OFF = 0.98;
 /** Friends round the table must not hide the shot. */
 const IN_THE_WAY = 1.5;
+/** Somebody walking sees them up to here; they keep a little further apart. */
+const FRIENDS_APART = 0.5;
 /** How sharp the mirror is, and every how many pictures it looks again. */
 const GLASS = {
   low: { width: 192, every: 4 },
@@ -339,7 +341,7 @@ export class Club {
     }
     const hide = foot ? FACE_TO_FACE : TOO_CLOSE;
     this.people.update(t, dt, eye, camera.position, ball, hide);
-    this.guests.update(t, dt, eye, camera, ball, foot ? FACE_TO_FACE : IN_THE_WAY, seen.cue);
+    this.guests.update(t, dt, eye, camera, ball, foot ? FRIENDS_APART : IN_THE_WAY, seen.cue);
     this.keeper.update(t, dt, camera.position, place === 'bar');
     this.me.update(t, dt, camera, shift, foot, calm, place === 'bar');
   }

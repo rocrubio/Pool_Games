@@ -1,3 +1,6 @@
+import { parseLook } from '../characters/look';
+import { readSnapshot } from '../game/matchCore';
+import { fullSetup, readKept } from './kept';
 import { cleanText, NAME_LENGTH, PROTOCOL } from './protocol';
 import type { SavedRoom } from './hostRoom';
 
@@ -23,19 +26,26 @@ function write(key: string, value: unknown): void {
 }
 
 /** The room this browser was hosting, if the saved copy still makes sense. */
-export function loadHost(): SavedRoom | undefined {
-  const s = read(HOST) as SavedRoom | null;
+export const loadHost = (): SavedRoom | undefined => readSavedRoom(read(HOST));
+
+export function readSavedRoom(v: unknown): SavedRoom | undefined {
+  const s = v as SavedRoom | null;
   try {
-    if (s?.v !== PROTOCOL || !isCode(s.code)) return undefined;
+    const setup = fullSetup(s?.setup);
+    if (s?.v !== PROTOCOL || !isCode(s.code) || !setup) return undefined;
     if (!Array.isArray(s.members) || !s.members.some((m) => m.host)) return undefined;
-    if (!Array.isArray(s.seats) || !s.setup.game) return undefined;
-    if (s.players) {
-      const { match, tips } = s.snap!;
-      const seats = match.config.teams.flat().length;
-      if (tips.length !== seats || s.players.length !== seats) return undefined;
-      if (!match.balls.some((b) => b.id === 0) || !match.frame.phase) return undefined;
-    }
-    return s;
+    if (!Array.isArray(s.seats) || !Array.isArray(s.bots)) return undefined;
+    const { snap, ...rest } = s;
+    if (snap && !readSnapshot(snap)) return undefined;
+    return {
+      ...rest,
+      setup,
+      members: s.members.map((m) => ({ ...m, look: parseLook(m.look) })),
+      rev: Number.isSafeInteger(s.rev) ? s.rev : 0,
+      ...(snap ? { snap } : {}),
+      // One damaged game does not take the others, or the room, with it.
+      kept: (Array.isArray(s.kept) ? s.kept : []).flatMap((k) => readKept(k) ?? []),
+    };
   } catch {
     return undefined;
   }

@@ -305,17 +305,24 @@ export class View {
   /** Moves the room so that the table in use stands at the origin. */
   private anchor(): void {
     const { kind } = this.table.table.spec;
-    const nine = this.playing ? this.game === '9-ball' : this.place === '9-ball';
+    const game = this.playing ? this.game : this.running;
+    const nine = game ? game === '9-ball' : this.place === '9-ball';
     const other = !isTable(this.place);
     let slot: Slot = kind === 'snooker' ? 'snooker' : nine ? 'nine' : 'eight';
     // The same table stays in use while walking about.
-    if (!this.playing && other && kind === 'pool' && this.slot === 'nine') slot = 'nine';
+    if (!game && other && kind === 'pool' && this.slot === 'nine') slot = 'nine';
     if (slot === this.slot) return;
     this.slot = slot;
     this.club.setSlot(slot);
     this.rig.setRoom(this.club.group.position);
     this.club.people.setOpponents(this.levels, slot);
   }
+
+  /** The match on the table in use, also while nobody at this computer sits there. */
+  setRunning(game: RackKind | undefined): void {
+    this.running = game;
+  }
+  private running: RackKind | undefined;
 
   /** What the eyes rest on, if it leads somewhere and is not too far away. */
   lookedAt(reach = 3.2): Station | undefined {
@@ -344,6 +351,7 @@ export class View {
   /** The regulars in the current match stand by the table; the others stay about the room. */
   setOpponents(levels: readonly Level[]): void {
     this.levels = levels;
+    this.club.guests.taken = levels.length;
     this.club.people.setOpponents(levels, this.slot);
   }
   private levels: readonly Level[] = [];
@@ -393,7 +401,7 @@ export class View {
     const { rig, club, cue, renderer } = this;
     this.balls.settle();
     if (this.playing) cue.stand(rig.standing ? rig.camera : undefined);
-    else this.showCue(this.place === 'cue');
+    else if (!this.running || this.place === 'cue') this.showCue(this.place === 'cue');
     const { camera } = rig;
     club.update(this.time, dt, {
       camera,
@@ -415,7 +423,8 @@ export class View {
   /** Where the cue is, for whoever holds it. */
   private get cueLine(): CueLine | undefined {
     const { group } = this.cue;
-    if (!this.playing || !group.visible) return undefined;
+    const used = this.playing || (this.running && this.place !== 'cue');
+    if (!used || !group.visible) return undefined;
     return {
       tip: group.position.clone().sub(this.club.group.position),
       back: new Vector3(0, 1, 0).applyQuaternion(group.quaternion),

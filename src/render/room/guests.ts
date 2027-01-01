@@ -10,17 +10,11 @@ import {
 import { HEIGHT, sameLook, type AvatarLook } from '../../characters/look';
 import type { CueHold } from '../../characters/reach';
 import type { DrinkId } from '../../game/drinks';
+import type { Place } from '../../net/protocol';
 import { Body } from './body';
 import { canvas } from './paint';
 import { besideTable, EYE, FLOOR_Y, TABLES, type Round, type Slot, type Stand } from './plan';
 
-/** Where somebody is, in room coordinates. 0 looks south, a quarter turn looks east. */
-export interface Place {
-  x: number;
-  z: number;
-  turn: number;
-  gait: number;
-}
 export interface Guest {
   id: string;
   name: string;
@@ -109,7 +103,7 @@ export class Guests {
 
   /** What is in the way of somebody walking. */
   get solids(): Round[] {
-    return [...this.shown.values()].filter((s) => s.body).map(({ x, z }) => ({ x, z, r: 0.24 }));
+    return [...this.shown.values()].filter((s) => s.body).map(({ x, z }) => ({ x, z, r: 0.42 }));
   }
 
   /** `eye` in room coordinates, `watch` what the others look at, `hide` how close is too close. */

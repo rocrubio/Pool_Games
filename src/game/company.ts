@@ -1,0 +1,71 @@
+import type { Place } from '../net/protocol';
+import type { Seated } from '../render/room/guests';
+import { VISITS } from '../render/room/plan';
+import type { View } from '../render/view';
+import type { DrinkId } from './drinks';
+import type { MatchSession } from './matchSession';
+import type { RoomClient } from './roomClient';
+import type { Walker } from './walker';
+
+/** Metres per second at which the steps of a figure look right at full gait. */
+const FULL_PACE = 3.3;
+
+interface Now {
+  playing: boolean;
+  walker: Walker;
+  drink: DrinkId | undefined;
+  match: MatchSession | undefined;
+  /** Where the cue ball was or is, and which way it goes. */
+  shot: { x: number; y: number; angle: number };
+}
+
+/** Shows the friends in the room in our club, and us in theirs. */
+export class Company {
+  private drink: DrinkId | undefined;
+  private shown = false;
+
+  constructor(
+    private readonly view: View,
+    private readonly room: RoomClient,
+  ) {}
+
+  update(now: Now): void {
+    const { view, room } = this;
+    if (!room.online?.room) {
+      if (this.shown) {
+        view.setGuests([]);
+        view.seatGuests([]);
+      }
+      this.shown = false;
+      this.drink = undefined;
+      return;
+    }
+    this.shown = true;
+    view.setGuests(room.others().map(({ place, ...who }) => ({ ...who, at: place })));
+    view.seatGuests(this.players(now));
+    if (!now.playing) room.move(this.whereabouts(now.walker));
+    if (now.drink !== this.drink) room.setDrink((this.drink = now.drink));
+  }
+
+  /** Whoever is busy at the bar or the mirror stands there for the others. */
+  private whereabouts(w: Walker): Place {
+    const there = VISITS[this.view.place];
+    if (there) {
+      // Several at the bar stand side by side.
+      const i = this.view.place === 'bar' ? this.room.number : 0;
+      return { ...there, x: there.x + i * 0.62, gait: 0 };
+    }
+    return { x: w.x, z: w.z, turn: w.turn, gait: Math.min(1, w.speed / FULL_PACE) };
+  }
+
+  /** The friends who sit at the table, and the shot of the one whose turn it is. */
+  private players({ match, shot }: Now): Seated[] {
+    const { online, room } = this.room;
+    if (!match || !room?.players) return [];
+    return room.players.flatMap((id, seat) => {
+      const person = room.people.find((p) => p.id === id);
+      if (!person || person.bot || id === online!.you) return [];
+      return [{ id: person.id, shot: match.aiming && seat === match.seat ? shot : undefined }];
+    });
+  }
+}

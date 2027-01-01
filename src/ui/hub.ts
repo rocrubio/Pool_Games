@@ -158,14 +158,14 @@ export class Hub {
     this.tag.style.top = `${y}px`;
   }
 
-  /** You stand next to this, or look at it from close by. */
-  near(place: Station | undefined): void {
+  /** You stand next to this, or look at it from close by. `use` is said instead of the usual. */
+  near(place: Station | undefined, use?: string): void {
     this.nearby = place && place !== 'hub' ? place : undefined;
     this.prompt.hidden = !this.nearby;
     if (this.nearby)
       this.prompt.replaceChildren(
         h('kbd', { 'aria-hidden': 'true' }, 'E'),
-        label(this.nearby, this.text).use,
+        use ?? label(this.nearby, this.text).use,
       );
     if (this.section) this.light(this.nearby);
   }

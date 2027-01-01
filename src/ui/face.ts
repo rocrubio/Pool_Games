@@ -3,6 +3,7 @@ import { portrait } from '../characters/figures';
 import { ROSTER, type Character } from '../characters/roster';
 import type { AvatarLook } from '../characters/look';
 import { lookKey, portraitOf } from '../game/you';
+import type { Person } from '../net/protocol';
 import { h } from './dom';
 
 export const character = (level: Level): Character => ROSTER.find((c) => c.level === level)!;
@@ -40,6 +41,10 @@ export function personFace(look: AvatarLook, name: string): HTMLElement {
   el.dataset.look = lookKey(look);
   return el;
 }
+
+/** Somebody in a room, in a round frame. */
+export const medal = (p: Person | undefined): HTMLElement =>
+  h('span', { class: 'medal' }, ...(p ? [p.bot ? face(p.bot) : personFace(p.look, p.name)] : []));
 
 function framed(name: string, tint: string, picture: Promise<string>): HTMLElement {
   const initial = ([...name.trim()][0] ?? '?').toUpperCase();

@@ -355,7 +355,7 @@ Not an official WPA game. These are common house rules and the rules panel says 
 - **Deciding together.** Anyone may propose: the game (going to a table proposes its game), snooker reds, match length, aim-help level, cloth, their own seat, and computer players on free seats. The panel says who proposed what. Any change clears all ticks. The match starts when everyone seated has pressed "I'm ready" and the seats fit the game. Computer players are always ready. Cutthroat needs exactly 3 seats filled; other games 2 or 4.
 - Someone who joins gets a free seat only if the game can then still start; otherwise they look on and can sit down themselves.
 - Others who walk about get a short line about a proposal and can answer from there.
-- Watchers can look around freely, chat and react, but never shoot. During a match they can walk about and come back to the table.
+- Watchers can look around freely, chat and react, but never shoot. During a match they can walk about, see the players at their table, and come back to it there or with the "Watch" button. Between matches "Join in" takes them to the seats.
 - **Keeping games.** Any player can leave the table without leaving the room: the match is put aside for everyone, exactly as it stands. Up to 6 games are kept per room and can be proposed again with "Go on with it"; a player who has gone can be replaced. Finished matches are not kept. One match runs at a time.
 - After a match: rematch, another game, or back to the club, keeping the room.
 
