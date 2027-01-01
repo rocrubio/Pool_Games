@@ -5,7 +5,7 @@
 ## What is in it
 
 - 8-ball, 9-ball, cutthroat and snooker, each with a referee that knows the rules and says why something is a foul.
-- A basement club to walk around in. Click things in the room, or use the keys 1 to 8.
+- A basement club as the menu. Click things in the room, or use the keys 1 to 8.
 - Five regulars to play against, from a beginner to a former champion, with no network needed once the page has loaded.
 - Practice alone, share one screen, or play online with friends.
 - A cue you put together yourself, a jukebox with three records, and a house book that keeps track of whom you have beaten.
@@ -45,6 +45,10 @@ Browsers connect directly to each other. The public PeerJS server only introduce
 ## Publishing
 
 `.github/workflows/deploy.yml` checks, builds and publishes the site to GitHub Pages on every push to `master`. It needs "GitHub Actions" as the source under Settings, Pages in the repository.
+
+## Other people's work in it
+
+Two fonts under the SIL Open Font License, Abril Fatface and Figtree, and the libraries three.js and PeerJS under the MIT License. The texts are in [public/licences.txt](public/licences.txt) and ship with the site.
 
 ## Run it locally
 
