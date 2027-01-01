@@ -303,3 +303,21 @@
   font-size: 1.08em;
   white-space: nowrap;
 }
+
+/* Four choices in the row, as at snooker two against two and at darts: everything closes up. */
+.bar:has(.option:nth-child(4)) {
+  gap: 0.4em;
+}
+.bar .options:has(.option:nth-child(4)) {
+  gap: 0.4em;
+}
+.bar .options:has(.option:nth-child(4)) .option {
+  gap: 0.3em;
+  font-size: 0.86em;
+}
+.bar .options:has(.option:nth-child(4)) .segments span {
+  padding-inline: 0.36em;
+}
+.bar:has(.option:nth-child(4)) .gold {
+  padding-inline: 0.8em;
+}

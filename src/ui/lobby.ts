@@ -10,7 +10,11 @@ import { readCode } from '../net/store';
 import { LEVEL_NAMES, LEVELS, type Level } from '../bots/level';
 import { field, h, segmented, sure, swatches, type Options, title } from './dom';
 import { face, medal } from './face';
-import { AIM_LEVELS, gameName, GAMES, RACES, REDS } from './matchSetup';
+import { AIM_LEVELS, gameName, RACES, REDS, ROOM_GAMES } from './matchSetup';
+import { LEG_CHOICES } from '../darts/match';
+import { RULES } from '../foosball/config';
+import { DARTS_ROOM_GAMES, isSide, type DartsTerms, type FoosTerms } from '../net/side';
+import { DARTS_NAMES } from './dartsHud';
 import { nowPlaying } from './roomBar';
 import { ago, changeText, lineUp, listOf, missing, scoreOf, waitingFor } from './roomWords';
 import { CLOTH_OPTIONS } from './settingsPanel';
@@ -207,7 +211,9 @@ function seatCards(
   const kept = room.kept.find((k) => k.id === room.resuming);
   const shown = seats.slice(0, players?.length ?? kept?.ids.length ?? seats.length);
   const filled = shown.filter(Boolean).length;
-  const doubles = setup.game !== 'cutthroat' && (players || kept ? shown.length : filled) > 2;
+  const count = players || kept ? shown.length : filled;
+  const doubles =
+    setup.game === 'darts' ? setup.darts.pairs : setup.game !== 'cutthroat' && count > 2;
   const watching = !seats.includes(you);
 
   const actions = (p: Person | undefined, i: number): HTMLElement[] => {
@@ -291,7 +297,13 @@ const goingOn = (k: KeptView, s: RoomSetup, on: LobbyActions): HTMLElement =>
     h(
       'div',
       {},
-      h('small', {}, `Going on with ${gameName(k.game)}, race to ${(s.bestOf + 1) / 2}`),
+      h(
+        'small',
+        {},
+        isSide(k.game)
+          ? `Going on with ${gameName(k.game)}`
+          : `Going on with ${gameName(k.game)}, race to ${(s.bestOf + 1) / 2}`,
+      ),
       h('b', {}, lineUp(k.players, k.teams)),
       h('small', {}, `So far: ${scoreOf(k)}`),
     ),
@@ -410,14 +422,89 @@ function terms(
     ...(resuming
       ? []
       : [
-          row('Game', GAMES, s.game, 'game'),
+          row('Game', ROOM_GAMES, s.game, 'game'),
           ...(s.game === 'snooker' ? [row('Reds', REDS, s.reds, 'reds')] : []),
-          row('Race to', RACES, s.bestOf, 'bestOf'),
+          ...(isSide(s.game) ? [] : [row('Race to', RACES, s.bestOf, 'bestOf')]),
+          ...(s.game === 'darts' ? dartsTerms(s.darts, (darts) => change({ darts })) : []),
+          ...(s.game === 'foosball' ? foosTerms(s.foos, (foos) => change({ foos })) : []),
         ]),
-    row('Aim help', AIM_LEVELS, s.aimHelp, 'aimHelp'),
-    field(
-      'Cloth',
-      swatches<Cloth>('Cloth', CLOTH_OPTIONS, s.cloth, (cloth) => change({ cloth })),
+    ...(isSide(s.game)
+      ? []
+      : [
+          row('Aim help', AIM_LEVELS, s.aimHelp, 'aimHelp'),
+          field(
+            'Cloth',
+            swatches<Cloth>('Cloth', CLOTH_OPTIONS, s.cloth, (cloth) => change({ cloth })),
+          ),
+        ]),
+  ];
+}
+
+/** One choice of the darts or foosball terms, as a row of the lobby. */
+function pick<T extends string>(
+  label: string,
+  options: Options<T>,
+  value: T,
+  change: (v: T) => void,
+): HTMLElement {
+  return field(label, segmented(label, options, value, change));
+}
+
+function dartsTerms(d: DartsTerms, change: (d: DartsTerms) => void): HTMLElement[] {
+  return [
+    pick(
+      'Darts game',
+      DARTS_ROOM_GAMES.map((g) => [g, DARTS_NAMES[g]] as const),
+      d.game,
+      (game) => change({ ...d, game }),
+    ),
+    ...(d.game === '501' || d.game === '301'
+      ? [
+          pick(
+            'Finish',
+            [
+              ['double', 'Double out'],
+              ['straight', 'Straight out'],
+            ],
+            d.doubleOut ? 'double' : 'straight',
+            (v) => change({ ...d, doubleOut: v === 'double' }),
+          ),
+        ]
+      : []),
+    pick(
+      'Legs',
+      LEG_CHOICES.map((n) => [String(n), String(n)] as const),
+      String(d.legs),
+      (v) => change({ ...d, legs: Number(v) as DartsTerms['legs'] }),
+    ),
+    pick(
+      'With four',
+      [
+        ['own', 'Each alone'],
+        ['pairs', '2 v 2'],
+      ],
+      d.pairs ? 'pairs' : 'own',
+      (v) => change({ ...d, pairs: v === 'pairs' }),
+    ),
+  ];
+}
+
+function foosTerms(f: FoosTerms, change: (f: FoosTerms) => void): HTMLElement[] {
+  return [
+    pick(
+      'Goals',
+      RULES.goals.map((n) => [String(n), String(n)] as const),
+      String(f.goals),
+      (v) => change({ ...f, goals: Number(v) as FoosTerms['goals'] }),
+    ),
+    pick(
+      'Games',
+      [
+        ['1', 'One'],
+        ['3', 'Best of 3'],
+      ],
+      String(f.games),
+      (v) => change({ ...f, games: Number(v) as FoosTerms['games'] }),
     ),
   ];
 }

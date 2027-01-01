@@ -121,6 +121,14 @@ export class CameraRig {
     this.go(pose, undefined);
   }
 
+  /** Moves the place we are at without a glide: dragging and zooming at darts and foosball. */
+  steer(pose: Pose): void {
+    if (this.station) this.station = pose;
+  }
+
+  /** The head keeps still: at a game the picture must not drift with the pointer. */
+  steady = false;
+
   /** Sees with the eyes of somebody who walks about, until the next visit. */
   walk(foot: OnFoot): void {
     this.go(undefined, foot);
@@ -257,7 +265,7 @@ export class CameraRig {
     out.look.set(...look).add(this.room);
     // A narrow window would cut off the sides.
     out.fov = this.camera.aspect < 1.7 ? fov * Math.min(1.25, 1.7 / this.camera.aspect) : fov;
-    if (this.reducedMotion) return;
+    if (this.reducedMotion || this.steady) return;
     const k = 1 - Math.exp(-3 * dt);
     this.lean.x += (this.pointer.x - this.lean.x) * k;
     this.lean.y += (this.pointer.y - this.lean.y) * k;

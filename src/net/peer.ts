@@ -1,3 +1,25 @@
+/**
+ * How long the other side has said nothing. Ask `tooLong` once every PING. A page that was stalled
+ * itself could not hear anybody, so that time does not count against them.
+ */
+export function listening(now: () => number = Date.now): { heard(): void; tooLong(): boolean } {
+  let heard = now();
+  let asked = heard;
+  return {
+    heard() {
+      heard = now();
+    },
+    tooLong() {
+      const t = now();
+      if (t - asked > 2 * PING) heard = t;
+      asked = t;
+      return t - heard > SILENCE;
+    },
+  };
+}
+
+/** Bytes waiting on a link beyond which droppable news is left out. */
+const BACKLOG = 1500;
 import type { DataConnection, Peer as PeerType, PeerOptions } from 'peerjs';
 import type { HostRoom } from './hostRoom';
 
@@ -79,10 +101,12 @@ export class HostPeer {
   }
 
   private accept(c: DataConnection): void {
-    let heard = Date.now();
+    const silent = listening();
     let done = false;
     const link = this.room.connect({
-      send: (m) => {
+      send: (m, droppable) => {
+        // Pictures of a table are not worth queueing behind what the link has not sent yet.
+        if (droppable && (c.dataChannel?.bufferedAmount ?? 0) > BACKLOG) return;
         if (c.open) void c.send(JSON.stringify(m));
       },
       // A moment for the last message to leave.
@@ -96,10 +120,10 @@ export class HostPeer {
       c.close();
     };
     const watch = window.setInterval(() => {
-      if (Date.now() - heard > SILENCE) end();
+      if (silent.tooLong()) end();
     }, PING);
     c.on('data', (raw) => {
-      heard = Date.now();
+      silent.heard();
       link.receive(raw);
     });
     c.on('close', end);
@@ -120,7 +144,7 @@ export class GuestPeer {
   private stopped = false;
   private everOpen = false;
   private tries = 0;
-  private heard = 0;
+  private readonly silent = listening();
   private timer = 0;
   private readonly watch: number;
 
@@ -131,7 +155,7 @@ export class GuestPeer {
     window.addEventListener('pagehide', this.stop);
     this.watch = window.setInterval(() => {
       if (!this.conn?.open) return;
-      if (Date.now() - this.heard > SILENCE) this.lost('no-connection');
+      if (this.silent.tooLong()) this.lost('no-connection');
       else this.send(JSON.stringify({ t: 'ping' }));
     }, PING);
     this.on.status({ s: 'connecting' });
@@ -163,12 +187,12 @@ export class GuestPeer {
         window.clearTimeout(this.timer);
         this.everOpen = true;
         this.tries = 0;
-        this.heard = Date.now();
+        this.silent.heard();
         this.on.status({ s: 'open' });
         this.on.opened();
       });
       c.on('data', (raw) => {
-        this.heard = Date.now();
+        this.silent.heard();
         this.on.receive(raw);
       });
       c.on('close', () => this.lost('no-connection', peer));

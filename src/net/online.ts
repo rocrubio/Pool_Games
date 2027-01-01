@@ -2,6 +2,7 @@ import { workerBrain } from '../bots/brain';
 import type { AvatarLook } from '../characters/look';
 import type { Held, Standing } from '../game/drinks';
 import type { Action, Play, ShotRequest, Snapshot } from '../game/matchCore';
+import { FoosMatch } from './foosMatch';
 import { DEFAULT_ROOM, HostRoom, type SavedRoom } from './hostRoom';
 import { GuestPeer, HostPeer, type LinkState } from './peer';
 import {
@@ -25,6 +26,8 @@ export interface OnlineEvents {
   chat(name: string, text: string, mine: boolean): void;
   react(name: string, n: number): void;
   link(s: LinkState): void;
+  /** News of a darts or foosball match. */
+  side(m: ToClient): void;
   ended(text: string): void;
 }
 
@@ -38,6 +41,9 @@ const REFUSED = {
 const STEP_EVERY = 100;
 const LOOK_EVERY = 700;
 const REST_AFTER = 1500;
+/** Milliseconds between two ticks of the host's matches, and between two timings of the line. */
+const TICK = 16;
+const TIME_EVERY = 500;
 
 const moved = (a: Place, b: Place): boolean =>
   Math.hypot(a.x - b.x, a.z - b.z) > 0.01 ||
@@ -56,6 +62,11 @@ export class Online {
   private rested = false;
   private glasses: { hand: Held | null; standing: Standing[] } = { hand: null, standing: [] };
   private lookTimer: number | undefined;
+  /** The way to the host and back, in milliseconds, smoothed. 0 for the host. */
+  rtt = 0;
+  /** The room itself, on the host's computer. */
+  private hosted: HostRoom | undefined;
+  private timers: number[] = [];
 
   private constructor(
     readonly code: string,
@@ -89,8 +100,16 @@ export class Online {
       true,
     );
     me.post = (text) => line.receive(text);
+    me.hosted = room;
+    me.timers.push(window.setInterval(() => room.tick(), TICK));
+    // A hidden page hardly runs at all: foosball waits.
+    const hidden = (): void => {
+      if (document.hidden && room.current instanceof FoosMatch) room.current.pauseForAll(me.seat);
+    };
+    document.addEventListener('visibilitychange', hidden);
     const peer = new HostPeer(room, (s) => me.stopped || on.link(s));
     me.shut = () => {
+      document.removeEventListener('visibilitychange', hidden);
       room.close();
       // Long enough for "room closed" to reach the guests.
       window.setTimeout(peer.stop, 500);
@@ -108,6 +127,14 @@ export class Online {
       status: (s) => me.stopped || on.link(s),
     });
     me.post = (text) => peer.send(text);
+    me.timers.push(
+      window.setInterval(() => {
+        // Only a foosball match needs to know.
+        if (me.room?.players && me.room.setup.game === 'foosball') {
+          me.send({ t: 'ping', n: Math.round(performance.now()) });
+        }
+      }, TIME_EVERY),
+    );
     me.shut = () => {
       peer.send(JSON.stringify({ t: 'bye' }));
       window.setTimeout(peer.stop, 300);
@@ -161,7 +188,14 @@ export class Online {
   leave(): void {
     if (this.stopped) return;
     this.stopped = true;
+    this.timers.forEach((t) => window.clearInterval(t));
     this.shut();
+  }
+
+  /** The foosball match, on the host's computer. */
+  get foos(): FoosMatch | undefined {
+    const match = this.hosted?.current;
+    return match instanceof FoosMatch ? match : undefined;
   }
 
   /** The seat of the match this person plays from, or -1 for a watcher. */
@@ -219,7 +253,17 @@ export class Online {
         this.leave();
         return this.on.ended('The host closed the room.');
       case 'pong':
+        if (m.n !== undefined) {
+          const took = Math.max(0, performance.now() - m.n);
+          this.rtt = this.rtt ? this.rtt + (took - this.rtt) * 0.2 : took;
+        }
         return;
+      case 'dsnap':
+      case 'darts':
+      case 'dartAim':
+      case 'fsnap':
+      case 'fev':
+        return this.on.side(m);
     }
   }
 }

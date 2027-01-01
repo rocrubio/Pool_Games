@@ -278,35 +278,6 @@ const plate: Draw = (g, w, h) => {
   line(g, 'No. 9', w / 2, h * 0.5, `${h * 0.3}px ${DISPLAY}`, '#2a1210');
 };
 
-/** A dart board: twenty wedges, two rings and the numbers round the edge. */
-const darts: Draw = (g, w) => {
-  const c = w / 2;
-  disc(g, c, c, c, '#14110f');
-  const ring = (i: number, a: number, b: number, colour: string): void => {
-    const at = ((i - 0.5) * Math.PI) / 10 - Math.PI / 2;
-    g.fillStyle = colour;
-    g.beginPath();
-    g.arc(c, c, c * b, at, at + Math.PI / 10);
-    g.arc(c, c, c * a, at + Math.PI / 10, at, true);
-    g.fill();
-  };
-  const order = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
-  order.forEach((n, i) => {
-    const even = i % 2 === 0;
-    ring(i, 0, 0.76, even ? '#1d1814' : '#e6d6ae');
-    for (const [a, b] of [
-      [0.42, 0.47],
-      [0.7, 0.76],
-    ] as const)
-      ring(i, a, b, even ? '#b3262a' : '#1f6b48');
-    const at = (i * Math.PI) / 10 - Math.PI / 2;
-    const [x, y] = [c + Math.cos(at) * c * 0.87, c + Math.sin(at) * c * 0.87];
-    line(g, String(n), x, y, `700 ${w * 0.062}px ${TEXT}`, '#e6dcc4');
-  });
-  disc(g, c, c, c * 0.075, '#1f6b48');
-  disc(g, c, c, c * 0.035, '#b3262a');
-};
-
 /** What hangs on the notice board by the way in: a title strip and papers held by pins. */
 const notices: Draw = (g, w, h) => {
   g.fillStyle = '#a9773f';
@@ -362,7 +333,6 @@ const PRINTS = {
   cup: [300, 400, posterCup],
   photo: [360, 270, photo],
   bottle: [128, 96, plate],
-  darts: [256, 256, darts],
   notices: [420, 360, notices],
 } as const satisfies Record<string, readonly [number, number, Draw]>;
 export type Print = keyof typeof PRINTS;

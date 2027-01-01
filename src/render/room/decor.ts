@@ -296,7 +296,7 @@ export function addDecor(b: Batch, at: Record<Print, Region>): void {
   b.at(ROOM.west, 0, Math.PI / 2);
   addPicture(b, at.photo, 0.5, 0.375, 5.98, 1.72, true);
   addPicture(b, at.cup, 0.48, 0.64, -7.2, 1.7, true);
-  addDartBoard(b, at.darts);
+  addDartBoard(b);
   addMirrorFrame(b);
   addReadingCorner(b);
   // South wall with a shelf to lean on.

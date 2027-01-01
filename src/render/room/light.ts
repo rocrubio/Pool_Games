@@ -4,6 +4,7 @@ import {
   CEILING_Y,
   CHALKBOARD,
   DARTS,
+  FOOSBALL,
   FLOOR_Y,
   JUKEBOX,
   LAMP_Y,
@@ -131,6 +132,8 @@ function lamps(): Lamp[] {
   add(BAR.x + BAR.width / 2 + 0.42, FLOOR_Y + 2.36, ROOM.north + 0.13, [0.06, 0.3, 0.27], 0.05, 3);
   for (const x of [-3.4, -2.6])
     add(x, FLOOR_Y + 2.5, ROOM.south - 0.13, [0.03, 0.27, 0.24], 0.05, 3.6);
+  // The lamp over the foosball table, on the floor round it.
+  add(FOOSBALL.x, FLOOR_Y + 1.75, FOOSBALL.z, [0.75, 0.52, 0.28], 0.08, 2.6, [0, -1, 0]);
   // The reading lamp and the little lamp over the dart board.
   add(READING_LAMP.x + 0.05, FLOOR_Y + 1.5, READING_LAMP.z, [0.62, 0.38, 0.17], 0.08, 3.4);
   add(DARTS.x + 0.42, FLOOR_Y + 2.2, DARTS.z, [0.5, 0.33, 0.16], 0.06, 2.6, [-0.6, -1, 0]);

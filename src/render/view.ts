@@ -25,9 +25,22 @@ import { AimLines } from './aimLines';
 import { BallsView } from './balls';
 import { CameraRig, type OnFoot } from './cameras';
 import { CueView, layCue } from './cue';
+import { DartsScene } from './darts';
+import { FoosballScene } from './foosball';
+import { FOOSBALL_PLACE } from './foosball/layout';
+import type { Holder } from './room/grips';
 import { Club } from './room/club';
 import type { CueLine, Guest, Seated } from './room/guests';
-import { BLOCKS, CUE_LIES, FLOOR_Y, poseOf, type Round, type Slot } from './room/plan';
+import {
+  BLOCKS,
+  CUE_LIES,
+  DARTS,
+  FLOOR_Y,
+  poseOf,
+  type Pose,
+  type Round,
+  type Slot,
+} from './room/plan';
 import { Post } from './room/post';
 import { capture, environment } from './room/reflections';
 import { HAZE, shared } from './room/surface';
@@ -41,6 +54,10 @@ const QUALITY = {
   medium: { ratio: 1.25, shadow: 1024, samples: 4 },
   high: { ratio: 2, shadow: 2048, samples: 4 },
 };
+/** Closer than this to a lamp of its own, that lamp is on; further, it is not worth its cost. */
+const LAMP_NEAR = 4.5;
+/** Further than this the figures on the foosball table are drawn coarsely. */
+const FIGURES_FAR = 3.2;
 /** Longest piece of building work between two frames, in milliseconds. */
 const SLICE = 24;
 
@@ -78,6 +95,12 @@ export class View {
   table!: TableView;
   balls!: BallsView;
   private readonly club = new Club();
+  readonly darts = new DartsScene();
+  readonly foos = new FoosballScene();
+  /** Something at darts or foosball moved, so shadows need drawing again. */
+  sideMoved = true;
+  /** We sit at darts or foosball, not at a cue table. */
+  private atSide = false;
   private readonly light = new TableLight();
   private readonly board = new BoardTexture();
   private post: Post | undefined;
@@ -107,6 +130,7 @@ export class View {
     this.renderer.shadowMap.autoUpdate = false;
     this.scene.background = HAZE.colour;
     this.scene.fog = new FogExp2(HAZE.colour, HAZE.density);
+    this.club.group.add(this.darts.group, this.foos.group);
     this.scene.add(
       this.club.group,
       this.light.group,
@@ -169,11 +193,16 @@ export class View {
       const start = performance.now();
       while (!done && performance.now() - start < SLICE) done = work.next().done === true;
     }
+    this.foos.dress();
     this.scene.environment = environment(this.renderer);
     this.scene.environmentIntensity = 0.36;
     await pause();
     this.setQuality(this.quality);
-    await this.prepare(this.post?.scene ?? null);
+    // With their lamps on and off, so that switching them on later does not hang the picture.
+    for (const on of [true, false]) {
+      this.lamps(on, on);
+      await this.prepare(this.post?.scene ?? null);
+    }
     await this.reflect();
     this.pose = 0;
     this.ready = true;
@@ -212,7 +241,7 @@ export class View {
   /** Glides to a place in the room. Ends a game, as far as the camera is concerned. */
   visit(place: Station): void {
     this.place = place;
-    this.playing = false;
+    this.playing = this.atSide = this.rig.steady = false;
     this.cue.stand(undefined);
     this.anchor();
     this.light.mood(place, this.club.group.position);
@@ -299,6 +328,7 @@ export class View {
   enter(game: RackKind): void {
     this.game = game;
     this.playing = true;
+    this.atSide = this.rig.steady = false;
     this.pickUp();
     this.club.me.pose(false);
     this.hint(undefined);
@@ -308,6 +338,53 @@ export class View {
   }
   game: RackKind = '8-ball';
 
+  /** Takes a place at darts or foosball, seen from `pose` in room coordinates. */
+  play(pose: Pose): void {
+    this.playing = this.atSide = this.rig.steady = true;
+    this.pickUp();
+    this.club.me.pose(false);
+    this.hint(undefined);
+    this.light.mood('hub', this.club.group.position);
+    this.rig.visit(pose);
+  }
+
+  steer(pose: Pose): void {
+    this.rig.steer(pose);
+  }
+
+  /** Who of the regulars plays darts or foosball, and where. */
+  holdRegulars(held: ReadonlyMap<Level, Holder>): void {
+    const key = JSON.stringify([...held]);
+    if (key === this.heldKey) return;
+    this.heldKey = key;
+    this.club.people.hold(held);
+    this.sideMoved = true;
+  }
+  private heldKey = '[]';
+
+  /** The ray of a point of the screen, in room coordinates. */
+  roomRay(clientX: number, clientY: number): Ray {
+    this.aimRay(clientX, clientY);
+    const ray = this.ray.ray.clone();
+    ray.origin.sub(this.club.group.position);
+    return ray;
+  }
+
+  private lamps(darts: boolean, foos: boolean): void {
+    this.darts.lamp(darts);
+    this.foos.lamp(foos);
+  }
+
+  /** Lamps of their own only where somebody could see them, and coarse figures from afar. */
+  private nearby(): void {
+    const { camera } = this.rig;
+    const at = this.club.group.position;
+    const far = (x: number, z: number): number =>
+      Math.hypot(camera.position.x - at.x - x, camera.position.z - at.z - z);
+    const foos = far(FOOSBALL_PLACE.x, FOOSBALL_PLACE.z);
+    this.lamps(far(DARTS.x, DARTS.z) < LAMP_NEAR, foos < LAMP_NEAR);
+    this.foos.setDetail(this.quality !== 'low' && foos < FIGURES_FAR);
+  }
   /** Moves the room so that the table in use stands at the origin. */
   private anchor(): void {
     const { kind } = this.table.table.spec;
@@ -387,6 +464,7 @@ export class View {
     this.renderer.shadowMap.enabled = shadow > 0;
     this.light.setShadows(shadow);
     this.club.setQuality(q);
+    this.foos.setShadows(shadow);
     this.table.setBump(this.dressed && q === 'high');
     this.post?.dispose();
     this.post = samples ? new Post(samples) : undefined;
@@ -407,7 +485,9 @@ export class View {
     if (!this.ready) return;
     const { rig, club, cue, renderer } = this;
     this.balls.settle();
-    if (this.playing) cue.stand(rig.standing ? rig.camera : undefined);
+    this.nearby();
+    if (this.atSide) cue.group.visible = cue.hands.visible = false;
+    else if (this.playing) cue.stand(rig.standing ? rig.camera : undefined);
     else if (!this.running || this.place === 'cue') this.showCue(this.place === 'cue');
     const { camera } = rig;
     club.update(this.time, dt, {
@@ -422,7 +502,9 @@ export class View {
     const at = club.group.position;
     club.mirror.update(renderer, this.scene, camera, at, this.place === 'you' && !this.playing);
     this.light.swell(club.swell);
-    renderer.shadowMap.needsUpdate = this.moved();
+    const moved = this.moved();
+    renderer.shadowMap.needsUpdate = moved || this.sideMoved;
+    this.sideMoved = false;
     if (this.post) this.post.render(renderer, this.scene, rig.camera);
     else renderer.render(this.scene, rig.camera);
   }
@@ -430,7 +512,7 @@ export class View {
   /** Where the cue is, for whoever holds it. */
   private get cueLine(): CueLine | undefined {
     const { group } = this.cue;
-    const used = this.playing || (this.running && this.place !== 'cue');
+    const used = !this.atSide && (this.playing || (this.running && this.place !== 'cue'));
     if (!used || !group.visible) return undefined;
     return {
       tip: group.position.clone().sub(this.club.group.position),

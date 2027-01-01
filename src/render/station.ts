@@ -5,6 +5,8 @@ export const STATIONS = [
   '9-ball',
   'cutthroat',
   'snooker',
+  'darts',
+  'foosball',
   'online',
   'jukebox',
   'cue',

@@ -1,10 +1,16 @@
 import { DEFAULT_LOOK, type AvatarLook } from '../characters/look';
 import type { Brain } from '../bots/brain';
-import { BotDriver } from '../bots/driver';
 import { botName, type Level } from '../bots/level';
 import type { Held, Standing } from '../game/drinks';
-import { MatchCore, type Action, type ShotRequest, type Snapshot } from '../game/matchCore';
+import { DartsCore } from '../darts/match';
+import { FoosballMatch } from '../foosball/match';
+import { MatchCore } from '../game/matchCore';
+import { CueMatch } from './cueMatch';
+import { DartsMatch } from './dartsMatch';
+import { FoosMatch } from './foosMatch';
 import { configFor, fits, keptView, type Kept } from './kept';
+import type { MatchIo, MatchSnap, RoomMatch } from './roomMatch';
+import { DEFAULT_DARTS, DEFAULT_FOOS, foosSeat, isCue, sidesFor } from './side';
 import {
   MAX_KEPT,
   MAX_PEOPLE,
@@ -15,12 +21,14 @@ import {
   type Place,
   type RoomSetup,
   type RoomView,
+  type SideMessage,
   type ToClient,
   type ToHost,
 } from './protocol';
 
 export interface Connection {
-  send(m: ToClient): void;
+  /** `droppable` news may be left out when the link is slow. */
+  send(m: ToClient, droppable?: boolean): void;
   close(): void;
 }
 
@@ -30,6 +38,8 @@ const LIMITS = {
   walk: [20, 1000],
   look: [10, 5000],
   ask: [40, 5000],
+  /** Keys and aim in a darts or foosball match: many, and quick. */
+  play: [1500, 5000],
 } as const;
 type Limited = keyof typeof LIMITS;
 
@@ -68,7 +78,7 @@ export interface SavedRoom {
   seats: (string | null)[];
   rev: number;
   /** The match that is being played by the first seats. */
-  snap?: Snapshot;
+  snap?: MatchSnap;
   kept: Kept[];
 }
 
@@ -79,6 +89,8 @@ export interface HostTools {
   now(): number;
   save(s: SavedRoom | undefined): void;
   brain?: Brain;
+  /** Milliseconds that only go forwards, for the matches that run in real time. */
+  clock?(): number;
 }
 
 export const DEFAULT_ROOM: RoomSetup = {
@@ -87,6 +99,8 @@ export const DEFAULT_ROOM: RoomSetup = {
   reds: 15,
   aimHelp: 3,
   cloth: 'house',
+  darts: DEFAULT_DARTS,
+  foos: DEFAULT_FOOS,
 };
 
 const padded = (ids: (string | null)[]): (string | null)[] =>
@@ -101,10 +115,9 @@ export class HostRoom {
   private setup: RoomSetup;
   private members: Member[] = [];
   private bots: Bot[] = [];
-  private readonly driver: BotDriver | undefined;
   /** During a match its players have the first seats, in order. */
   private seats: (string | null)[] = padded([]);
-  private core: MatchCore | undefined;
+  private match: RoomMatch | undefined;
   /** Newest first. */
   private kept: Kept[] = [];
   private resuming: string | undefined;
@@ -120,32 +133,73 @@ export class HostRoom {
   ) {
     this.code = from.code;
     this.setup = from.setup;
-    if (tools.brain) {
-      this.driver = new BotDriver(
-        {
-          snapshot: () => this.core?.snapshot,
-          level: (seat) => this.bot(this.players?.[seat])?.level,
-          paused: () => this.paused,
-          seed: tools.seed,
-          shoot: (seat, r) => this.shoot(seat, r),
-          act: (seat, a) => this.act(seat, a),
-          aim: (seat, pose) => this.broadcast({ t: 'aim', seat, pose }),
-        },
-        tools.brain,
-      );
-    }
     if (!('members' in from)) return;
     this.members = from.members.map((m) => ({ ...m, conn: undefined, recent: {} }));
     this.bots = from.bots;
     this.seats = padded(from.seats);
     this.kept = from.kept;
     this.rev = from.rev + 1;
-    if (from.snap) this.core = MatchCore.resume(from.snap);
+    if (from.snap) this.match = this.resume(from.snap);
+  }
+
+  /** The match that is being played, whatever its kind. */
+  get current(): RoomMatch | undefined {
+    return this.match;
+  }
+
+  /** Runs the matches that go by the clock. Call it often. */
+  tick(): void {
+    this.match?.tick();
+  }
+
+  private readonly io: MatchIo = {
+    send: (m, droppable) => this.broadcast(m, droppable),
+    to: (seat, m) => this.member(this.players?.[seat])?.conn?.send(m),
+    others: (seat, m) => {
+      const me = this.member(this.players?.[seat]);
+      for (const p of this.members) if (p !== me) p.conn?.send(m);
+    },
+    save: () => this.save(),
+    seed: () => this.tools.seed(),
+    clock: () => this.tools.clock?.() ?? performance.now(),
+    level: (seat) => this.bot(this.players?.[seat])?.level,
+    away: () => this.paused,
+  };
+
+  private member(id: string | null | undefined): Member | undefined {
+    return this.members.find((m) => m.id === id);
+  }
+
+  private resume(snap: MatchSnap): RoomMatch {
+    if ('match' in snap) return new CueMatch(MatchCore.resume(snap), this.io, this.tools.brain);
+    if (snap.kind === 'darts') return new DartsMatch(DartsCore.resume(snap.darts), this.io);
+    return new FoosMatch(FoosballMatch.resume(snap.foos, this.tools.seed()), this.io);
+  }
+
+  private fresh(players: number): RoomMatch {
+    const { setup, io } = this;
+    const { game, darts, foos } = setup;
+    const seed = this.tools.seed();
+    if (isCue(game)) {
+      const core = MatchCore.start(configFor({ ...setup, game }, players), seed);
+      return new CueMatch(core, io, this.tools.brain);
+    }
+    if (game === 'darts') {
+      const teams = sidesFor(players, darts.pairs);
+      const config = { game: darts.game, doubleOut: darts.doubleOut, bestOf: darts.legs, teams };
+      return new DartsMatch(DartsCore.start(config, seed), io);
+    }
+    const mode = players === 4 ? '2v2' : '1v1';
+    const computer = Array.from(
+      { length: players },
+      (_, i) => !!this.bot(this.seats[foosSeat(i, players)]),
+    );
+    return new FoosMatch(FoosballMatch.start({ mode, ...foos, computer }, seed), io);
   }
 
   /** Who plays the match, by seat. */
   private get players(): (string | null)[] | undefined {
-    return this.core && this.seats.slice(0, this.core.match.config.teams.flat().length);
+    return this.match && this.seats.slice(0, this.match.players);
   }
 
   private get proposed(): Kept | undefined {
@@ -160,7 +214,7 @@ export class HostRoom {
       receive: (raw) => {
         const m = readToHost(raw);
         if (!m) return;
-        if (m.t === 'ping') conn.send({ t: 'pong' });
+        if (m.t === 'ping') conn.send(m.n === undefined ? { t: 'pong' } : { t: 'pong', n: m.n });
         else if (m.t === 'hello') me ??= this.enter(conn, m, host);
         else if (active(me)) this.handle(me, m);
       },
@@ -171,7 +225,7 @@ export class HostRoom {
   }
 
   close(): void {
-    this.driver?.stop();
+    this.match?.stop();
     for (const m of this.members) {
       m.conn?.send({ t: 'closed' });
       m.conn?.close();
@@ -219,7 +273,7 @@ export class HostRoom {
       member.name = this.uniqueName(m.name || 'Player', member);
       this.members.push(member);
       const seat = this.seats.indexOf(null);
-      if (!this.core && !this.resuming && seat >= 0 && this.roomForOneMore) {
+      if (!this.match && !this.resuming && seat >= 0 && this.roomForOneMore) {
         this.seats[seat] = member.id;
         this.changed(member, { k: 'joined' });
       }
@@ -230,7 +284,7 @@ export class HostRoom {
     for (const { id, place } of this.members) {
       if (place && id !== member.id) conn.send({ t: 'walk', id, place });
     }
-    if (this.core) conn.send({ t: 'snap', snap: this.core.snapshot });
+    this.match?.greet((m) => conn.send(m));
     return member;
   }
 
@@ -243,7 +297,7 @@ export class HostRoom {
   /** A player of the proposed game who comes back finds their seat free. */
   private takeKeptSeat(m: Member): void {
     const seat = this.proposed?.seats.findIndex((s) => s.id === m.id) ?? -1;
-    if (seat < 0 || this.core || this.seats[seat] || this.seats.includes(m.id)) return;
+    if (seat < 0 || this.match || this.seats[seat] || this.seats.includes(m.id)) return;
     this.seats[seat] = m.id;
     this.changed(m, { k: 'joined' });
   }
@@ -296,14 +350,7 @@ export class HostRoom {
     this.ready.delete(m.id);
     // Players keep their seat; someone who only watched simply leaves.
     if (!this.seats.includes(m.id) && !m.host) this.remove(m);
-    this.pauseVote();
     this.announce();
-  }
-
-  private pauseVote(): void {
-    if (!this.paused || !this.core?.snapshot.vote) return;
-    this.core.cancelVote();
-    this.sendSnap();
   }
 
   get paused(): boolean {
@@ -323,7 +370,7 @@ export class HostRoom {
   private addBot(me: Member, seat: number, level: Level): void {
     const there = this.seats[seat];
     if (seat >= this.openSeats || this.bot(there)?.level === level) return;
-    if (this.core) {
+    if (this.match) {
       if (!me.host || this.bot(there) || this.isHere(there)) return;
     } else if (this.isHere(there) && there !== me.id && !me.host) return;
     const name = botName(
@@ -346,28 +393,6 @@ export class HostRoom {
   /** How many seats can be used: a match or a kept game has just enough for its players. */
   private get openSeats(): number {
     return this.players?.length ?? this.proposed?.seats.length ?? SEATS;
-  }
-
-  private get betweenFrames(): boolean {
-    return this.core?.match.frame.phase === 'over';
-  }
-
-  private shoot(seat: number, r: ShotRequest): boolean {
-    const play = this.paused ? undefined : this.core?.shoot(seat, r, this.tools.seed());
-    if (!play) return false;
-    this.driver?.played(play);
-    this.broadcast({ t: 'play', play });
-    this.save();
-    this.driver?.update();
-    return true;
-  }
-
-  private act(seat: number, a: Action): boolean {
-    if (this.paused || !this.core?.act(seat, a, this.tools.seed())) return false;
-    this.sendSnap();
-    this.save();
-    this.driver?.update();
-    return true;
   }
 
   // --- requests ---------------------------------------------------------------------------
@@ -394,10 +419,20 @@ export class HostRoom {
       case 'act':
       case 'aim':
         return this.play(me, m);
+      case 'dartThrow':
+      case 'dartAim':
+      case 'dartNext':
+      case 'dartTarget':
+      case 'dartReset':
+      case 'fin':
+      case 'fpause':
+      case 'fswap':
+      case 'fback':
+        if (this.may(me, 'play')) this.play(me, m);
+        return;
       case 'bye':
         me.conn = undefined;
         this.remove(me);
-        this.pauseVote();
         return this.announce();
       default:
         if (this.may(me, 'ask')) this.request(me, m);
@@ -440,28 +475,12 @@ export class HostRoom {
     }
   }
 
-  private play(me: Member, m: ToHost & { t: 'shot' | 'act' | 'aim' }): void {
-    switch (m.t) {
-      case 'shot': {
-        const seat = this.seatOf(me);
-        if (seat < 0 || !this.core) return;
-        // A refused shot is answered with the real state, so the sender is never stuck.
-        if (!this.shoot(seat, m.r)) me.conn?.send({ t: 'snap', snap: this.core.snapshot });
-        return;
-      }
-      case 'act': {
-        const seat = this.seatOf(me);
-        // With only computers playing, the host moves the match on.
-        const alone = me.host && m.a.k === 'next' && !!this.players?.every((id) => this.bot(id));
-        if (seat >= 0 || alone) this.act(Math.max(0, seat), m.a);
-        return;
-      }
-      case 'aim': {
-        const seat = this.seatOf(me);
-        if (seat < 0 || this.paused || !this.core?.isActive(seat)) return;
-        return this.others(me, { t: 'aim', seat, pose: m.pose });
-      }
-    }
+  private play(me: Member, m: SideMessage): void {
+    let seat = this.seatOf(me);
+    // With only computers playing, the host moves the match on.
+    const moves = (m.t === 'act' && m.a.k === 'next') || m.t === 'dartNext';
+    if (seat < 0 && me.host && moves && this.players?.every((id) => this.bot(id))) seat = 0;
+    if (seat >= 0) this.match?.message(seat, m);
   }
 
   private seatOf(m: Member): number {
@@ -482,14 +501,18 @@ export class HostRoom {
 
   /** Anyone may change what is played next. */
   private propose(me: Member, wanted: Partial<RoomSetup>): void {
-    if (this.core) return;
+    if (this.match) return;
+    const same = (k: string, v: unknown): boolean =>
+      JSON.stringify(this.setup[k as keyof RoomSetup]) === JSON.stringify(v);
     const terms = Object.fromEntries(
-      Object.entries(wanted).filter(([k, v]) => this.setup[k as keyof RoomSetup] !== v),
+      Object.entries(wanted).filter(([k, v]) => !same(k, v)),
     ) as Partial<RoomSetup>;
     if (!Object.keys(terms).length) return;
     this.setup = { ...this.setup, ...terms };
     // Help and cloth may change halfway; anything else makes it another game.
-    if (terms.game || terms.bestOf || terms.reds) this.resuming = undefined;
+    if (terms.game || terms.bestOf || terms.reds || terms.darts || terms.foos) {
+      this.resuming = undefined;
+    }
     this.changed(me, { k: 'terms', terms });
     this.announce();
   }
@@ -498,7 +521,7 @@ export class HostRoom {
     const id = m.person ?? me.id;
     const { seat } = m;
     if (seat !== null && seat >= this.openSeats) return;
-    if (this.core) return this.join(me, id, seat);
+    if (this.match) return this.join(me, id, seat);
     const known = this.bot(id) || this.members.some((p) => p.id === id);
     if (!known || (this.isHere(id) && id !== me.id && !me.host)) return;
     // Whoever lost the connection can only be taken off their seat.
@@ -520,7 +543,7 @@ export class HostRoom {
     if (seat === null || (id !== me.id && !me.host)) return;
     if (!this.isHere(id) || this.seats.includes(id)) return;
     const there = this.seats[seat]!;
-    if (there !== null && !(this.bot(there) && this.betweenFrames)) return;
+    if (there !== null && !(this.bot(there) && this.match!.betweenRounds)) return;
     this.seats[seat] = id;
     this.dropBots();
     this.changed();
@@ -549,7 +572,7 @@ export class HostRoom {
   }
 
   private get canStart(): boolean {
-    if (this.core) return this.core.match.winner !== undefined && !this.players!.includes(null);
+    if (this.match) return this.match.over && !this.players!.includes(null);
     const filled = this.seats.filter(Boolean).length;
     const kept = this.proposed;
     return kept ? filled === kept.seats.length : fits(this.setup.game, filled);
@@ -557,42 +580,43 @@ export class HostRoom {
 
   private start(): void {
     const kept = this.proposed;
-    if (kept && !this.core) {
-      this.core = MatchCore.resume(kept.snap);
+    if (kept && !this.match) {
+      this.match = this.resume(kept.snap);
       this.kept = this.kept.filter((k) => k !== kept);
     } else {
       const players = this.players ?? this.seats.filter(Boolean);
       this.seats = padded(players);
-      this.core = MatchCore.start(configFor(this.setup, players.length), this.tools.seed());
+      this.match?.stop();
+      this.match = this.fresh(players.length);
     }
     this.resuming = undefined;
     this.changed();
     this.announce();
-    this.sendSnap();
-    this.driver?.update();
+    this.match.greet((m) => this.broadcast(m));
   }
 
   // --- kept games -------------------------------------------------------------------------
 
   /** Everyone leaves the table and stays in the room. An unfinished match is kept. */
   private putAside(me: Member): void {
-    const { core } = this;
-    if (!core || (this.seatOf(me) < 0 && !me.host)) return;
-    const unfinished = core.match.winner === undefined;
+    const { match } = this;
+    if (!match || (this.seatOf(me) < 0 && !me.host)) return;
+    const unfinished = !match.over;
     if (unfinished) {
-      core.cancelVote();
+      if (match instanceof CueMatch) match.core.cancelVote();
       const seats = this.players!.map((id) => this.keptSeat(id));
       const kept = {
         id: `game-${this.tools.token()}`,
         when: this.tools.now(),
         setup: this.setup,
         seats,
-        snap: core.snapshot,
+        snap: match.keep(),
       };
       this.kept = [kept, ...this.kept].slice(0, MAX_KEPT);
     }
-    const { game } = core.match.config;
-    this.core = undefined;
+    const { game } = match;
+    match.stop();
+    this.match = undefined;
     this.seats = this.seats.map((id) => (this.bot(id) || this.isHere(id) ? id : null));
     this.members = this.members.filter((p) => p.conn || p.host);
     this.changed(me, { k: 'left', game, kept: unfinished });
@@ -607,7 +631,7 @@ export class HostRoom {
   }
 
   private proposeKept(me: Member, id: string | null): void {
-    if (this.core) return;
+    if (this.match) return;
     if (id === null) {
       if (!this.resuming) return;
       this.resuming = undefined;
@@ -674,21 +698,17 @@ export class HostRoom {
     };
   }
 
-  private broadcast(m: ToClient): void {
-    for (const p of [...this.members]) p.conn?.send(m);
+  private broadcast(m: ToClient, droppable?: boolean): void {
+    for (const p of [...this.members]) p.conn?.send(m, droppable);
   }
   private others(me: Member, m: ToClient): void {
     for (const p of this.members) if (p !== me) p.conn?.send(m);
   }
   private announce(): void {
+    this.match?.reseat();
     this.broadcast({ t: 'room', room: this.view() });
     this.save();
-    this.driver?.update();
   }
-  private sendSnap(): void {
-    if (this.core) this.broadcast({ t: 'snap', snap: this.core.snapshot });
-  }
-
   private save(): void {
     this.tools.save({
       v: PROTOCOL,
@@ -704,7 +724,7 @@ export class HostRoom {
       bots: this.bots,
       seats: this.seats,
       rev: this.rev,
-      ...(this.core ? { snap: this.core.snapshot } : {}),
+      ...(this.match ? { snap: this.match.keep() } : {}),
       kept: this.kept,
     });
   }

@@ -1,4 +1,5 @@
 import type { RoomView } from '../net/protocol';
+import { sidesFor } from '../net/side';
 import { h } from './dom';
 import { gameName } from './matchSetup';
 import { changeText, lineUp, missing, waitingFor } from './roomWords';
@@ -73,12 +74,7 @@ export class RoomBar {
 export function nowPlaying(room: RoomView): string {
   const ids = room.players!;
   const names = ids.map((id) => room.people.find((p) => p.id === id)?.name ?? 'Empty seat');
-  const teams =
-    ids.length === 4
-      ? [
-          [0, 2],
-          [1, 3],
-        ]
-      : ids.map((_, i) => [i]);
+  const { game, darts } = room.setup;
+  const teams = sidesFor(ids.length, game !== 'darts' || darts.pairs);
   return `${gameName(room.setup.game)}: ${lineUp(names, teams)}`;
 }

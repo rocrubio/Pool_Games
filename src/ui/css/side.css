@@ -1,0 +1,217 @@
+/* Darts and foosball while they are played: the same quiet edges as at the other tables. */
+.side-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  text-shadow: 0 1px 3px #000;
+  transition: opacity 0.25s;
+}
+.side-hud .cab,
+.side-hud button {
+  pointer-events: auto;
+}
+#ui[data-screen]:not([data-screen='']) .side-hud {
+  opacity: 0;
+  visibility: hidden;
+}
+.side-score {
+  position: absolute;
+  top: 0.6rem;
+  padding: 0.6rem 1rem 0.8rem;
+}
+.foos-score {
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  white-space: nowrap;
+}
+.foos-score .team {
+  min-width: 8rem;
+}
+.foos-score .side-0 {
+  text-align: right;
+}
+.foos-score small,
+.darts-score small {
+  display: block;
+  color: var(--muted);
+}
+.foos-score .goals .reels {
+  font-size: 2rem;
+}
+.foos-score .middle {
+  text-align: center;
+}
+.darts-score {
+  left: 0.8rem;
+  width: 19rem;
+}
+.darts-score h2 {
+  font-size: 1.15rem;
+  margin: 0 0 0.4rem;
+  color: var(--gold);
+}
+.darts-score ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.darts-score li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 0.6rem;
+  padding: 0.35rem 0.5rem;
+  border: 2px solid transparent;
+  border-radius: 0.5rem;
+}
+.darts-score li.turn {
+  border-color: var(--gold);
+  background: rgb(0 0 0 / 28%);
+}
+.darts-score li strong {
+  font-size: 2.2rem;
+  font-variant-numeric: tabular-nums;
+}
+.darts-score .name + .name::before {
+  content: ' & ';
+}
+.darts-score li.turn .name.at {
+  text-decoration: underline;
+}
+.darts-score .marks {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 0.2rem 0 0;
+  text-align: center;
+}
+.darts-score .marks dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.darts-score .marks dd {
+  margin: 0;
+  min-height: 1.4em;
+  font-weight: 700;
+}
+.darts-score .visit {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.6rem 0 0;
+}
+.darts-score .visit span {
+  min-width: 3.4rem;
+  min-height: 2rem;
+  line-height: 2rem;
+  text-align: center;
+  text-shadow: none;
+  color: var(--paper-ink);
+  background: var(--ivory);
+  border-radius: 0.3rem;
+}
+.darts-score .finish {
+  margin: 0.5rem 0 0;
+  color: var(--gold);
+}
+.darts-practice {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.7rem 0.9rem 0.8rem;
+}
+.darts-practice > :not(button) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+}
+.darts-practice .segments span {
+  padding-inline: 0.45em;
+}
+.side-bottom {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 1.6rem 1rem 0.7rem;
+  background: linear-gradient(transparent, rgb(4 12 11 / 82%));
+}
+.side-news {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+.side-hints,
+.side-hints > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3rem 1.1rem;
+}
+.side-hints {
+  flex-direction: column;
+  align-items: center;
+}
+.darts-hud .side-hints {
+  flex-direction: row;
+}
+.side-hints span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.side-hints[hidden] {
+  display: none;
+}
+.side-big {
+  position: absolute;
+  top: 7rem;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.side-big.count {
+  font:
+    7rem 'Abril Fatface',
+    serif;
+}
+.side-big p {
+  margin: 0 0 0.5rem;
+}
+.side-result {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 26rem;
+  padding: 1.6rem 1.6rem 1.4rem;
+  text-align: center;
+}
+.side-result > p {
+  font-size: 2rem;
+  font-weight: 700;
+}
+.side-result .row {
+  display: flex;
+  justify-content: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+/* A player dropped out: the same choices as at the other tables. */
+.side-hud .choice {
+  pointer-events: auto;
+}

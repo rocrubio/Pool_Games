@@ -6,7 +6,7 @@ import { makeMaterial } from './material';
 import { add, clamp, type V3 } from './maths';
 import { REGULARS } from './people';
 import type { Person } from './person';
-import { reachCue, type CueHold } from './reach';
+import { reachCue, reachGrips, type CueHold, type Grips } from './reach';
 import { BONE, makeBones } from './rig';
 import { Sculptor } from './sculpt';
 
@@ -38,6 +38,8 @@ export interface Pose {
   hold: number;
   /** What the hands go to while bent over the table. */
   cue?: CueHold | undefined;
+  /** What the hands hold while standing at the foosball table or the dart line. */
+  grips?: Grips | undefined;
 }
 
 export const REST: Pose = {
@@ -184,6 +186,7 @@ function poser(bones: readonly Bone[], person: Person): (p: Pose) => void {
     if (person.stance.walks) {
       limbs(bone, p);
       if (p.cue && p.bend > 0.001) reachCue(bone, home, p.cue, p.bend);
+      else if (p.grips) reachGrips(bone, home, p.grips);
     }
     if (person.habit.tap !== undefined)
       bone(BONE.finger[person.habit.tap]).rotation.x = -p.tap * 0.22;

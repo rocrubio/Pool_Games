@@ -84,8 +84,22 @@ export class Decisions {
   ): void {
     const content =
       m && ((room && this.trouble(room)) ?? (busy ? undefined : this.content(m, asking, room)));
+    this.show(content, m, levels, looks);
+  }
+
+  /** At darts and foosball only the trouble of a room is decided here. */
+  away(room: RoomContext | undefined): void {
+    this.show(room && this.trouble(room));
+  }
+
+  private show(
+    content: Content | undefined,
+    m?: MatchSession,
+    levels: readonly (Level | undefined)[] = [],
+    looks: readonly (AvatarLook | undefined)[] = [],
+  ): void {
     this.el.hidden = !content;
-    if (!m || !content) {
+    if (!content) {
       this.key = '';
       return;
     }
@@ -96,7 +110,7 @@ export class Decisions {
     const { title, text, options = [], winner } = content;
     for (const c of ['end', 'cab', 'arch']) this.el.classList.toggle(c, winner !== undefined);
     this.el.replaceChildren(
-      ...(winner === undefined ? [] : [victor(m, winner, levels, looks)]),
+      ...(winner === undefined ? [] : [victor(m!, winner, levels, looks)]),
       winner === undefined ? h('h2', {}, title) : heading(title),
       ...(text ? [h('p', {}, text)] : []),
       ...(options.length

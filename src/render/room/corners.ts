@@ -3,30 +3,18 @@ import { createRng } from '../../physics/dmath';
 import { LEATHER } from './bar';
 import type { Batch, Look } from './batch';
 import { ARMCHAIR, BOOKCASE, DARTS, MIRROR, READING_LAMP, SIDE_TABLE } from './plan';
-import type { Region } from './prints';
 import { BRASS, DARK, IRON, WALNUT } from './shell';
 
 const WEST = Math.PI / 2;
 
 /** The board on its square of cork, a slate for the score and a lamp on an arm. */
-export function addDartBoard(b: Batch, at: Region): void {
+export function addDartBoard(b: Batch): void {
   b.at(DARTS.x, DARTS.z, WEST);
   const y = 1.73;
   b.box('wood', [0.78, 0.82, 0.03], DARK, 0, y, 0.015);
-  b.box('plain', [0.7, 0.74, 0.02], { colour: '#8a5c34', gloss: 0.05 }, 0, y, 0.03);
+  b.box('plain', [0.7, 0.74, 0.02], { colour: '#5c3d23', gloss: 0.05 }, 0, y, 0.03);
   b.rod('plain', [0.235, 0.235], 0.04, { colour: '#14110f' }, 0, y, 0.055, [WEST, 0, 0], 36);
-  b.card('prints', 0.45, 0.45, { colour: '#ffffff', region: at }, 0, y, 0.077);
   b.ring('plain', 0.232, 0.006, IRON, 0, y, 0.078);
-  const darts = [
-    [0.02, 0.1, '#c9302a'],
-    [-0.03, 0.085, '#c9302a'],
-    [0.09, -0.05, '#e0b23c'],
-  ] as const;
-  for (const [x, dy, c] of darts) {
-    b.rod('plain', [0.004, 0.003], 0.07, BRASS, x, y + dy, 0.11, [WEST, 0, 0], 6);
-    b.box('plain', [0.03, 0.002, 0.035], { colour: c }, x, y + dy, 0.155);
-    b.box('plain', [0.002, 0.03, 0.035], { colour: c }, x, y + dy, 0.155);
-  }
   b.box('wood', [0.2, 0.42, 0.018], DARK, 0.55, y, 0.01);
   b.box('plain', [0.16, 0.38, 0.01], { colour: '#1a2622', gloss: 0.1 }, 0.55, y, 0.018);
   for (let i = 0; i < 5; i++)

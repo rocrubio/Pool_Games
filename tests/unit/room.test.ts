@@ -776,7 +776,7 @@ describe('kept games', () => {
   it('a damaged kept game is dropped, the room is not', () => {
     const { net } = left();
     const saved = JSON.parse(JSON.stringify(net.saved)) as SavedRoom;
-    saved.kept[0]!.snap.tips = [1];
+    (saved.kept[0]!.snap as Snapshot).tips = [1];
     expect(readSavedRoom(saved)?.kept).toEqual([]);
     expect(readSavedRoom({ ...saved, v: 4 })).toBeUndefined();
     expect(readSavedRoom({ ...saved, kept: 'x' })?.kept).toEqual([]);

@@ -1,4 +1,6 @@
 import { fits } from '../net/kept';
+import type { DartsTerms } from '../net/side';
+import { DARTS_NAMES } from './dartsHud';
 import type { Change, KeptView, RoomSetup, RoomView } from '../net/protocol';
 import { AIM_LEVELS, gameName } from './matchSetup';
 import { CLOTH_OPTIONS } from './settingsPanel';
@@ -23,6 +25,7 @@ export function missing(r: RoomView): string | undefined {
   if (away) return `${away.name} is offline`;
   if (kept) return filled === kept.ids.length ? undefined : 'A seat of this game is free';
   if (fits(r.setup.game, filled)) return undefined;
+  if (r.setup.game === 'darts') return 'Needs 2 to 4 players';
   return r.setup.game === 'cutthroat' ? 'Needs exactly 3 players' : 'Needs 2 or 4 players';
 }
 
@@ -31,8 +34,10 @@ export const lineUp = (players: string[], teams: number[][]): string =>
   teams.map((t) => listOf(t.map((s) => players[s]!))).join(' against ');
 
 export const scoreOf = (k: KeptView): string => {
-  const frames = k.score.some(Boolean) ? [`${k.score.join('–')} in frames`] : [];
-  const points = k.points ? [`${k.points.join('–')} in points`] : [];
+  const of = { darts: 'legs', foosball: 'games' }[k.game as string] ?? 'frames';
+  const frames = k.score.some(Boolean) ? [`${k.score.join('–')} in ${of}`] : [];
+  const what = { darts: 'on the board', foosball: 'in goals' }[k.game as string] ?? 'in points';
+  const points = k.points ? [`${k.points.join('–')} ${what}`] : [];
   return [...frames, ...points].join(', ') || 'first frame';
 };
 
@@ -64,6 +69,9 @@ function termsText(t: Partial<RoomSetup>): string {
     t.reds && `${t.reds} reds`,
     t.bestOf && `a race to ${(t.bestOf + 1) / 2}`,
     t.aimHelp && `aim help “${AIM_LEVELS.find(([v]) => v === t.aimHelp)![1]}”`,
+    t.darts && dartsText(t.darts),
+    t.foos &&
+      `games to ${t.foos.goals} goals${t.foos.games > 1 ? `, best of ${t.foos.games}` : ''}`,
     t.cloth && `the cloth “${CLOTH_OPTIONS.find(([v]) => v === t.cloth)![1]}”`,
   ];
   return listOf(
@@ -71,6 +79,16 @@ function termsText(t: Partial<RoomSetup>): string {
     'and',
   );
 }
+
+const dartsText = (d: DartsTerms): string =>
+  [
+    DARTS_NAMES[d.game],
+    d.game === '501' || d.game === '301' ? (d.doubleOut ? 'double out' : 'straight out') : '',
+    d.legs > 1 ? `best of ${d.legs}` : 'one leg',
+    d.pairs ? 'two against two' : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
 
 /** How long ago something was, given in milliseconds. */
 export function ago(ms: number): string {

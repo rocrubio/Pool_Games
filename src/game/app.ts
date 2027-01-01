@@ -38,6 +38,21 @@ import { Screens, type Screen } from '../ui/screens';
 import { settingsPanel } from '../ui/settingsPanel';
 import { youPanel } from '../ui/youPanel';
 import { Sound } from '../audio/sound';
+import { DartsCore } from '../darts/match';
+import { FoosballMatch } from '../foosball/match';
+import { DartsMatch } from '../net/dartsMatch';
+import { FoosMatch } from '../net/foosMatch';
+import type { MatchIo } from '../net/roomMatch';
+import { isSide, sidesFor, type SideKind } from '../net/side';
+import type { Holder } from '../render/room/grips';
+import { SidePicker } from '../ui/sidePicker';
+import { loadSide, mySeat, saveSide, sideBots, sideNames, type SideChoice } from '../ui/sideSetup';
+import { DartsGame } from './side/darts';
+import { FoosballGame } from './side/foosball';
+import { dropSide, keepSide, keptSideSummary, takeKeptSide, worthKeeping } from './side/kept';
+import type { KeptSide } from './side/kept';
+import { localTable, type LocalTable } from './side/localTable';
+import type { SideGame, SideLink, SidePerson, SidePort, SideWho } from './side/types';
 import { wakeBrain, workerBrain } from '../bots/brain';
 import type { Level } from '../bots/level';
 import type { AvatarLook } from '../characters/look';
@@ -64,7 +79,16 @@ import { Roam } from './roam';
 import { isGame, RoomClient } from './roomClient';
 import { clothFor, loadSettings, saveSettings, type Settings } from './settings';
 import { restPull, ShotPlayer, type Motion, type Point } from './shotPlayer';
-import { breakAfter, clearAll, loadStats, noStats, record, saveStats, type Stats } from './stats';
+import {
+  breakAfter,
+  clearAll,
+  loadStats,
+  noStats,
+  record,
+  recordSide,
+  saveStats,
+  type Stats,
+} from './stats';
 import { TablePointer } from './tablePointer';
 import { uiSound, type UiSound } from './uiSounds';
 import { loadYou, saveYou } from './you';
@@ -105,6 +129,13 @@ export class App {
   /** The match on this computer, with what is needed to keep it. */
   private local: { id: string; setup: SetupChoice; of: ReturnType<typeof localMatch> } | undefined;
   private setup: SetupChoice = loadSetup();
+  private sideSetup: SideChoice = loadSide();
+  /** Darts or foosball while it is being chosen. */
+  private picking: SideKind | undefined;
+  /** The match of darts or foosball that is on, and the authority if it is on this computer. */
+  private side: SideGame | undefined;
+  private sideLocal:
+    { id: string; setup: SideChoice; table: LocalTable<DartsMatch | FoosMatch> } | undefined;
   /** The regular on each seat of the match on this computer. */
   private seated: (Level | undefined)[] = [];
   private asking: Ask | undefined;
@@ -129,6 +160,8 @@ export class App {
   private readonly badges = new Badges();
   private readonly actions: ActionRow;
   private readonly decisions: Decisions;
+  /** The same, for a player who drops out of darts or foosball. */
+  private readonly sideAway: Decisions;
   private readonly table: HTMLElement;
   private playing = false;
   private editing = false;
@@ -172,6 +205,9 @@ export class App {
       {
         settings: () => this.settings,
         match: () => this.match,
+        hasMatch: () => !!this.match || !!this.side,
+        sideMatch: (kind, who) => this.sideMatch(kind, who),
+        sideNews: (m) => this.side?.receive(m),
         inGame: () => this.playing,
         news: (n) => this.inbox.push(n),
         forgetNews: () => (this.inbox = []),
@@ -197,6 +233,7 @@ export class App {
     );
     this.actions = this.makeActions();
     this.decisions = this.makeDecisions();
+    this.sideAway = this.makeDecisions();
     this.hub = new Hub({
       go: (place) => this.go(place),
       take: () => void this.takeGlass(),
@@ -340,6 +377,7 @@ export class App {
           back: done,
         }),
       pick: () => {
+        if (this.picking) return this.sidePick(this.picking);
         const { setup } = this;
         const you = { look: loadYou(), name: loadName() };
         const picker = new Picker(
@@ -385,7 +423,11 @@ export class App {
       you: () => this.youScreen(),
       settings: () => settingsPanel(this.settings, change, done),
       help: () =>
-        helpPanel(this.game, (game) => this.screens.showRules(game, undefined, 'help'), done),
+        helpPanel(
+          this.side?.kind ?? this.picking ?? this.game,
+          (game) => this.screens.showRules(game, undefined, 'help'),
+          done,
+        ),
       rules: () => rulesPanel(this.screens.page.tab, this.screens.page.rule, done),
       pause: () => this.pauseScreen(),
     };
@@ -450,6 +492,7 @@ export class App {
     const { screen } = this.screens;
     if (screen) return screen === 'hub';
     if (!this.playing) return false;
+    if (this.side) return this.side.maySip;
     const mine = !this.match || this.match.canPlay;
     return !(mine && this.player.resting);
   }
@@ -471,7 +514,15 @@ export class App {
     // Keys do nothing while a panel is open.
     if (screen ? screen !== 'hub' : !this.playing) return;
     e.preventDefault();
-    if (!this.maySip) return this.say('Not while it is your shot');
+    if (!this.maySip) {
+      return this.say(
+        this.side?.kind === 'foosball'
+          ? 'Only while play is stopped'
+          : this.side
+            ? 'Not in your own visit'
+            : 'Not while it is your shot',
+      );
+    }
     if (e.code === 'KeyX') {
       this.drinkingUp = true;
       this.sip();
@@ -527,8 +578,19 @@ export class App {
     }
     drinking.tidy(now);
     const level = drinking.level(now);
-    view.holdGlass(drinking.hand);
-    view.setShelf([...drinking.standing, ...this.room.others().flatMap((o) => o.standing)]);
+    // At foosball the glass stands on the little shelf for the match.
+    const shelf = this.playing && this.side instanceof FoosballGame ? this.side.shelf : undefined;
+    const held = drinking.hand;
+    view.holdGlass(shelf ? undefined : held);
+    const there =
+      shelf && held
+        ? [{ id: held.id, sips: held.sips, key: -1, x: shelf[0], y: shelf[1], z: shelf[2] }]
+        : [];
+    view.setShelf([
+      ...drinking.standing,
+      ...this.room.others().flatMap((o) => o.standing),
+      ...there,
+    ]);
     const { screen } = this.screens;
     this.meter.update(level, drinking.hand, !screen || screen === 'hub' || screen === 'bar');
     const key = screen === 'hub' ? this.glassInReach : undefined;
@@ -572,7 +634,7 @@ export class App {
 
   private makeControls(): Controls {
     return new Controls(this.canvas, {
-      enabled: () => this.playing && !this.screens.screen,
+      enabled: () => this.playing && !this.side && !this.screens.screen,
       lining: () =>
         this.player.resting && !this.pointer.held && (!this.match || this.match.canPlay),
       aimSpeed: () => this.settings.aimSpeed,
@@ -619,7 +681,10 @@ export class App {
     });
     window.addEventListener('blur', () => (this.drinkingUp = false));
     // Closing the page is leaving the table too.
-    window.addEventListener('pagehide', () => this.keepLocal());
+    window.addEventListener('pagehide', () => {
+      this.keepLocal();
+      this.keepSideNow();
+    });
   }
 
   // --- moving about the club ------------------------------------------------------------
@@ -657,6 +722,7 @@ export class App {
     this.hub.used();
     if (this.room.room && !this.match && isGame(place)) this.rack(place);
     if (this.room.visit(place)) return;
+    this.picking = isSide(place) ? place : undefined;
     switch (place) {
       case 'hub':
         return;
@@ -670,6 +736,9 @@ export class App {
       case 'you':
       case 'notice':
         return this.screens.show(place, 'hub');
+      case 'darts':
+      case 'foosball':
+        return this.screens.show('pick', 'hub');
       default:
         saveSetup((this.setup = withGame(this.setup, place)));
         this.rack(place);
@@ -688,10 +757,11 @@ export class App {
     this.actions.toggle(false);
     this.dirty = true;
     this.room.shown(screen);
+    this.sidePause(screen);
     if (this.playing || !screen) return;
     const station: Station | undefined =
       screen === 'pick'
-        ? this.setup.game
+        ? (this.picking ?? this.setup.game)
         : screen === 'lobby'
           ? this.room.station
           : screen === 'settings' || screen === 'help' || screen === 'rules' || screen === 'pause'
@@ -718,6 +788,7 @@ export class App {
   }
 
   private pauseScreen(): HTMLElement {
+    if (this.side) return this.sidePauseScreen(this.side);
     const m = this.match;
     const still = !m || !this.player.resting || m.state.winner !== undefined || m.paused;
     const free = !still && !m.vote && m.myTeam >= 0;
@@ -774,18 +845,21 @@ export class App {
 
   private showGame(on: boolean): void {
     this.playing = on;
-    this.table.hidden = !on;
+    this.table.hidden = !on || !!this.side;
+    if (this.side) this.side.el.hidden = !on;
     this.sound.setRoom(on ? 'table' : 'hub');
     this.dirty = true;
   }
 
   private startPractice(): void {
     this.endMatch();
+    this.endSide();
     this.enterGame();
   }
 
   private startMatch(from?: Snapshot, id: string = crypto.randomUUID()): void {
     const c = this.setup;
+    this.endSide();
     this.putAway();
     this.editing = false;
     this.asking = undefined;
@@ -834,6 +908,7 @@ export class App {
   }
 
   private enterGame(): void {
+    if (this.side) return this.enterSide();
     this.messages.clear();
     this.view.rig.mode = 'aim';
     this.showGame(true);
@@ -856,6 +931,7 @@ export class App {
   private leave(): void {
     this.room.leave();
     this.stopGame();
+    this.endSide();
     this.endMatch();
     this.screens.show('hub');
   }
@@ -893,6 +969,225 @@ export class App {
     this.seated = [];
     this.placeOpponents();
     this.layTable();
+  }
+
+  // --- darts and foosball ---------------------------------------------------------------
+
+  private sidePick(kind: SideKind): HTMLElement {
+    const you = { look: loadYou(), name: loadName() };
+    return new SidePicker(
+      kind,
+      this.sideSetup,
+      { you, kept: keptSideSummary(kind) },
+      {
+        resume: () => this.startSide(kind, takeKeptSide(kind)),
+        drop: () => {
+          dropSide(kind);
+          this.screens.redraw('pick');
+        },
+        you: () => this.screens.show('you', 'pick'),
+        change: (c) => saveSide((this.sideSetup = c)),
+        start: () => this.startSide(kind),
+        online: () => {
+          const { darts, foos } = this.sideSetup;
+          this.room.wanted = { game: kind, darts, foos };
+          this.screens.show('online', 'pick');
+        },
+        practise: () => this.startSide(kind, undefined, true),
+        rules: () => this.screens.showRules(kind, undefined, 'pick'),
+        back: () => this.back(),
+        sound: (s) => this.play(s),
+      },
+    ).el;
+  }
+
+  private startSide(kind: SideKind, kept?: KeptSide, practise = false): void {
+    const setup = kept?.setup ?? this.sideSetup;
+    this.endMatch();
+    this.endSide();
+    saveSide((this.sideSetup = setup));
+    const levels = practise ? [undefined] : sideBots(kind, setup);
+    const mine = practise ? 0 : mySeat(kind, setup);
+    const n = levels.length;
+    const snap = kept?.snap;
+    const make = (io: MatchIo): DartsMatch | FoosMatch => {
+      const seed = newSeed();
+      if (kind === 'darts') {
+        const { game, doubleOut, legs, pairs } = setup.darts;
+        const core =
+          snap?.kind === 'darts'
+            ? DartsCore.resume(snap.darts)
+            : DartsCore.start(
+                practise
+                  ? { game: 'practice', doubleOut: true, bestOf: 1, teams: [[0]] }
+                  : { game, doubleOut, bestOf: legs, teams: sidesFor(n, pairs) },
+                seed,
+              );
+        return new DartsMatch(core, io);
+      }
+      const mode = practise ? 'practice' : n === 4 ? '2v2' : '1v1';
+      const computer = levels.map(() => false);
+      return new FoosMatch(
+        snap?.kind === 'foosball'
+          ? FoosballMatch.resume(snap.foos, seed)
+          : FoosballMatch.start({ mode, ...setup.foos, computer }, seed),
+        io,
+      );
+    };
+    const table = localTable(
+      make,
+      mine,
+      levels,
+      (m) => this.side?.receive(m),
+      () => this.keepSideNow(),
+    );
+    this.sideLocal = { id: kept?.id ?? crypto.randomUUID(), setup, table };
+    const game = this.newSide(kind, table.link);
+    const names = sideNames(levels);
+    const looks = names.map((_, i) => (i === mine ? loadYou() : undefined));
+    game.seat({ names, mine, levels, looks, away: false, agreed: false });
+    table.match.greet((m) => game.receive(m));
+    this.enterSide();
+  }
+
+  private newSide(kind: SideKind, link: SideLink): SideGame {
+    const port: SidePort = {
+      view: this.view,
+      sound: this.sound,
+      drunkenness: () => this.drunkenness,
+      active: () => this.playing && !!this.side && !this.screens.screen,
+      record: (r) => this.keep(recordSide(loadStats(), r, new Date().toISOString())),
+      pause: () => this.pause(),
+      toggleHints: () => this.toggleHints(),
+      hints: () => this.settings.hints,
+      rematch: () => {
+        if (this.room.online) this.room.ready(true);
+        else if (this.side) this.startSide(this.side.kind);
+      },
+      again: () => {
+        if (this.room.online) return this.room.leaveTable();
+        const kind = this.side?.kind;
+        this.stopGame();
+        this.endSide();
+        this.picking = kind;
+        this.screens.show('pick', 'hub');
+      },
+      leave: () => this.leave(),
+    };
+    this.side = kind === 'darts' ? new DartsGame(link, port) : new FoosballGame(link, port);
+    this.side.el.append(this.sideAway.el);
+    this.ui.insertBefore(this.side.el, this.screens.el);
+    return this.side;
+  }
+
+  /** A room's match of darts or foosball: set up at once, whether we sit down or not. */
+  private sideMatch(kind: SideKind, who: SideWho): void {
+    const online = this.room.online!;
+    let game = this.side;
+    if (!game || game.kind !== kind || !game.online) {
+      if (this.match || this.local) this.endMatch();
+      this.endSide();
+      game = this.newSide(kind, {
+        online: true,
+        get foos() {
+          return online.foos;
+        },
+        rtt: () => online.rtt,
+        send: (m, at) => {
+          // On the host's own computer a key counts from the moment it moved.
+          const foos = online.foos;
+          if (foos && m.t === 'fin') foos.message(online.seat, m, at);
+          else online.send(m);
+        },
+      });
+      // Until we sit down it is only seen across the room.
+      game.el.hidden = true;
+    }
+    game.seat(who);
+    this.sideAway.away(this.room.context);
+  }
+
+  private enterSide(): void {
+    this.messages.clear();
+    this.showGame(true);
+    this.screens.show(undefined);
+    this.station = undefined;
+    this.placeOpponents();
+    this.side!.enter();
+  }
+
+  /** Whoever was played for is no longer at darts or foosball. */
+  private endSide(): void {
+    const { side, sideLocal } = this;
+    if (!side) return;
+    this.keepSideNow();
+    this.side = this.sideLocal = undefined;
+    this.paused = false;
+    sideLocal?.table.stop();
+    side.dispose();
+    this.view.holdRegulars(new Map());
+    this.table.hidden = !this.playing;
+    this.dirty = true;
+  }
+
+  private keepSideNow(): void {
+    const local = this.sideLocal;
+    if (!local) return;
+    const { match } = local.table;
+    const snap = match.keep();
+    if (!match.over && worthKeeping(snap)) {
+      keepSide({ id: local.id, setup: local.setup, snap, when: Date.now() });
+    } else if (match.over && takeKeptSide(snap.kind)?.id === local.id) dropSide(snap.kind);
+  }
+
+  /** The pause screen stops foosball for everyone and holds the regulars at darts. */
+  private sidePause(screen: Screen | undefined): void {
+    const on = screen === 'pause' || (this.paused && screen !== undefined);
+    if (!this.side || !this.playing || on === this.paused) return;
+    this.paused = on;
+    this.side.paused(on);
+    this.sideLocal?.table.hold(on);
+  }
+  private paused = false;
+
+  private sidePauseScreen(side: SideGame): HTMLElement {
+    const local = this.sideLocal;
+    const keeps = local && !local.table.match.over && worthKeeping(local.table.match.keep());
+    return pausePanel({
+      resume: () => this.screens.show(undefined),
+      settings: () => this.screens.show('settings', 'pause'),
+      help: () => this.screens.show('help', 'pause'),
+      rules: () => this.screens.showRules(side.kind, undefined, 'pause'),
+      aside: this.room.online && {
+        text: 'Leave the table',
+        do: () => this.room.leaveTable(),
+      },
+      leave: () => this.leave(),
+      leaveText: keeps ? 'Leave the table, keep the game' : 'Leave the table',
+      leaveWarning: this.room.leaveWarning,
+    });
+  }
+
+  /** Shows who stands where, and keeps the camera and the score up to date. */
+  private sideFrame(now: number, dt: number): readonly SidePerson[] {
+    const { side } = this;
+    if (!side) return [];
+    side.frame(now, dt);
+    const people = side.people();
+    const levels = this.room.online ? this.room.levels : this.sideLevels;
+    const held = new Map<Level, Holder>();
+    for (const p of people) {
+      const level = levels[p.seat];
+      if (level) held.set(level, p);
+    }
+    this.view.holdRegulars(held);
+    return people;
+  }
+
+  private get sideLevels(): (Level | undefined)[] {
+    const local = this.sideLocal;
+    if (!local || local.table.match.players < 2) return [];
+    return sideBots(local.table.match.game, local.setup);
   }
 
   // --- news from the engine or the host -------------------------------------------------
@@ -1232,7 +1527,9 @@ export class App {
       if (this.chalking > CHALK_TIME || !this.player.resting) this.chalking = undefined;
     }
     this.poseCue(other);
+    const side = this.sideFrame(now, dt);
     this.company.update({
+      side,
       playing: this.playing,
       walker: this.roam.walker,
       glass: this.drinking.hand,
@@ -1294,7 +1591,7 @@ export class App {
     this.hud.update(aim, session.chalk);
     view.cue.setChalk(session.chalk);
     view.setBoard(this.board);
-    if (this.playing) this.refreshTable(aiming);
+    if (this.playing && !this.side) this.refreshTable(aiming);
     this.markBallOn(aiming);
     Object.assign(document.body.dataset, {
       phase: this.player.phase.name,
@@ -1307,7 +1604,7 @@ export class App {
     if (!this.pointer.held) view.balls.show(session.balls);
     const canPlay = !match || match.canPlay;
     const called = match && !match.call.safety ? match.call : {};
-    if (this.playing && !this.editing && canPlay) {
+    if (this.playing && !this.side && !this.editing && canPlay) {
       this.guide.show({
         table: session.table,
         balls: session.balls,
@@ -1322,7 +1619,7 @@ export class App {
   private markBallOn(aiming: boolean): void {
     const { match, session, practice } = this;
     const { table, balls } = session;
-    const shown = this.playing && aiming && !this.editing && !this.asking;
+    const shown = this.playing && !this.side && aiming && !this.editing && !this.asking;
     const id = !shown
       ? undefined
       : match

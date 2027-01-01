@@ -2,6 +2,12 @@ import { defineConfig } from '@playwright/test';
 
 const PEER_PORT = '9017';
 
+/** The graphics card where there is one: many times faster than drawing in software. */
+const GL =
+  process.platform === 'win32' && !process.env.CI
+    ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']
+    : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
@@ -12,7 +18,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173/Pool_Games/',
     viewport: { width: 1280, height: 720 },
-    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+    launchOptions: { args: GL },
   },
   // The tests bring their own connection broker, so this build is kept apart from dist/.
   webServer: [

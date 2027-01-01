@@ -1,4 +1,5 @@
-import type { Game, RuleId } from '../rules/types';
+import type { RoomGame } from '../net/side';
+import type { RuleId } from '../rules/types';
 
 export type DiagramId =
   | 'rack-8'
@@ -23,7 +24,7 @@ export interface RuleEntry {
   diagram?: DiagramId;
 }
 
-export type RulesTab = 'basics' | Game;
+export type RulesTab = 'basics' | RoomGame;
 
 export const TABS: [RulesTab, string][] = [
   ['basics', 'Basics and controls'],
@@ -31,6 +32,8 @@ export const TABS: [RulesTab, string][] = [
   ['9-ball', '9-ball'],
   ['cutthroat', 'Cutthroat'],
   ['snooker', 'Snooker'],
+  ['darts', 'Darts'],
+  ['foosball', 'Foosball'],
 ];
 
 const SCRATCH: Omit<RuleEntry, 'text'> = {
@@ -85,7 +88,95 @@ const REAL_LIFE: RuleEntry = {
   example: 'At a real table, brushing a ball with your sleeve is a foul. Here it cannot happen.',
 };
 
+const DARTS: RuleEntry[] = [
+  {
+    ids: [],
+    title: 'Throwing',
+    text: 'Point with the mouse. Hold the left button to draw back: a ring closes round your aim. Let go when it is smallest. Too early lands low, too late lands high. Shift steadies your hand for a moment, and dragging with the right button looks about.',
+    example:
+      'You aim at the treble 20 and let go just after the ring has opened again: the dart lands a little above it.',
+  },
+  {
+    ids: [],
+    title: 'Board and turns',
+    text: 'Two to four play, each for themselves, or two against two. Each visit is three darts. A dart in the thin outer ring counts double, in the inner ring treble. The green middle is 25 and the red bull 50.',
+    example: 'Treble 20, single 20 and double 5 make a visit of 90.',
+  },
+  {
+    ids: [],
+    title: '501 and 301',
+    text: 'Every dart counts down. You have to finish on exactly zero. With double out the last dart must be a double or the bull. Going below zero, or to 1, or to zero without the double, is a bust: the visit counts nothing and ends.',
+    example: 'You need 32. Double 16 wins the leg. A single 16 leaves 16, so throw double 8 next.',
+  },
+  {
+    ids: [],
+    title: 'Cricket',
+    text: 'Only 15 to 20 and the bull count. Three marks close a number for your side; a double is two marks and a treble three. Further hits on a number you have closed score its value until the others close it too. Close everything with at least as many points as anyone to win.',
+    example: 'You have closed 20 and your rival has not: another single 20 gives you 20 points.',
+  },
+  {
+    ids: [],
+    title: 'Round the clock',
+    text: 'Hit 1, 2, 3 and so on up to 20 in order, then the bull. Singles, doubles and trebles each move you on one step. In a team both throw for the same number.',
+    example: 'You are on 7. A treble 7 moves you to 8, not further.',
+  },
+  {
+    ids: [],
+    title: 'Legs and practice',
+    text: 'A match is the best of 1, 3 or 5 legs, and who starts changes every leg. With three or four players on their own, the first to 1, 2 or 3 legs wins. In practice you choose a target and count your hits. While a regular throws, Space shows the rest of their visit at once.',
+    example: 'Choose treble 19 in practice and see how many of thirty darts find it.',
+  },
+];
+
+const FOOSBALL: RuleEntry[] = [
+  {
+    ids: [],
+    title: 'The bars',
+    text: 'Keeper, defence, midfield and attack. Keeper: Q up, W shoot, E down. Defence: U, I, O. Midfield: A, S, D. Attack: J, K, L. Up is away from you. All bars work at once. A tap moves a little step, holding slides fast, and Shift makes it finer.',
+    example: 'Hold A to slide your midfield away from you while K winds up your attack.',
+  },
+  {
+    ids: [],
+    title: 'Shooting and passing',
+    text: 'Hold a shoot key to swing the players back, longer for harder, and let go to shoot. A short tap is a soft touch for a pass. No bar can spin.',
+    example: 'Tap S to nudge the ball on to your attack, then hold K for half a second and let go.',
+  },
+  {
+    ids: [],
+    title: 'Tilting',
+    text: 'Hold Space and then a shoot key to tip those players slowly forward. That holds a ball still under a foot, drags it or lets it roll, and brings a ball from behind the heels to the front. Letting go brings them back without a shot.',
+    example:
+      'The ball stops behind your attack: tilt with Space and K, then slide to drag it forward.',
+  },
+  {
+    ids: [],
+    title: 'Goals and kick-off',
+    text: 'The first to 3, 5 or 7 goals wins the game; a match is one game or the best of three. Each game starts with the ball rolling in from the side. After a goal the side that conceded kicks off from its midfield by pressing S, and nobody may touch the ball before one of its players has.',
+    example: 'You concede. Press S and the ball rolls in front of your middle midfielder.',
+  },
+  {
+    ids: [],
+    title: 'Dead balls and pauses',
+    text: 'A ball that lies where nobody can reach it, leaves the table or stays on one bar for 15 seconds is replaced through the side. Esc stops play for everyone, and any player goes on with a countdown of three.',
+    example: 'The ball stops out of reach near a corner: after a few seconds a new one rolls in.',
+  },
+  {
+    ids: [],
+    title: 'Two a side',
+    text: 'One partner takes keeper and defence, the other midfield and attack. Either presses T to ask to swap and the other presses T to agree; you change at the next stop. Computer partners always agree.',
+    example: 'Your partner keeps conceding: press T, and after the goal you take the defence.',
+  },
+  {
+    ids: [],
+    title: 'Practice',
+    text: 'You play alone against bars that stand still. R brings a new ball in.',
+    example: 'Practise passing from midfield to attack, and press R when the ball is lost.',
+  },
+];
+
 export const RULES: Record<RulesTab, RuleEntry[]> = {
+  darts: DARTS,
+  foosball: FOOSBALL,
   basics: [
     {
       ids: [],

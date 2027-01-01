@@ -9,6 +9,7 @@ import './ui/css/table.css';
 import './ui/css/sheets.css';
 import './ui/css/rooms.css';
 import './ui/css/you.css';
+import './ui/css/side.css';
 import { App } from './game/app';
 import { h } from './ui/dom';
 

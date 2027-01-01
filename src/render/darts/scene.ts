@@ -151,6 +151,11 @@ export class DartsScene {
     this.place(dart);
   }
 
+  /** The lamp over the board, which can be off while nobody is near. */
+  lamp(on: boolean): void {
+    this.spot.visible = on;
+  }
+
   /** Pulls all darts out of the board and picks up the others. */
   clear(now = false): void {
     for (const d of [...this.darts]) {

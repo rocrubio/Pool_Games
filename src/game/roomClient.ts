@@ -2,10 +2,12 @@ import type { Level } from '../bots/level';
 import { Online } from '../net/online';
 import type { LinkState } from '../net/peer';
 import type { AvatarLook } from '../characters/look';
-import type { Place, RoomSetup, RoomView } from '../net/protocol';
+import type { Place, RoomSetup, RoomView, ToClient } from '../net/protocol';
 import { slotFor } from '../render/room/plan';
 import type { Station } from '../render/station';
 import type { Game } from '../rules/types';
+import { isCue, isSide, type RoomGame, type SideKind } from '../net/side';
+import type { SideWho } from './side/types';
 import {
   holdHost,
   isCode,
@@ -39,6 +41,11 @@ const LINK_TEXT = {
 export interface RoomPort {
   settings(): Settings;
   match(): MatchSession | undefined;
+  /** Whether a match of any kind is shown here. */
+  hasMatch(): boolean;
+  /** A darts or foosball match is on: sets it up, and says who plays. */
+  sideMatch(kind: SideKind, who: SideWho): void;
+  sideNews(m: ToClient): void;
   inGame(): boolean;
   news(n: { play: Play } | { snap: Snapshot }): void;
   forgetNews(): void;
@@ -69,6 +76,9 @@ const arrival = (i: number): Place => ({ x: -3 + 0.7 * i, z: 6.9, turn: 2.7, gai
 
 export const isGame = (place: Station): place is Game =>
   place === '8-ball' || place === '9-ball' || place === 'snooker' || place === 'cutthroat';
+
+/** Everything in the club that is played in a room. */
+const isPlay = (place: Station): place is RoomGame => isGame(place) || isSide(place);
 
 /** Our place in an online room, from typing the code to leaving. */
 export class RoomClient {
@@ -173,7 +183,7 @@ export class RoomClient {
   }
 
   /** Suggests a game to everyone. Nothing happens during a match or if it is the one on offer. */
-  propose(game: Game): void {
+  propose(game: RoomGame): void {
     const { room } = this;
     if (room && !room.players && room.setup.game !== game) {
       this.online!.send({ t: 'setup', setup: { game } });
@@ -183,7 +193,10 @@ export class RoomClient {
   /** Whether the friends play at this table right now. */
   isOn(place: Station | undefined): boolean {
     const { players, setup } = this.room ?? {};
-    return !!players && !!place && isGame(place) && slotFor(place) === slotFor(setup!.game);
+    if (!players || !place) return false;
+    const { game } = setup!;
+    if (isSide(place)) return place === game;
+    return isGame(place) && isCue(game) && slotFor(place) === slotFor(game);
   }
 
   /** What a table stands for: the purple one is not for 9-ball while cutthroat is on offer. */
@@ -193,12 +206,12 @@ export class RoomClient {
 
   /** Something in the club was chosen. True if the room deals with it. */
   visit(place: Station): boolean {
-    if (!this.room || (place !== 'online' && !isGame(place))) return false;
+    if (!this.room || (place !== 'online' && !isPlay(place))) return false;
     if (this.isOn(place)) {
       this.watch();
       return true;
     }
-    if (isGame(place)) this.propose(place);
+    if (isPlay(place)) this.propose(place);
     this.openPanel(place);
     return true;
   }
@@ -209,7 +222,7 @@ export class RoomClient {
   }
 
   watch(): void {
-    if (!this.room?.players || !this.port.match()) return;
+    if (!this.room?.players || !this.port.hasMatch()) return;
     this.watching = true;
     this.port.enterMatch();
   }
@@ -336,6 +349,7 @@ export class RoomClient {
       walk: (id: string, place: Place) => void this.places.set(id, place),
       chat: (from: string, text: string) => this.chat.add(from, text),
       react: (from: string, n: number) => this.chat.react(from, n),
+      side: (m: ToClient) => this.port.sideNews(m),
       link: (s: LinkState) => this.onLink(s),
       ended: (text: string) => this.ended(text),
     };
@@ -359,7 +373,7 @@ export class RoomClient {
     const seated = this.online!.seat >= 0;
     if (r.players) {
       this.seatPlayers();
-      if (this.port.match() && this.atTable && !this.port.inGame()) this.port.enterMatch();
+      if (this.port.hasMatch() && this.atTable && !this.port.inGame()) this.port.enterMatch();
     } else this.matchIsOver();
     // The panel is shown once; after that it is there for whoever wants it.
     if (arrived && !seated) this.openPanel('online');
@@ -373,7 +387,7 @@ export class RoomClient {
     this.watching = false;
     const wasThere = this.port.inGame();
     if (wasThere) this.port.stopGame();
-    if (this.port.match()) this.port.endMatch();
+    if (this.port.hasMatch()) this.port.endMatch();
     this.port.forgetNews();
     if (!wasThere) return;
     if (this.leaving) this.screens().show('hub');
@@ -432,6 +446,9 @@ export class RoomClient {
   /** Puts the people of the room on the seats of the match. */
   seatPlayers(): void {
     const { online, room } = this;
+    if (online && room?.players && isSide(room.setup.game)) {
+      return this.port.sideMatch(room.setup.game, this.sideWho);
+    }
     const match = this.port.match();
     if (!online || !room?.players || !match) return;
     const person = (id: string | null) => room.people.find((p) => p.id === id);
@@ -440,6 +457,20 @@ export class RoomClient {
     match.paused =
       (!online.isHost && this.link.s !== 'open') ||
       room.players.some((id) => !person(id)?.connected);
+  }
+
+  private get sideWho(): SideWho {
+    const online = this.online!;
+    const { players = [], people, ready } = this.room!;
+    const here = players.map((id) => people.find((p) => p.id === id));
+    return {
+      names: here.map((p) => p?.name ?? 'Empty seat'),
+      mine: online.seat,
+      levels: this.levels,
+      looks: this.looks,
+      away: (!online.isHost && this.link.s !== 'open') || here.some((p) => !p?.connected),
+      agreed: ready.includes(online.you),
+    };
   }
 
   get context(): RoomContext | undefined {

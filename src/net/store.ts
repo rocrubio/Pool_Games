@@ -1,6 +1,5 @@
 import { parseLook } from '../characters/look';
-import { readSnapshot } from '../game/matchCore';
-import { fullSetup, readKept } from './kept';
+import { fullSetup, readKept, readMatchSnap } from './kept';
 import { cleanText, NAME_LENGTH, PROTOCOL } from './protocol';
 import type { SavedRoom } from './hostRoom';
 
@@ -36,7 +35,7 @@ export function readSavedRoom(v: unknown): SavedRoom | undefined {
     if (!Array.isArray(s.members) || !s.members.some((m) => m.host)) return undefined;
     if (!Array.isArray(s.seats) || !Array.isArray(s.bots)) return undefined;
     const { snap, ...rest } = s;
-    if (snap && !readSnapshot(snap)) return undefined;
+    if (snap && !readMatchSnap(snap)) return undefined;
     return {
       ...rest,
       setup,

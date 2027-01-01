@@ -1,6 +1,6 @@
-import type { Game } from '../rules/types';
+import type { RoomGame } from '../net/side';
 import { h, keys, segmented, title } from './dom';
-import { GAMES } from './matchSetup';
+import { ROOM_GAMES } from './matchSetup';
 
 type Keys = [string[], string][];
 
@@ -39,7 +39,37 @@ const TABLE: Keys = [
   [['Esc'], 'Pause, or step back'],
 ];
 
-const SHORT: Record<Game, [string, string, string]> = {
+const DARTS: Keys = [
+  [['Mouse'], 'Aim'],
+  [['Hold', 'Click'], 'Draw back, and let go when the ring is smallest'],
+  [['Shift'], 'Steady your hand for a moment'],
+  [['Right drag'], 'Look around. The wheel comes closer'],
+  [['Space'], 'Skip to the end of a regular\u2019s visit'],
+];
+
+const FOOSBALL: Keys = [
+  [['Q', 'W', 'E'], 'Keeper: up, shoot, down'],
+  [['U', 'I', 'O'], 'Defence'],
+  [['A', 'S', 'D'], 'Midfield'],
+  [['J', 'K', 'L'], 'Attack'],
+  [['Shift'], 'Finer steps'],
+  [['Space'], 'With a shoot key: tilt those players'],
+  [['T'], 'Swap halves with your partner'],
+  [['R'], 'A new ball, in practice'],
+  [['Drag'], 'Look around. The wheel comes closer'],
+];
+
+const SHORT: Record<RoomGame, [string, string, string]> = {
+  darts: [
+    'Three darts a visit. Hold the button, let go as the ring closes, and watch the scores on the left.',
+    'At 501 and 301 you count down to exactly zero, as a rule on a double. Cricket closes 15 to 20 and the bull. Round the clock goes from 1 to 20.',
+    'Drinks make the hand sway. You cannot sip in the middle of your own visit.',
+  ],
+  foosball: [
+    'Eleven players a side on four bars, all of them yours at once in one against one.',
+    'Hold a shoot key to wind up and let go to shoot. After a goal the side that conceded kicks off with S.',
+    'Esc stops play for everyone. In foosball you only sip while play is stopped.',
+  ],
   '8-ball': [
     'One side has the solids, 1 to 7, the other the stripes, 9 to 15. The first ball potted as called after the break decides who has which.',
     'Hit one of your own balls first, then pot something or reach a cushion. After a foul the other side puts the cue ball where it likes.',
@@ -70,10 +100,14 @@ const keyList = (list: Keys): HTMLElement =>
   );
 
 /** The keys, and each game in three paragraphs. */
-export function helpPanel(game: Game, rules: (game: Game) => void, done: () => void): HTMLElement {
+export function helpPanel(
+  game: RoomGame,
+  rules: (game: RoomGame) => void,
+  done: () => void,
+): HTMLElement {
   const columns = h('div', { class: 'short' });
   let now = game;
-  const show = (g: Game): void => {
+  const show = (g: RoomGame): void => {
     now = g;
     columns.replaceChildren(...SHORT[g].map((t) => h('p', {}, t)));
   };
@@ -87,9 +121,13 @@ export function helpPanel(game: Game, rules: (game: Game) => void, done: () => v
       { class: 'sheet-body scroll', tabindex: 0 },
       h('h3', {}, 'In the club'),
       keyList(CLUB),
-      h('h3', {}, 'At the table'),
+      h('h3', {}, 'At pool and snooker'),
       keyList(TABLE),
-      h('div', { class: 'games' }, segmented('Game', GAMES, game, show)),
+      h('h3', {}, 'At darts'),
+      keyList(DARTS),
+      h('h3', {}, 'At foosball'),
+      keyList(FOOSBALL),
+      h('div', { class: 'games' }, segmented('Game', ROOM_GAMES, game, show)),
       columns,
     ),
     h(

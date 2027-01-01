@@ -5,7 +5,7 @@
  */
 import { BARS, barIndex, ROLES, SWING, TABLE, type Role, type Side } from '../../foosball/config';
 import type { Bar } from '../../foosball/types';
-import { FLOOR_Y, type Pose, type Stand } from '../room/plan';
+import { BLOCKS, FLOOR_Y, FOOSBALL, type Pose, type Stand } from '../room/plan';
 
 export interface Place {
   x: number;
@@ -14,10 +14,10 @@ export interface Place {
 }
 
 /** In the open part of the west half: long side north to south, side 0 stands east. */
-export const FOOSBALL_PLACE: Place = { x: -1.85, z: 4.2, turn: Math.PI / 2 };
+export const FOOSBALL_PLACE: Place = FOOSBALL;
 
 /** What nobody walks through: the table with its resting handles, as half sizes in the room. */
-export const FOOSBALL_BLOCK = { x: -1.85, z: 4.2, hx: 0.72, hz: 0.75, h: 1.1 } as const;
+export const FOOSBALL_BLOCK = BLOCKS.find((b) => b.place === 'foosball')!;
 
 /** Playing floor above the room's floor, in room coordinates. */
 export const PLAY_Y = FLOOR_Y + TABLE.playHeight;
@@ -28,6 +28,12 @@ export function toRoom([x, y, z]: Vec, place: Place = FOOSBALL_PLACE): [number, 
   const c = Math.cos(place.turn);
   const s = Math.sin(place.turn);
   return [place.x + c * x + s * z, PLAY_Y + y, place.z - s * x + c * z];
+}
+
+/** Where a glass stands on the little shelf at the own end of a side. */
+export function shelfSpot(side: Side, place: Place = FOOSBALL_PLACE): [number, number, number] {
+  const out = handleSide(side);
+  return toRoom([-out * (TABLE.outerLength / 2 + 0.055), 0.01, out * 0.09], place);
 }
 
 /** +1 for the side that stands at local +z. */

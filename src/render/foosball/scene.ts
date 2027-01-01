@@ -24,7 +24,7 @@ import { OFFSETS } from '../../foosball/geometry';
 import type { SimState } from '../../foosball/types';
 import { merge, paint } from '../parts/mesh';
 import { contactTexture } from '../textures';
-import { figureParts } from './figure';
+import { figureParts, type Detail } from './figure';
 import {
   FOOSBALL_PLACE,
   gripStart,
@@ -42,14 +42,14 @@ import {
   lampGeometry,
   tableGeometry,
 } from './table';
-import { floorTexture, woodTexture } from './textures';
+import { enamelMaterial, floorTexture, woodTexture } from './textures';
 
 /** The players of one bar as they hang, in the bar's own space (x along the table). */
-export function playersGeometry(bar: number): BufferGeometry {
+export function playersGeometry(bar: number, detail: Detail = 'near'): BufferGeometry {
   const { side, role } = BARS[bar]!;
   const list: BufferGeometry[] = [];
   OFFSETS[role]!.forEach((offset, i) => {
-    const parts = figureParts(side, bar * 8 + i);
+    const parts = figureParts(side, bar * 8 + i, detail);
     for (const g of parts) {
       if (forwardOf(side) < 0) g.rotateY(Math.PI);
       g.translate(0, 0, -offset);
@@ -115,6 +115,9 @@ export class FoosballScene {
   /** Add this to the scene. It stands at `place` in room coordinates. */
   readonly group = new Group();
   private readonly bars: Group[] = [];
+  /** The players of each bar, and their two models. */
+  private readonly players: { mesh: Mesh; near: BufferGeometry; far: BufferGeometry }[] = [];
+  private close = true;
   private readonly ball: Mesh;
   private readonly shade: Mesh;
   private readonly beads: InstancedMesh;
@@ -147,6 +150,8 @@ export class FoosballScene {
       metalness: 0.85,
     });
     const enamel = new MeshStandardMaterial({ vertexColors: true, roughness: 0.34 });
+    // The players are old paint, only half matt.
+    const paintwork = enamelMaterial();
 
     const add = (g: BufferGeometry, m: Material, to: Group = this.group): Mesh => {
       const mesh = new Mesh(g, m);
@@ -162,7 +167,9 @@ export class FoosballScene {
     BARS.forEach((bar, i) => {
       const group = new Group();
       group.position.set(bar.x, SWING.axisHeight, 0);
-      add(merge([playersGeometry(i), handleGeometry(i)]), enamel, group);
+      const near = merge([playersGeometry(i), handleGeometry(i)]);
+      const far = merge([playersGeometry(i, 'far'), handleGeometry(i)]);
+      this.players.push({ mesh: add(near, paintwork, group), near, far });
       add(rodGeometry(i), steel, group);
       this.group.add(group);
       this.bars.push(group);
@@ -217,6 +224,19 @@ export class FoosballScene {
     this.contact.map = contactTexture();
     this.contact.opacity = 0.75;
     for (const m of [this.wood, this.floor, this.contact]) m.needsUpdate = true;
+  }
+
+  /** The lamp over the table, which can be off while nobody is near. */
+  lamp(on: boolean): void {
+    this.spot.visible = on;
+  }
+
+  /** The players in full, or much coarser for when they are far away. */
+  setDetail(near: boolean): void {
+    if (near === this.close) return;
+    this.close = near;
+    for (const p of this.players) p.mesh.geometry = near ? p.near : p.far;
+    this.last = '';
   }
 
   /** Shadows of the lamp: the map's size, or 0 for none. */
@@ -350,6 +370,8 @@ export class FoosballScene {
       materials.add(o.material as Material);
     });
     for (const m of materials) m.dispose();
+    // The model that is not on show.
+    for (const p of this.players) (this.close ? p.far : p.near).dispose();
     this.wood.map?.dispose();
     this.floor.map?.dispose();
     this.spot.dispose();

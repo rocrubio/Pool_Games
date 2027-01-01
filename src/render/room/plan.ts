@@ -72,6 +72,8 @@ export const BANQUETTES = [
 export const HIGH_TABLES: readonly Spot[] = [{ x: -4.75, z: -2.05 }];
 export const LEDGE = { x: 2.2, width: 3.6 } as const;
 export const DARTS = { x: ROOM.west, z: -0.42 } as const;
+/** The foosball table in the open part of the west half, long side north to south. */
+export const FOOSBALL = { x: -1.85, z: 4.2, turn: Math.PI / 2 } as const;
 /** The reading corner: a leather chair, a little table, a lamp and a bookcase under the window. */
 export const ARMCHAIR = { x: -4.82, z: 3.62, turn: 1.95 } as const;
 export const SIDE_TABLE = { x: -4.72, z: 4.38 } as const;
@@ -123,6 +125,8 @@ export const BLOCKS: readonly Block[] = [
   table('eight', '8-ball'),
   table('nine', '9-ball'),
   table('snooker', 'snooker'),
+  { x: FOOSBALL.x, z: FOOSBALL.z, hx: 0.72, hz: 0.75, h: 1.1, place: 'foosball' },
+  { x: ROOM.west + 0.08, z: DARTS.z, hx: 0.12, hz: 0.45, h: 2.3, place: 'darts' },
   { x: BAR.x, z: (BAR.front + BAR.back) / 2, hx: BAR.width / 2, hz: 1.15, h: 2.5, place: 'bar' },
   { ...JUKEBOX, hx: 0.42, hz: 0.5, h: 1.6, place: 'jukebox' },
   { ...PHONE, hx: 0.56, hz: 0.52, h: 2.45, place: 'online' },
@@ -165,6 +169,8 @@ export const POSES: Record<Exclude<Station, 'cue' | 'hub'>, Pose> = {
   cutthroat: over('nine'),
   '9-ball': over('nine'),
   snooker: over('snooker'),
+  darts: { at: [-2.5, 0.72, 0.65], look: [-5.4, 0.72, -0.75], fov: 44 },
+  foosball: { at: [-0.35, 0.95, 5.35], look: [-1.75, -0.2, 3.85], fov: 46 },
   online: { at: [-3.45, EYE - 0.12, -4.45], look: [-4.12, 0.42, -7.2], fov: 50 },
   jukebox: { at: [2.42, 0.5, -0.5], look: [5.0, -0.34, -0.35], fov: 48 },
   stats: { at: [3.35, EYE, -5.05], look: [3.35, 0.72, -7.4], fov: 46 },
@@ -194,6 +200,8 @@ export const SERVED = { x: 0.06, y: FLOOR_Y + 1.09, z: -5.2 } as const;
 /** Where the others see you while you are busy with something. */
 export const VISITS: Partial<Record<Station, Stand>> = {
   jukebox: { x: 4.2, z: -0.4, turn: Math.PI / 2 },
+  darts: { x: -3, z: DARTS.z, turn: -Math.PI / 2 },
+  foosball: { x: -0.85, z: 4.2, turn: -Math.PI / 2 },
   stats: { x: 3.35, z: -6.1, turn: Math.PI },
   bar: { x: 0.05, z: -4.15, turn: Math.PI },
   you: YOU_SPOT,

@@ -4,6 +4,7 @@ import { VISITS } from '../render/room/plan';
 import type { View } from '../render/view';
 import type { Held, Standing } from './drinks';
 import type { MatchSession } from './matchSession';
+import type { SidePerson } from './side/types';
 import type { RoomClient } from './roomClient';
 import type { Walker } from './walker';
 
@@ -16,6 +17,8 @@ interface Now {
   glass: Held | undefined;
   standing: readonly Standing[];
   match: MatchSession | undefined;
+  /** Who stands at the foosball table or the dart line. */
+  side: readonly SidePerson[];
   /** Where the cue ball was or is, and which way it goes. */
   shot: { x: number; y: number; angle: number };
 }
@@ -67,13 +70,15 @@ export class Company {
   }
 
   /** The friends who sit at the table, and the shot of the one whose turn it is. */
-  private players({ match, shot }: Now): Seated[] {
+  private players({ match, side, shot }: Now): Seated[] {
     const { online, room } = this.room;
-    if (!match || !room?.players) return [];
-    return room.players.flatMap((id, seat) => {
+    if (!room?.players || (!match && !side.length)) return [];
+    return room.players.flatMap((id, seat): Seated[] => {
       const person = room.people.find((p) => p.id === id);
       if (!person || person.bot || id === online!.you) return [];
-      return [{ id: person.id, shot: match.aiming && seat === match.seat ? shot : undefined }];
+      const at = side.find((p) => p.seat === seat);
+      if (at) return [{ id: person.id, at }];
+      return [{ id: person.id, shot: match?.aiming && seat === match.seat ? shot : undefined }];
     });
   }
 }

@@ -42,7 +42,7 @@ export interface Figure {
   dispose(): void;
 }
 
-export type Act = Pick<Pose, 'stride' | 'gait' | 'bend' | 'hold' | 'cue'>;
+export type Act = Pick<Pose, 'stride' | 'gait' | 'bend' | 'hold' | 'cue' | 'grips'>;
 
 /** Fineness of the people in the room: 8 to 12 thousand triangles each. */
 const ROOM = 0.76;

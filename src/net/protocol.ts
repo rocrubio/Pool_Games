@@ -8,10 +8,21 @@ import type { Shot } from '../physics/types';
 import { onSurface, ROOM } from '../render/room/plan';
 import { BEST_OF, type BestOf } from '../rules/match';
 import type { Reds } from '../rules/racks';
-import type { Call, Game } from '../rules/types';
+import type { Call } from '../rules/types';
+import type { Release } from '../darts/release';
+import { readRelease } from '../darts/release';
+import type { DartsState, Target, Throw } from '../darts/match';
+import type { FoosEvent, FoosInput, FoosState } from '../foosball/match';
+import {
+  readDartsTerms,
+  readFoosTerms,
+  type DartsTerms,
+  type FoosTerms,
+  type RoomGame,
+} from './side';
 
 /** Raise when messages change in a way older pages cannot read. */
-export const PROTOCOL = 6;
+export const PROTOCOL = 7;
 export const MAX_PEOPLE = 4;
 export const SEATS = 4;
 export const NAME_LENGTH = 16;
@@ -21,7 +32,9 @@ export const MAX_KEPT = 6;
 export const REACTIONS = ['👏', '🔥', '😮', '😂', '😬', '🎱', '👍', '💀'] as const;
 
 export interface RoomSetup {
-  game: Game;
+  game: RoomGame;
+  darts: DartsTerms;
+  foos: FoosTerms;
   bestOf: BestOf;
   reds: Reds;
   aimHelp: AimHelp;
@@ -55,7 +68,7 @@ export interface Place {
 /** A game that was left before its end. */
 export interface KeptView {
   id: string;
-  game: Game;
+  game: RoomGame;
   /** One name per seat, and whose seat it was. */
   players: string[];
   ids: string[];
@@ -74,8 +87,8 @@ export type Change = { by: string } & (
   | { k: 'seats' }
   | { k: 'joined' }
   | { k: 'gone' }
-  | { k: 'resume'; game: Game }
-  | { k: 'left'; game: Game; kept: boolean }
+  | { k: 'resume'; game: RoomGame }
+  | { k: 'left'; game: RoomGame; kept: boolean }
 );
 
 export interface RoomView {
@@ -101,7 +114,26 @@ export interface AimPose {
   cue: { x: number; y: number };
 }
 
+/** What is said to a running match; each kind of match takes what it understands. */
+export type SideMessage =
+  | { t: 'shot'; r: ShotRequest }
+  | { t: 'act'; a: Action }
+  | { t: 'aim'; pose: AimPose }
+  | { t: 'dartThrow'; release: Release }
+  /** Where the hand points and how wide the ring is, for those who watch. */
+  | { t: 'dartAim'; x: number; y: number; ring: number }
+  | { t: 'dartNext' }
+  | { t: 'dartTarget'; target?: Target }
+  | { t: 'dartReset' }
+  /** A key at foosball, numbered so that the sender knows what the host has seen. */
+  | { t: 'fin'; n?: number; input: FoosInput }
+  | { t: 'fpause'; yes: boolean }
+  | { t: 'fswap' }
+  /** Practice: a new ball. */
+  | { t: 'fback' };
+
 export type ToHost =
+  | SideMessage
   | { t: 'hello'; v: number; name: string; look: AvatarLook; token?: string }
   | { t: 'name'; name: string }
   | { t: 'seat'; seat: number | null; person?: string }
@@ -119,12 +151,10 @@ export type ToHost =
   | { t: 'drop'; id: string }
   | { t: 'free'; seat: number }
   | { t: 'bot'; seat: number; level: Level }
-  | { t: 'shot'; r: ShotRequest }
-  | { t: 'act'; a: Action }
-  | { t: 'aim'; pose: AimPose }
   | { t: 'chat'; text: string }
   | { t: 'react'; n: number }
-  | { t: 'ping' }
+  /** `n` comes back with the answer, to time the way there and back. */
+  | { t: 'ping'; n?: number }
   | { t: 'bye' };
 
 export type ToClient =
@@ -134,10 +164,16 @@ export type ToClient =
   | { t: 'snap'; snap: Snapshot }
   | { t: 'play'; play: Play }
   | { t: 'aim'; seat: number; pose: AimPose }
+  | { t: 'dsnap'; state: DartsState }
+  | { t: 'darts'; throws: Throw[] }
+  | { t: 'dartAim'; seat: number; x: number; y: number; ring: number }
+  /** The table of the foosball match: everything but the simulation, and that as bytes. */
+  | { t: 'fsnap'; state: Omit<FoosState, 'sim'>; sim: string; ack: number[] }
+  | { t: 'fev'; events: FoosEvent[] }
   | { t: 'walk'; id: string; place: Place }
   | { t: 'chat'; from: string; name: string; text: string }
   | { t: 'react'; from: string; name: string; n: number }
-  | { t: 'pong' }
+  | { t: 'pong'; n?: number }
   | { t: 'closed' };
 
 // --- reading messages from other people -----------------------------------------------------
@@ -263,12 +299,79 @@ function readAction(v: unknown): Action | undefined {
 export function readSetup(v: unknown): Partial<RoomSetup> | undefined {
   if (!isObj(v)) return undefined;
   const s: Partial<RoomSetup> = {};
-  if (oneOf(v.game, ['8-ball', '9-ball', 'cutthroat', 'snooker'] as const)) s.game = v.game;
+  const games = ['8-ball', '9-ball', 'cutthroat', 'snooker', 'darts', 'foosball'] as const;
+  if (oneOf(v.game, games)) s.game = v.game;
+  const darts = readDartsTerms(v.darts);
+  if (darts) s.darts = darts;
+  const foos = readFoosTerms(v.foos);
+  if (foos) s.foos = foos;
   if (oneOf(v.bestOf, BEST_OF)) s.bestOf = v.bestOf;
   if (oneOf(v.reds, [15, 10, 6] as const)) s.reds = v.reds;
   if (oneOf(v.aimHelp, [1, 2, 3, 4, 5] as const)) s.aimHelp = v.aimHelp;
   if (typeof v.cloth === 'string' && Object.hasOwn(CLOTHS, v.cloth)) s.cloth = v.cloth as Cloth;
   return s;
+}
+
+function readFoosInput(v: unknown): FoosInput | undefined {
+  if (!isObj(v) || typeof v.down !== 'boolean') return undefined;
+  const key = v.key;
+  if (!oneOf(key, ['up', 'down', 'shoot', 'fine', 'tilt'] as const)) return undefined;
+  const input: FoosInput = { key, down: v.down };
+  if (v.role !== undefined) {
+    if (!int(v.role, 0, 3)) return undefined;
+    input.role = v.role as NonNullable<FoosInput['role']>;
+  } else if (key !== 'fine' && key !== 'tilt') return undefined;
+  if (v.fine !== undefined) {
+    if (typeof v.fine !== 'boolean') return undefined;
+    input.fine = v.fine;
+  }
+  if (v.t !== undefined) {
+    if (!num(v.t, 0, 1e7)) return undefined;
+    input.t = v.t;
+  }
+  return input;
+}
+
+function readTarget(v: unknown): Target | undefined {
+  if (!isObj(v) || !(int(v.number, 1, 20) || v.number === 25)) return undefined;
+  if (v.multiplier === undefined) return { number: v.number };
+  return int(v.multiplier, 1, v.number === 25 ? 2 : 3)
+    ? { number: v.number, multiplier: v.multiplier as NonNullable<Target['multiplier']> }
+    : undefined;
+}
+
+/** What is said to a darts or foosball match. */
+function readSideMessage(v: Obj): ToHost | undefined {
+  switch (v.t) {
+    case 'dartThrow': {
+      const release = readRelease(v.release);
+      return release && { t: 'dartThrow', release };
+    }
+    case 'dartAim':
+      return num(v.x, -1, 1) && num(v.y, -1, 1) && num(v.ring, 0, 1)
+        ? { t: 'dartAim', x: v.x, y: v.y, ring: v.ring }
+        : undefined;
+    case 'dartNext':
+    case 'dartReset':
+    case 'fswap':
+    case 'fback':
+      return { t: v.t };
+    case 'dartTarget': {
+      if (v.target === undefined) return { t: 'dartTarget' };
+      const target = readTarget(v.target);
+      return target && { t: 'dartTarget', target };
+    }
+    case 'fin': {
+      const input = readFoosInput(v.input);
+      if (!input) return undefined;
+      if (v.n === undefined) return { t: 'fin', input };
+      return int(v.n, 0, Number.MAX_SAFE_INTEGER) ? { t: 'fin', n: v.n, input } : undefined;
+    }
+    case 'fpause':
+      return typeof v.yes === 'boolean' ? { t: 'fpause', yes: v.yes } : undefined;
+    default:
+      return undefined;
+  }
 }
 
 /** Longest message a guest may send. */
@@ -325,9 +428,10 @@ export function readToHost(raw: unknown): ToHost | undefined {
         ? { t: 'bot', seat: v.seat, level: v.level }
         : undefined;
     case 'aside':
-    case 'ping':
     case 'bye':
       return { t: v.t };
+    case 'ping':
+      return int(v.n, 0, Number.MAX_SAFE_INTEGER) ? { t: 'ping', n: v.n } : { t: 'ping' };
     case 'shot': {
       if (!isObj(v.r)) return undefined;
       const [shot, call, cue] = [readShot(v.r.shot), readCall(v.r.call), readPoint(v.r.cue)];
@@ -349,7 +453,7 @@ export function readToHost(raw: unknown): ToHost | undefined {
     case 'react':
       return int(v.n, 0, REACTIONS.length - 1) ? { t: 'react', n: v.n } : undefined;
     default:
-      return undefined;
+      return readSideMessage(v);
   }
 }
 
@@ -360,6 +464,11 @@ const FROM_HOST = [
   'snap',
   'play',
   'aim',
+  'dsnap',
+  'darts',
+  'dartAim',
+  'fsnap',
+  'fev',
   'walk',
   'chat',
   'react',

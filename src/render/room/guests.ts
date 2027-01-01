@@ -12,6 +12,7 @@ import type { CueHold } from '../../characters/reach';
 import type { Held } from '../../game/drinks';
 import type { Place } from '../../net/protocol';
 import { Body } from './body';
+import { gripsFor, type Holder } from './grips';
 import { canvas } from './paint';
 import { besideTable, EYE, FLOOR_Y, TABLES, type Round, type Slot, type Stand } from './plan';
 
@@ -27,6 +28,8 @@ export interface Seated {
   id: string;
   /** Cue ball and direction, in table coordinates. */
   shot?: { x: number; y: number; angle: number } | undefined;
+  /** At darts and foosball: their own place, and what they hold there. */
+  at?: Holder | undefined;
 }
 
 /** The cue on the table: its tip, and the way from there to the butt. In room coordinates. */
@@ -129,6 +132,7 @@ export class Guests {
         body.group.rotation.y = s.turn;
         body.group.visible = gap > hide;
         body.carry(s.guest.glass);
+        body.grips = seat?.at && gripsFor(seat.at, HEIGHT[s.guest.look.height]);
         body.bent = !!seat?.shot && Math.abs(speed) < 0.3;
         if (body.bent && cue) this.grasp(s, body, cue, dt);
         else if (!body.bent) s.grip = body.cue = undefined;
@@ -189,6 +193,7 @@ export class Guests {
   }
 
   private stand(p: Seated, i: number): Stand {
+    if (p.at) return p.at.stand;
     const t = TABLES[this.slot];
     if (p.shot) return behindCue(t, p.shot);
     const places = besideTable(this.slot);

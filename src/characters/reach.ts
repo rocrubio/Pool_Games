@@ -62,13 +62,12 @@ function holds(c: CueHold): [right: Hold, left: Hold] {
   ];
 }
 
-/** Puts both hands on the cue, as far as `k` says, by bending shoulder, elbow and wrist. */
-export function reachCue(
+/** Puts one hand where it belongs, by bending shoulder, elbow and wrist. */
+function reachers(
   bone: (i: number) => Bone,
   home: readonly Vector3[],
-  c: CueHold,
   k: number,
-): void {
+): (h: Hold, side: 0 | 1) => void {
   const chest = new Matrix4();
   for (const i of [BONE.hips, BONE.chest]) {
     bone(i).updateMatrix();
@@ -77,8 +76,7 @@ export function reachCue(
   const turned = new Quaternion().setFromRotationMatrix(chest);
   const back = turned.clone().invert();
   const inChest = chest.clone().invert();
-  holds(c).forEach((h, i) => {
-    const side = i as 0 | 1;
+  return (h, side) => {
     const sign = side ? 1 : -1;
     const [upper, lower] = [home[BONE.fore[side]]!, home[BONE.hand[side]]!];
     const [a, b] = [upper.length(), lower.length()];
@@ -113,5 +111,43 @@ export function reachCue(
       k,
     );
     bone(BONE.finger[side]).rotation.set(0, 0, -sign * h.curl * k);
-  });
+  };
+}
+
+/** Puts both hands on the cue, as far as `k` says. */
+export function reachCue(
+  bone: (i: number) => Bone,
+  home: readonly Vector3[],
+  c: CueHold,
+  k: number,
+): void {
+  const reach = reachers(bone, home, k);
+  holds(c).forEach((h, i) => reach(h, i as 0 | 1));
+}
+
+/** Points to hold in the hands, such as two handles, in the person's own space. */
+export interface Grips {
+  left?: V3 | undefined;
+  right?: V3 | undefined;
+}
+
+/** Closes a hand round each of the points that are given. */
+export function reachGrips(bone: (i: number) => Bone, home: readonly Vector3[], g: Grips): void {
+  const reach = reachers(bone, home, 1);
+  for (const side of [0, 1] as const) {
+    // Their right is side 0, on -x.
+    const p = side ? g.left : g.right;
+    if (!p) continue;
+    const out = side ? 1 : -1;
+    reach(
+      {
+        wrist: new Vector3(p[0], p[1] + 0.015, p[2] - 0.065),
+        fingers: new Vector3(-out * 0.1, -0.25, 1).normalize(),
+        palm: new Vector3(-out * 0.2, -1, 0).normalize(),
+        elbow: new Vector3(out * 0.7, -0.5, -0.6).normalize(),
+        curl: 0.85,
+      },
+      side,
+    );
+  }
 }

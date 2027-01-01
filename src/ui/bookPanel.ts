@@ -3,7 +3,7 @@ import type { Stats, Tally } from '../game/stats';
 import { GAME_IDS } from '../game/stats';
 import { h, sure, title, reels } from './dom';
 import { character, face } from './face';
-import { gameName } from './matchSetup';
+import { gameName, ROOM_GAMES } from './matchSetup';
 
 export const WINS_TO_COLLECT = GAME_IDS.length * LEVELS.length;
 
@@ -24,7 +24,12 @@ function table(first: string, rows: [string, Stats['opponents'][string]][]): HTM
           'tr',
           {},
           h('th', { scope: 'row' }, name),
-          ...cells(r.frames.join('–'), r.matches.join('–'), share(r.matches)),
+          // Darts and foosball are counted by matches only.
+          ...cells(
+            r.frames.some(Boolean) ? r.frames.join('–') : '–',
+            r.matches.join('–'),
+            share(r.matches),
+          ),
         ),
       ),
     ),
@@ -66,7 +71,7 @@ export function bookPanel(
   s: Stats,
   on: { clearStats(): void; clearAll(): void; back(): void },
 ): HTMLElement {
-  const games = GAME_IDS.flatMap((g): [string, Stats['opponents'][string]][] =>
+  const games = ROOM_GAMES.flatMap(([g]): [string, Stats['opponents'][string]][] =>
     s.games[g] ? [[gameName(g), s.games[g]]] : [],
   );
   const rivals = Object.entries(s.opponents).sort(
@@ -93,6 +98,15 @@ export function bookPanel(
       ),
       board(s),
       h('p', { id: 'high-break' }, 'Highest snooker break ', h('b', {}, reels(s.highBreak))),
+      h(
+        'p',
+        { id: 'darts-best' },
+        'Best darts average ',
+        h('b', {}, s.dartsAverage.toFixed(1)),
+        ' · Highest checkout ',
+        h('b', {}, String(s.highCheckout)),
+      ),
+      h('p', { id: 'foos-goals' }, 'Foosball goals ', h('b', {}, String(s.goals))),
     ),
     h(
       'div',

@@ -31,6 +31,8 @@ const LABELS: Record<Place, Label> = {
   '9-ball': { name: '9-ball', sub: 'The purple table: also cutthroat', use: 'Play 9-ball' },
   cutthroat: { name: 'Cutthroat', sub: 'The purple table: also 9-ball', use: 'Play cutthroat' },
   snooker: { name: 'Snooker', sub: 'The long game', use: 'Play snooker' },
+  darts: { name: 'Darts', sub: '501, cricket and more', use: 'Play darts' },
+  foosball: { name: 'Foosball', sub: 'Futbolín, one or two a side', use: 'Play foosball' },
   online: { name: 'The phone', sub: 'Play online with friends', use: 'Call your friends' },
   jukebox: { name: 'Jukebox', sub: (t) => t.record, use: 'Choose a record' },
   stats: { name: 'House book', sub: (t) => t.book, use: 'Read the house book' },

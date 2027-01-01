@@ -19,14 +19,14 @@ describe('walking', () => {
 
   test('goes where the eyes look, and to the right of it', () => {
     const w = new Walker();
-    w.place(-1.9, 4.5, Math.PI);
+    w.place(-3.2, 4.5, Math.PI);
     walk(w, 0.3, keys(1));
     expect(w.z).toBeLessThan(4.4);
     expect(w.ahead).toBeGreaterThan(0.5);
     // Facing north, the right hand is in the east.
-    w.place(-1.9, 4.5, Math.PI);
+    w.place(-3.2, 4.5, Math.PI);
     walk(w, 0.3, keys(0, 1));
-    expect(w.x).toBeGreaterThan(-1.8);
+    expect(w.x).toBeGreaterThan(-3.1);
     expect(Math.abs(w.ahead)).toBeLessThan(1e-6);
   });
 
@@ -88,8 +88,8 @@ describe('walking', () => {
 
   test('people slow you down but let you by', () => {
     const w = new Walker();
-    w.place(-1.9, 6.5, Math.PI);
-    const someone = [{ x: -1.9, z: 5.5, r: 0.24 }];
+    w.place(-3.2, 6.5, Math.PI);
+    const someone = [{ x: -3.2, z: 5.5, r: 0.24 }];
     for (let i = 0; i < 240; i++) w.step(1 / 60, keys(1), someone);
     expect(w.z).toBeLessThan(5.2);
   });

@@ -1,10 +1,12 @@
 # Last Frame
 
-3D pool and snooker in the browser. Play with friends over peer-to-peer; the full plan is in [SPEC.md](SPEC.md).
+3D pool, snooker, darts and Spanish table football in the browser. Play with friends over peer-to-peer; the full plan is in [SPEC.md](SPEC.md).
 
 ## What is in it
 
 - 8-ball, 9-ball, cutthroat and snooker, each with a referee that knows the rules and says why something is a foul.
+- Darts on a steel-tip board: 501 and 301, cricket, round the clock and practice, for two to four players or two against two. You aim with the mouse and time the release.
+- Foosball (futbolín) on a rustic Spanish table with its own ball physics: one against one, two against two with a swap of halves, and practice.
 - A basement club you walk about in. There is no menu: go to a table to play, to the jukebox for another record, to the bar for a drink, to the notice board by the way in for settings and how to play. A name shows when you come near something or point at it.
 - Panels built like a 1950s bar machine: chrome, enamel, paper title cards and lit keys.
 - A mirror where you put together your own person. Friends in a room see you walk about as that person.
@@ -65,6 +67,30 @@ At the table:
 | Sip, put the glass down | X, B, between your own shots            |
 | Hide or show the keys   | H                                       |
 | Pause, step back        | Esc                                     |
+
+At darts:
+
+| Action                 | Input                                 |
+| ---------------------- | ------------------------------------- |
+| Aim                    | Mouse                                 |
+| Draw back and throw    | Hold the left button, let go          |
+| Steady the hand        | Shift                                 |
+| Skip a regular's visit | Space                                 |
+| Look around, closer    | Drag with the right button, the wheel |
+
+At foosball:
+
+| Action                   | Input           |
+| ------------------------ | --------------- |
+| Keeper: up, shoot, down  | Q W E           |
+| Defence                  | U I O           |
+| Midfield                 | A S D           |
+| Attack                   | J K L           |
+| Finer                    | Hold Shift      |
+| Tilt the players         | Space and shoot |
+| Swap halves (two a side) | T               |
+| New ball in practice     | R               |
+| Look around, closer      | Drag, the wheel |
 
 ## Publishing
 

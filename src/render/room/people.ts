@@ -2,6 +2,7 @@ import { Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, Vector
 import { LEVELS, type Level } from '../../bots/level';
 import { makeFigure, type Figure } from '../../characters/figures';
 import { contactTexture } from '../textures';
+import { gripsFor, type Holder } from './grips';
 import { besideTable, FLOOR_Y, HOMES, type Round, type Slot, type Stand } from './plan';
 
 /** Closer to the camera than this, somebody would fill the picture. On foot people may be near. */
@@ -18,6 +19,8 @@ export class People {
   private readonly shades: InstancedMesh;
   private playing: Level[] = [];
   private slot: Slot = 'eight';
+  /** Where those are who play darts or foosball, and what they hold. */
+  private held = new Map<Level, Holder>();
 
   constructor() {
     this.shades = new InstancedMesh(
@@ -42,11 +45,26 @@ export class People {
     for (const l of this.figures.keys()) this.stand(l, this.spotFor(l));
   }
 
+  /** Sends the regulars who play to places of their own; everyone else goes home. */
+  hold(held: ReadonlyMap<Level, Holder>): void {
+    const gone = [...this.held.keys()].filter((l) => !held.has(l));
+    this.held = new Map(held);
+    for (const l of [...gone, ...held.keys()]) {
+      const figure = this.figures.get(l);
+      if (!figure) continue;
+      this.stand(l, this.spotFor(l));
+      const at = this.held.get(l);
+      figure.act.grips = at && gripsFor(at, 1);
+    }
+  }
+
   react(level: Level, mood: 'happy' | 'sad'): void {
     this.figures.get(level)?.react(mood);
   }
 
   private spotFor(level: Level): Stand {
+    const held = this.held.get(level);
+    if (held) return held.stand;
     const i = this.playing.indexOf(level);
     return i < 0 ? HOMES[level] : besideTable(this.slot)[i]!;
   }
@@ -88,7 +106,10 @@ export class People {
       f.group.visible = gap > hide;
       if (!f.group.visible) continue;
       const met = hide < TOO_CLOSE && gap < HELLO;
-      f.lookAt(this.playing.includes(level) ? ball : met ? eye : undefined);
+      f.lookAt(
+        this.held.get(level)?.watch ??
+          (this.playing.includes(level) ? ball : met ? eye : undefined),
+      );
       f.update(t, dt);
     }
   }
@@ -96,6 +117,7 @@ export class People {
   /** Steps aside when the camera comes to where somebody waits. */
   private settle(level: Level, i: number, camera: Vector3): void {
     const now = this.where.get(level);
+    if (this.held.has(level)) return;
     if (!now || Math.hypot(camera.x - now.x, camera.z - now.z) > 1.15) return;
     const taken = this.playing.filter((l) => l !== level).map((l) => this.where.get(l));
     const free = besideTable(this.slot).filter(

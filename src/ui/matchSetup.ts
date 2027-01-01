@@ -2,6 +2,7 @@ import { botName, LEVELS, type Level } from '../bots/level';
 import { BEST_OF, type BestOf, type MatchConfig } from '../rules/match';
 import type { Reds } from '../rules/racks';
 import type { Game } from '../rules/types';
+import type { RoomGame } from '../net/side';
 import type { AimHelp } from '../game/settings';
 import type { Options } from './dom';
 
@@ -47,7 +48,13 @@ export const GAMES: Options<Game> = [
   ['snooker', 'Snooker'],
   ['cutthroat', 'Cutthroat'],
 ];
-export const gameName = (game: Game): string => GAMES.find(([g]) => g === game)![1];
+/** Everything that can be played in a room. */
+export const ROOM_GAMES: Options<RoomGame> = [
+  ...GAMES,
+  ['darts', 'Darts'],
+  ['foosball', 'Foosball'],
+];
+export const gameName = (game: RoomGame): string => ROOM_GAMES.find(([g]) => g === game)![1];
 
 export const REDS: Options<Reds> = [
   [15, '15'],

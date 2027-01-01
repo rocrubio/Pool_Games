@@ -1,6 +1,7 @@
 import { LEVEL_NAMES, LEVELS } from '../bots/level';
 import type { MatchState } from '../rules/match';
 import type { Game, Team } from '../rules/types';
+import type { RoomGame } from '../net/side';
 
 /** Won and lost. */
 export type Tally = [won: number, lost: number];
@@ -13,7 +14,7 @@ export interface WinLoss {
 export interface PastMatch {
   /** ISO date and time. */
   at: string;
-  game: Game;
+  game: RoomGame;
   /** Each side with its frames, winner first. */
   sides: { names: string; score: number }[];
   /** Missing when several people shared this screen on both sides. */
@@ -21,13 +22,27 @@ export interface PastMatch {
 }
 
 export interface Stats {
-  games: Partial<Record<Game, WinLoss>>;
+  games: Partial<Record<RoomGame, WinLoss>>;
   opponents: Record<string, WinLoss>;
   highBreak: number;
+  /** Best darts average of a match (501 and 301) and highest score finished in one visit. */
+  dartsAverage: number;
+  highCheckout: number;
+  /** Foosball goals of our side in all matches. */
+  goals: number;
   /** Regulars beaten in a match, as "game name". Never forgotten, unlike the history. */
   beaten: string[];
   history: PastMatch[];
 }
+
+const ALL_GAMES: readonly RoomGame[] = [
+  '8-ball',
+  '9-ball',
+  'cutthroat',
+  'snooker',
+  'darts',
+  'foosball',
+];
 
 export const trophy = (game: Game, name: string): string => `${game} ${name}`;
 
@@ -42,6 +57,9 @@ export const noStats = (): Stats => ({
   games: {},
   opponents: {},
   highBreak: 0,
+  dartsAverage: 0,
+  highCheckout: 0,
+  goals: 0,
   beaten: [],
   history: [],
 });
@@ -59,7 +77,7 @@ function isPast(v: unknown): v is PastMatch {
     isObject(v) &&
     typeof v.at === 'string' &&
     !Number.isNaN(Date.parse(v.at)) &&
-    GAME_IDS.includes(v.game as Game) &&
+    ALL_GAMES.includes(v.game as RoomGame) &&
     Array.isArray(v.sides) &&
     v.sides.every((s) => isObject(s) && typeof s.names === 'string' && count(s.score)) &&
     (v.won === undefined || typeof v.won === 'boolean')
@@ -77,7 +95,7 @@ export function parseStats(text: string | null): Stats {
   }
   if (!isObject(raw)) return s;
   if (isObject(raw.games)) {
-    for (const g of GAME_IDS) if (isRecord(raw.games[g])) s.games[g] = raw.games[g];
+    for (const g of ALL_GAMES) if (isRecord(raw.games[g])) s.games[g] = raw.games[g];
   }
   if (isObject(raw.opponents)) {
     s.opponents = Object.fromEntries(
@@ -85,6 +103,12 @@ export function parseStats(text: string | null): Stats {
     );
   }
   if (count(raw.highBreak) && raw.highBreak <= 155) s.highBreak = raw.highBreak;
+  const { dartsAverage, highCheckout, goals } = raw;
+  if (typeof dartsAverage === 'number' && dartsAverage >= 0 && dartsAverage <= 180) {
+    s.dartsAverage = dartsAverage;
+  }
+  if (count(highCheckout) && highCheckout <= 180) s.highCheckout = highCheckout;
+  if (count(goals)) s.goals = goals;
   const { beaten } = raw;
   if (Array.isArray(beaten)) s.beaten = TROPHIES.filter((t) => beaten.includes(t));
   if (Array.isArray(raw.history)) s.history = raw.history.filter(isPast).slice(0, HISTORY);
@@ -151,6 +175,48 @@ export function record(
     out.history = [past, ...s.history].slice(0, HISTORY);
   }
   return out;
+}
+
+/** How a darts or foosball match ended, seen from this computer. */
+export interface SideResult {
+  game: 'darts' | 'foosball';
+  sides: { names: string; score: number }[];
+  mine: number;
+  winner: number;
+  /** Names of those we played against. */
+  rivals: string[];
+  average?: number;
+  checkout?: number;
+  goals?: number;
+}
+
+export function recordSide(s: Stats, r: SideResult, now: string): Stats {
+  const won = r.winner === r.mine;
+  const add = (old: WinLoss | undefined): WinLoss => {
+    const next = old ? { frames: old.frames, matches: [...old.matches] as Tally } : empty();
+    next.matches[won ? 0 : 1]++;
+    return next;
+  };
+  const opponents = { ...s.opponents };
+  for (const rival of r.rivals) {
+    const known = Object.hasOwn(opponents, rival);
+    if (known || Object.keys(opponents).length < OPPONENTS) {
+      opponents[rival] = add(known ? opponents[rival] : undefined);
+    }
+  }
+  const sides = r.sides
+    .map((_, i) => i)
+    .sort((a, b) => Number(b === r.winner) - Number(a === r.winner));
+  const past: PastMatch = { at: now, game: r.game, sides: sides.map((i) => r.sides[i]!), won };
+  return {
+    ...s,
+    games: { ...s.games, [r.game]: add(s.games[r.game]) },
+    opponents,
+    dartsAverage: Math.max(s.dartsAverage, Math.round((r.average ?? 0) * 10) / 10),
+    highCheckout: Math.max(s.highCheckout, r.checkout ?? 0),
+    goals: s.goals + (r.goals ?? 0),
+    history: [past, ...s.history].slice(0, HISTORY),
+  };
 }
 
 /** The break after a shot, counting the points of the visit it belongs to. */
