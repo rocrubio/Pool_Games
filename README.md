@@ -5,8 +5,12 @@
 ## What is in it
 
 - 8-ball, 9-ball, cutthroat and snooker, each with a referee that knows the rules and says why something is a foul.
-- A basement club as the menu. Click things in the room, or use the keys 1 to 8.
+- A basement club you walk about in. Go to a table to play, to the jukebox for another record, to the bar for a drink.
+- A mirror where you put together your own person. Friends in a room see you walk about as that person.
 - Five regulars to play against, from a beginner to a former champion, with no network needed once the page has loaded.
+- A bar with a bartender. What you drink blurs your aim for a while; water and coffee help.
+- The ball you have to hit is marked whenever there is only one.
+- Games you leave are kept, and you can go on with them later.
 - Practice alone, share one screen, or play online with friends.
 - A cue you put together yourself, a jukebox with three records, and a house book that keeps track of whom you have beaten.
 - The table, the room, the people, the sounds and the music are all made in code.
@@ -16,31 +20,46 @@
 
 1. Choose "Online", type your name and create a room.
 2. Send the link or the 6-character code. Up to 4 people fit in a room, players and watchers together.
-3. Pick the game and the seats, then start. The host can also give a seat to one of the regulars, now or when someone drops out. Seats 1 and 3 play against 2 and 4; cutthroat needs exactly 3 players.
+3. Everyone is in the club together. Walk to a table, or open the room panel, to propose a game. Anyone can change the game, the terms and the seats, or give a free seat to one of the regulars.
+4. The match starts as soon as everyone seated has pressed "I'm ready". Seats 1 and 3 play against 2 and 4; cutthroat needs exactly 3 players.
+5. "Leave the table, keep the game" in the pause menu puts a match aside for everyone. Play something else and go on with it later.
 
 The room lives in the host's browser, so the host keeps the page open. After a reload, host and guests come back to the same match.
 Browsers connect directly to each other. The public PeerJS server only introduces them, and a public STUN server helps them find each other. Some strict networks block direct links, and there is no relay server.
 
 ## Controls
 
-| Action                  | Input                                |
-| ----------------------- | ------------------------------------ |
-| Aim                     | Move the mouse                       |
-| Fine aim                | Hold Shift                           |
-| Power                   | Mouse wheel                          |
-| Shoot                   | Space or left click                  |
-| Spin                    | Drag the dot on the ball, Alt + drag |
-| Raise the cue           | Alt + wheel                          |
-| Chalk                   | C                                    |
-| Reset spin and cue      | R                                    |
-| Look around, zoom       | Right-drag, Ctrl + wheel             |
-| Aim, top and free view  | V                                    |
-| Call a shot (8-ball)    | Click a ball, then a pocket          |
-| Call a safety (8-ball)  | S                                    |
-| Name a colour (snooker) | Click a ball                         |
-| Chat (online)           | Enter opens and sends, Esc closes    |
-| Hide or show the keys   | H                                    |
-| Pause, step back        | Esc                                  |
+In the club:
+
+| Action                 | Input                             |
+| ---------------------- | --------------------------------- |
+| Walk, faster           | W A S D or the arrows, with Shift |
+| Look around            | Drag                              |
+| Use what is near       | E, or click it from anywhere      |
+| Go straight to a place | 1 to 9 and 0                      |
+| Step back              | Esc                               |
+
+At the table:
+
+| Action                  | Input                                   |
+| ----------------------- | --------------------------------------- |
+| Aim                     | A and D, or ← and →                     |
+| Power                   | W and S, or ↑ and ↓, or the mouse wheel |
+| Much finer              | Hold Shift                              |
+| Shoot                   | Space                                   |
+| Spin                    | Drag the dot on the ball, or Alt + drag |
+| Raise the cue           | Alt + wheel                             |
+| Chalk                   | C                                       |
+| Reset spin and cue      | R                                       |
+| Look around, zoom       | Drag, Ctrl + wheel                      |
+| Aim, top and free view  | V                                       |
+| Ball in hand            | Drag the cue ball                       |
+| Call a shot (8-ball)    | Click a ball, then a pocket             |
+| Call a safety (8-ball)  | F                                       |
+| Name a colour (snooker) | Click a ball                            |
+| Chat (online)           | Enter opens and sends, Esc closes       |
+| Hide or show the keys   | H                                       |
+| Pause, step back        | Esc                                     |
 
 ## Publishing
 

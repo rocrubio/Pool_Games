@@ -26,7 +26,7 @@ import { BallsView } from './balls';
 import { CameraRig, type OnFoot } from './cameras';
 import { CueView, layCue } from './cue';
 import { Club } from './room/club';
-import type { Guest, Seated } from './room/guests';
+import type { CueLine, Guest, Seated } from './room/guests';
 import { BLOCKS, CUE_LIES, FLOOR_Y, poseOf, type Round, type Slot } from './room/plan';
 import { Post } from './room/post';
 import { capture, environment } from './room/reflections';
@@ -401,6 +401,7 @@ export class View {
       calm: rig.reducedMotion,
       place: this.playing ? undefined : this.place,
       foot: !this.playing && this.place === 'hub' ? this.foot : undefined,
+      cue: this.cueLine,
     });
     if (club.keeper.ready) this.pickUp();
     const at = club.group.position;
@@ -409,6 +410,16 @@ export class View {
     renderer.shadowMap.needsUpdate = this.moved();
     if (this.post) this.post.render(renderer, this.scene, rig.camera);
     else renderer.render(this.scene, rig.camera);
+  }
+
+  /** Where the cue is, for whoever holds it. */
+  private get cueLine(): CueLine | undefined {
+    const { group } = this.cue;
+    if (!this.playing || !group.visible) return undefined;
+    return {
+      tip: group.position.clone().sub(this.club.group.position),
+      back: new Vector3(0, 1, 0).applyQuaternion(group.quaternion),
+    };
   }
 
   /** Lays the player's cue across the cloth, or puts it away. */

@@ -200,8 +200,8 @@ export class Trunk {
     return Math.hypot(p[0], dz) < Math.hypot(q[0], q[2] - z);
   }
 
-  /** Where a line from inside leaves the trunk, sleeves included. */
-  cast(from: V3, dir: V3): V3 {
+  /** Where a line from inside leaves the trunk, sleeves included unless told otherwise. */
+  cast(from: V3, dir: V3, sleeves = true): V3 {
     let lo = 0;
     let hi = 0.5;
     for (let i = 0; i < 15; i++) {
@@ -210,7 +210,7 @@ export class Trunk {
       else hi = m;
     }
     let p = add(from, dir, lo);
-    if (this.joins(p)) for (let i = 0; i < 6; i++) p = add(p, dir, -this.distance(p));
+    if (sleeves && this.joins(p)) for (let i = 0; i < 6; i++) p = add(p, dir, -this.distance(p));
     return p;
   }
 

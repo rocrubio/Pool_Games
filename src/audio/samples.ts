@@ -375,6 +375,26 @@ const place = (rng: Rng): Samples => {
   return finish(lowpass(out, RATE, 1800), RATE);
 };
 
+/** A soft shoe on old boards: the heel goes down, then the sole rolls after it. */
+const step = (rng: Rng): Samples => {
+  const out = silence(0.3, RATE);
+  const roll = between(rng, 0.055, 0.085);
+  pulse(out, RATE, 0, 0.006, 0.45);
+  strikeModes(out, rng, 0, 1, [
+    [78, 0.6, 0.11],
+    [127, 0.55, 0.085],
+    [214, 0.3, 0.05],
+    [395, 0.13, 0.028],
+  ]);
+  burst(out, RATE, rng, 0, 0.3, 0.002, 0.03, 140, 900);
+  burst(out, RATE, rng, roll, 0.24, 0.014, 0.075, 220, 1500);
+  strikeModes(out, rng, roll, 0.3, [
+    [96, 0.5, 0.08],
+    [168, 0.4, 0.05],
+  ]);
+  return finish(lowpass(out, RATE, 1700), RATE);
+};
+
 /** Seamless rumble of a ball on cloth. The engine opens its filter with speed. */
 const roll = (rng: Rng): Samples => {
   const seconds = 5;
@@ -705,6 +725,7 @@ export const EFFECTS = {
   card: recipe(card, 4),
   whoosh: recipe(whoosh, 2),
   place: recipe(place, 4),
+  step: recipe(step, 7),
   chalk: recipe(chalk, 4),
   miscue: recipe(miscue, 4),
   slate: recipe(slate, 4),

@@ -246,7 +246,7 @@ export class MatchSession {
     }
     if (!this.needsCall || this.call.safety) return undefined;
     if (this.call.ball === undefined)
-      return 'Click the ball you are calling, or press S for safety';
+      return 'Click the ball you are calling, or press F for safety';
     if (this.call.pocket === undefined) {
       return this.call.ball === 8 ? 'Click the pocket for the 8' : 'Click a pocket';
     }

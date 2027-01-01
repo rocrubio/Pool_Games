@@ -31,6 +31,33 @@ test('plays the computer with the network switched off', async ({ page, context 
   expect(errors).toEqual([]);
 });
 
+test('shows who you are and who you play, and lets you change yourself', async ({ page }) => {
+  await page.goto('./');
+  await go(page, '8-ball');
+  await expect(
+    page.getByRole('heading', { name: 'Who do you want to play against?' }),
+  ).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Vesper, Expert' })).toBeVisible();
+  await page.getByRole('button', { name: 'Change your look' }).click();
+  await page.getByRole('textbox', { name: 'Your name' }).fill('Ann');
+  await page.getByRole('tab', { name: 'Face' }).press('ArrowRight');
+  await page.getByRole('radio', { name: 'Afro' }).check();
+  await page.getByRole('button', { name: 'Done' }).click();
+  const own = page.getByRole('region', { name: 'You' });
+  await expect(own).toContainText('Ann');
+  await expect(own.locator('.face')).toHaveAttribute('data-look', /"hair":"afro"/);
+
+  // In pairs it is clear who is on which side.
+  await page.getByRole('radio', { name: '2 v 2' }).check();
+  await page.getByRole('button', { name: /^On your side/ }).click();
+  await expect(page.getByRole('heading', { name: 'Who do you want on your side?' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Tilly' }).click();
+  await rackUp(page);
+  await expect(page.locator('.team').first()).toContainText('Your side');
+  await expect(page.locator('.team').first()).toContainText('Tilly');
+  await expect(page.locator('.team').first().locator('[data-look]')).toHaveCount(1);
+});
+
 test('keeps the house book and sound settings, and clears everything', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: 'Settings' }).click();

@@ -29,6 +29,15 @@ describe('settings', () => {
     (text) => expect(parseSettings(text)).toEqual(DEFAULTS),
   );
 
+  it('takes over the aim of older versions', () => {
+    expect(parseSettings('{"sensitivity":0.12,"fineFactor":8}')).toEqual(DEFAULTS);
+    expect(parseSettings('{"sensitivity":0.24}').aimSpeed).toBe(90);
+    expect(parseSettings('{"sensitivity":0.03}').aimSpeed).toBe(15);
+    expect(parseSettings('{"fineFactor":2}').fineFactor).toBe(4);
+    expect(parseSettings('{"sensitivity":0.4,"aimSpeed":30}').aimSpeed).toBe(30);
+    expect(parseSettings('{"aimSpeed":1e9,"fineFactor":"x"}')).toEqual(DEFAULTS);
+  });
+
   it('gives every game its own cloth unless one is chosen', () => {
     expect(clothFor('house', 'snooker')).not.toBe(clothFor('house', '8-ball'));
     expect(clothFor('blue', 'snooker')).toBe(CLOTHS.blue);

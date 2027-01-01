@@ -15,11 +15,22 @@ export interface Aiming {
   called: { ball?: number | undefined; pocket?: number | undefined };
 }
 
+/** The only ball that may be hit first. */
+export interface BallOn {
+  id: number;
+  table: Table;
+  balls: readonly Ball[];
+  /** It is not our shot. */
+  calm: boolean;
+  still: boolean;
+}
+
 /** Lines, marks and lit pockets that help with the aim. */
 export class AimGuide {
   private pots: number[] = [];
   private pocket: number | undefined;
   private now: Aiming | undefined;
+  private on: number | undefined;
   private readonly predictor: Predictor;
 
   constructor(private readonly view: View) {
@@ -36,13 +47,24 @@ export class AimGuide {
     });
   }
 
+  /** Marks the ball that has to be hit, at every level of help. Call it before `show`. */
+  markOn(o: BallOn | undefined): void {
+    this.on = o?.id;
+    const b = o?.balls.find((q) => q.id === o.id && q.state === 'on');
+    this.view.lines.showOn(
+      o && b ? { x: b.x, y: b.y, calm: o.calm, still: o.still } : undefined,
+      o?.table.spec.ballRadius ?? 0,
+    );
+  }
+
   show(a: Aiming): void {
     this.now = a;
     const { lines } = this.view;
     const { table, balls, shot, level, called } = a;
     const R = table.spec.ballRadius;
     lines.mark(
-      balls.find((b) => b.id === called.ball && b.state === 'on'),
+      // One ring is enough when there is only one ball to choose.
+      balls.find((b) => b.id === called.ball && b.id !== this.on && b.state === 'on'),
       R,
     );
     this.pocket = called.pocket;

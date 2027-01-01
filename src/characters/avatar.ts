@@ -28,6 +28,7 @@ import {
   hash,
   lerp,
   mix,
+  mixV,
   rgb,
   smooth,
   unit,
@@ -37,7 +38,7 @@ import {
 import { bob } from './people/noor';
 import type { Person } from './person';
 import { BONE } from './rig';
-import { CLOTH, GOLD, SKIN, type Look, type Sculptor } from './sculpt';
+import { CLOTH, GOLD, SKIN, type Look, type Rig, type Sculptor } from './sculpt';
 
 const HEAD = 0.107;
 const LEGS: LegShape = { top: 0.79, r: [0.092, 0.073, 0.064] };
@@ -428,6 +429,65 @@ function glasses(s: Sculptor, h: Head, look: AvatarLook): void {
 
 // --- clothes -------------------------------------------------------------------------------
 
+const TURN = Math.PI / 180;
+
+/** Its own pieces of cloth over the shirt, so that the edges stay sharp: fronts, back, buttons. */
+function waistcoat(s: Sculptor, shape: Trunk, colour: Rgb, rig: Rig): void {
+  const neckline = (y: number): number => lerp(-0.011, 0.064, smooth(1.065, 1.36, y) ** 0.8);
+  const armhole = (y: number): number => lerp(91, 56, smooth(1.1, 1.21, y));
+  for (const sign of [-1, 1])
+    for (const back of [false, true]) {
+      /** Across from the middle to the arm, and from the hem up to the top of the shoulder. */
+      const on = (u: number, v: number): V3 => {
+        const y = lerp(0.846, 1.335, Math.min(1, v / 0.86));
+        const over = smooth(0.8, 1, v);
+        const inner = back ? -1 : Math.atan2(neckline(y), 0.1) / TURN;
+        // The back reaches round the neck to meet the fronts on the shoulder.
+        const round = back ? clamp(u / 0.6) : 1;
+        const a = lerp(lerp(inner, armhole(y), u), lerp(-1, 93, round), over) * TURN;
+        const strap = back ? clamp((u - 0.6) / 0.4) : u;
+        const high = lerp(y, lerp(lerp(1.374, 1.384, round), 1.35, strap), over);
+        const from: V3 = [0, high, 0];
+        const dir: V3 = [sign * Math.sin(a), 0, (back ? -1 : 1) * Math.cos(a)];
+        // Under the arm the cloth stays with the chest and does not follow the sleeve.
+        const sleeve = smooth(1.15, 1.25, y) * (1 - over);
+        return mixV(shape.cast(from, dir, false), shape.cast(from, dir), sleeve);
+      };
+      patch(s, {
+        nu: 9,
+        nv: 20,
+        on,
+        out: (p) => shape.normal(p),
+        thick: sign > 0 && !back ? 0.0085 : 0.0065,
+        paint: (u, v) => {
+          const hem = Math.min(back ? 1 : u * 1.6, (1 - u) * 1.6, v * 3);
+          return dim(colour, (back ? 0.86 : 1) * (0.74 + 0.26 * smooth(0.02, 0.12, hem)));
+        },
+        rig,
+      });
+      if (back) continue;
+      patch(s, {
+        nu: 4,
+        nv: 2,
+        on: (u, v) => shape.front(sign * lerp(0.05, 0.1, u), lerp(0.93, 0.944, v) + 0.006 * u),
+        out: (p) => shape.normal(p),
+        thick: 0.0115,
+        paint: dim(colour, 0.72),
+        rig,
+      });
+    }
+  for (let i = 0; i < 4; i++)
+    button(
+      s,
+      add(shape.front(0.006, lerp(0.885, 1.065, i / 3)), [0, 0, 0.0095]),
+      [0, 0, 1],
+      0.0068,
+      rgb('#e0b35a'),
+      rig,
+      GOLD,
+    );
+}
+
 function clothe(s: Sculptor, look: AvatarLook, stance: Stance, shape: Trunk, skin: Rgb): void {
   const colour = rgb(CLOTHES[look.topColour]);
   const white = rgb('#e8dfce');
@@ -439,10 +499,10 @@ function clothe(s: Sculptor, look: AvatarLook, stance: Stance, shape: Trunk, ski
   const vest = top === 'waistcoat';
   const body = (a: number, y: number, p: V3): Rgb => {
     if (top === 'jumper') return rib(a / (Math.PI * 2), 44);
-    const open = vest ? 0.062 * smooth(1.1, 1.34, y) : 0;
-    if (vest && p[2] > 0 && Math.abs(p[0]) < open) return white;
-    if (vest && y > 1.3) return white;
-    return wave(colour, y);
+    // What the waistcoat leaves free is shirt; the soft border between them lies under it.
+    const side = Math.abs(Math.atan2(p[0], p[2]));
+    const shirt = (side < 0.9 && y > 1.05) || (side < 2.3 && y > 1.2) || y > 1.33;
+    return vest && shirt ? white : wave(colour, y);
   };
   trunk(s, shape, {
     nu: 28,
@@ -451,7 +511,9 @@ function clothe(s: Sculptor, look: AvatarLook, stance: Stance, shape: Trunk, ski
     look: top === 'jumper' || top === 'hoodie' ? KNIT : CLOTH,
     rig,
     paint: body,
+    lines: vest ? [1.2] : [],
   });
+  if (vest) waistcoat(s, shape, colour, rig);
   if (vest || top === 'shirt') {
     belt(s, shape, {
       y: 0.84,
@@ -482,24 +544,25 @@ function clothe(s: Sculptor, look: AvatarLook, stance: Stance, shape: Trunk, ski
       z: -0.006,
       paint: vest ? white : dim(colour, 1.08),
     });
+    const from = vest ? 1.1 : 0.86;
     patch(s, {
-      nu: 3,
-      nv: 10,
-      on: (u, v) => shape.front((u - 0.5) * 0.03, lerp(0.86, vest ? 1.12 : 1.36, v)),
+      nu: 6,
+      nv: 12,
+      on: (u, v) => shape.front((u - 0.5) * 0.03, lerp(from, 1.36, v)),
       out: flatOut,
       thick: 0.005,
-      paint: dim(colour, 1.1),
+      paint: vest ? dim(white, 0.97) : dim(colour, 1.1),
       rig,
     });
-    for (let i = 0; i < (vest ? 4 : 6); i++)
+    for (let i = 0; i < (vest ? 3 : 6); i++)
       button(
         s,
-        add(shape.front(0, lerp(0.89, vest ? 1.08 : 1.31, i / (vest ? 3 : 5))), [0, 0, 0.007]),
+        add(shape.front(0, lerp(vest ? 1.19 : 0.89, 1.31, i / (vest ? 2 : 5))), [0, 0, 0.007]),
         [0, 0, 1],
         0.006,
-        vest ? rgb('#e0b35a') : white,
+        vest ? dim(white, 0.8) : white,
         rig,
-        vest ? GOLD : { rough: 0.35 },
+        { rough: 0.35 },
       );
   }
   if (top === 'jumper' || top === 'tee' || top === 'hoodie') {

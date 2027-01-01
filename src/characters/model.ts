@@ -6,6 +6,7 @@ import { makeMaterial } from './material';
 import { add, clamp, type V3 } from './maths';
 import { REGULARS } from './people';
 import type { Person } from './person';
+import { reachCue, type CueHold } from './reach';
 import { BONE, makeBones } from './rig';
 import { Sculptor } from './sculpt';
 
@@ -35,6 +36,8 @@ export interface Pose {
   bend: number;
   /** 0 to 1: raises the right forearm, to hold or to drink. */
   hold: number;
+  /** What the hands go to while bent over the table. */
+  cue?: CueHold | undefined;
 }
 
 export const REST: Pose = {
@@ -138,7 +141,8 @@ export function makeModel(who: Level | Person, quality: number): Model {
 /** Where the fingers bend: at the knuckles of a hanging hand, otherwise at the wrist. */
 function knuckle(person: Person, side: 0 | 1): V3 {
   const wrist = person.stance.wrist[side];
-  return person.habit.fist?.side === side ? add(wrist, [0, -0.09, 0.01]) : wrist;
+  const own = person.habit.fist?.side === side || person.stance.walks;
+  return own ? add(wrist, [0, -0.09, 0.01]) : wrist;
 }
 
 function poser(bones: readonly Bone[], person: Person): (p: Pose) => void {
@@ -177,7 +181,10 @@ function poser(bones: readonly Bone[], person: Person): (p: Pose) => void {
       shift(BONE.mouth[side], sign * p.smile * 0.075 * size, up * size, -cheer * 0.035 * size);
       bone(BONE.finger[side]).rotation.set(0, 0, 0);
     }
-    if (person.stance.walks) limbs(bone, p);
+    if (person.stance.walks) {
+      limbs(bone, p);
+      if (p.cue && p.bend > 0.001) reachCue(bone, home, p.cue, p.bend);
+    }
     if (person.habit.tap !== undefined)
       bone(BONE.finger[person.habit.tap]).rotation.x = -p.tap * 0.22;
     if (fist) {
@@ -194,17 +201,30 @@ function limbs(bone: (i: number) => Bone, p: Pose): void {
   for (const side of [0, 1] as const) {
     const swing = Math.sin(p.stride + side * Math.PI);
     const lift = Math.max(0, Math.cos(p.stride + side * Math.PI));
-    bone(BONE.thigh[side]).rotation.set(-0.46 * p.gait * swing - 0.05 * p.bend, 0, 0);
-    bone(BONE.shin[side]).rotation.set(0.1 * p.gait + 0.75 * p.gait * lift, 0, 0);
+    // Bent over, the left foot stands in front with a soft knee.
+    const step = p.bend * (side ? 0.27 : -0.1);
+    bone(BONE.thigh[side]).rotation.set(-0.46 * p.gait * swing - step, 0, 0);
+    bone(BONE.shin[side]).rotation.set(
+      0.1 * p.gait + 0.75 * p.gait * lift + Math.max(0, step),
+      0,
+      0,
+    );
     const free = side ? 1 : 1 - p.hold;
     const arm =
       0.42 * p.gait * swing * free - p.bend * (side ? 1.9 : 0.5) - 0.3 * p.hold * (1 - side);
     bone(BONE.arm[side]).rotation.set(arm, 0, 0);
     const fore = -0.25 * p.gait * free - p.bend * (side ? 0.1 : 1.4) - 1.45 * p.hold * (1 - side);
     bone(BONE.fore[side]).rotation.set(fore, 0, 0);
+    bone(BONE.hand[side]).rotation.set(0, 0, 0);
   }
-  bone(BONE.hips).rotation.x = 0.72 * p.bend;
-  bone(BONE.chest).rotation.x += 0.25 * p.bend;
-  bone(BONE.neck).rotation.x -= 0.4 * p.bend;
-  bone(BONE.head).rotation.x -= 0.4 * p.bend;
+  // The left shoulder goes ahead, and the face looks along the cue again.
+  bone(BONE.hips).position.z -= 0.05 * p.bend;
+  bone(BONE.hips).rotation.x = 0.82 * p.bend;
+  bone(BONE.hips).rotation.y -= 0.16 * p.bend;
+  bone(BONE.chest).rotation.x += 0.38 * p.bend;
+  bone(BONE.chest).rotation.y -= 0.3 * p.bend;
+  for (const i of [BONE.neck, BONE.head]) {
+    bone(i).rotation.x -= 0.5 * p.bend;
+    bone(i).rotation.y += 0.2 * p.bend;
+  }
 }

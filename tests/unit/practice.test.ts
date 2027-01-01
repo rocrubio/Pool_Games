@@ -14,16 +14,12 @@ const pool = getTable('pool');
 const hit = { angle: 0, power: 0.5, side: 0, top: 0, elevation: 0 };
 
 describe('aim', () => {
-  it('turns 8 times slower with Shift and never jumps when it changes', () => {
-    const normal = new AimState();
-    const fine = new AimState();
-    normal.angle = fine.angle = 1;
-    normal.turn(80, 0.12, false, 8);
-    fine.turn(80, 0.12, true, 8);
-    expect((1 - normal.angle) / (1 - fine.angle)).toBeCloseTo(8, 9);
-    const before = fine.angle;
-    fine.turn(0, 0.12, false, 8);
-    expect(fine.angle).toBe(before);
+  it('turns to the right, all the way round', () => {
+    const a = new AimState();
+    a.turn(90);
+    expect(a.angle).toBeCloseTo(1.5 * Math.PI, 12);
+    a.turn(-120);
+    expect(a.angle).toBeCloseTo(Math.PI / 6, 12);
   });
   it('keeps power, tip and elevation inside their limits', () => {
     const a = new AimState();

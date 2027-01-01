@@ -54,6 +54,8 @@ const SCREENS = [
   ['6', 'Jukebox'],
   ['7', 'House book'],
   ['8', 'Your cue'],
+  ['9', 'The bar'],
+  ['0', 'You'],
 ] as const;
 
 test('the number keys open every screen, and Esc leads back', async ({ page }) => {
@@ -96,9 +98,9 @@ test('seats two pairs, and three in cutthroat', async ({ page }) => {
   await go(page, 'Snooker');
   await page.getByRole('radio', { name: '2 v 2' }).check();
   await fits(page, 'snooker for four');
-  await page.getByRole('button', { name: /^Partner/ }).click();
-  await page.getByRole('button', { name: 'A person here' }).click();
-  await expect(page.getByRole('button', { name: /^Partner: Player 3/ })).toBeVisible();
+  await page.getByRole('button', { name: /^On your side/ }).click();
+  await page.getByRole('button', { name: 'A friend at this computer' }).click();
+  await expect(page.getByRole('button', { name: /^On your side: Player 3/ })).toBeVisible();
   await rackUp(page);
   await expect(page.locator('.team').first().locator('.name')).toHaveCount(2);
   await fits(page, 'snooker match');
@@ -107,12 +109,12 @@ test('seats two pairs, and three in cutthroat', async ({ page }) => {
   await go(page, 'Cutthroat');
   // The person stays on their seat, so one regular is left.
   await expect(page.locator('.seat-mark')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: /^Opponent: Player 3/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Against you: Player 3/ })).toBeVisible();
 });
 
 test('nothing lies on top of anything else at the table', async ({ page }) => {
   await practise(page);
-  const parts = ['.shot', '.actions', '.hints', '.deck-right', '.power', '.badge'];
+  const parts = ['.shot', '.actions', '.hints', '.deck-right', '.badge'];
   await apart(page, parts);
   await fits(page, 'practice');
   await page.keyboard.press('v');

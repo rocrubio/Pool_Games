@@ -30,17 +30,15 @@ export class TablePointer {
   }
 
   /** Calls and nominations: a click on a ball or pocket. */
-  pick(x: number, y: number): boolean {
+  pick(x: number, y: number): void {
     const m = this.port.match();
-    if (!m?.mayNominate || !this.port.resting()) return false;
+    if (!m?.mayNominate || !this.port.resting()) return;
     const id = this.view.ballAt(x, y);
     const pocket = id === undefined ? this.view.pocketAt(x, y) : undefined;
-    let used = false;
     this.port.edit(() => {
-      if (id !== undefined) used = m.callBall(id);
-      else if (pocket !== undefined) used = m.callPocket(pocket);
+      if (id !== undefined) m.callBall(id);
+      else if (pocket !== undefined) m.callPocket(pocket);
     });
-    return used;
   }
 
   hover(x: number, y: number): void {

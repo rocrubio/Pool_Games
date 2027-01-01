@@ -41,6 +41,7 @@ const LEVELS: Record<Effect, readonly [number, number]> = {
   card: [0.13, 0.12],
   whoosh: [0.13, 0.1],
   place: [0.26, 0.2],
+  step: [0.11, 0.22],
   chalk: [0.24, 0.12],
   miscue: [0.5, 0.24],
   slate: [0.8, 0.28],

@@ -18,7 +18,7 @@ import { addBanquette, addBar } from './bar';
 import { Batch, type Look } from './batch';
 import { addCat, addTail } from './cat';
 import { addDecor } from './decor';
-import { Guests } from './guests';
+import { Guests, type CueLine } from './guests';
 import { addJukebox } from './jukebox';
 import { Keeper } from './keeper';
 import { addLamps, makeBeams } from './lamps';
@@ -67,6 +67,8 @@ interface Scene {
   place: Station | undefined;
   /** Somebody walking about, if that is how the room is seen. */
   foot: (OnFoot & { ahead: number }) | undefined;
+  /** The cue over the table in use. */
+  cue: CueLine | undefined;
 }
 
 /** The whole basement, except the table in use. */
@@ -337,7 +339,7 @@ export class Club {
     }
     const hide = foot ? FACE_TO_FACE : TOO_CLOSE;
     this.people.update(t, dt, eye, camera.position, ball, hide);
-    this.guests.update(t, dt, eye, camera, ball, foot ? FACE_TO_FACE : IN_THE_WAY);
+    this.guests.update(t, dt, eye, camera, ball, foot ? FACE_TO_FACE : IN_THE_WAY, seen.cue);
     this.keeper.update(t, dt, camera.position, place === 'bar');
     this.me.update(t, dt, camera, shift, foot, calm, place === 'bar');
   }

@@ -20,6 +20,7 @@ test('9-ball: fouls, Why? link, warning, three fouls and a rematch', async ({ pa
   await sameScreen(page, '9-ball');
   await page.getByLabel('Player 1').fill('Ann');
   await rackUp(page);
+  await expect(page.locator('#ball-on')).toContainText('the 1');
   await page.mouse.move(640, 200);
   await page.mouse.wheel(0, -100);
   await softShot(page);
@@ -68,6 +69,11 @@ test('8-ball: break options, calling a ball and pocket, safety, concede', async 
   };
   const range = (from: number, to: number) =>
     Array.from({ length: (to - from) / 6 }, (_, i) => from + i * 6);
+  // Aims past the balls, or the game would fill in the pocket by itself.
+  await page.keyboard.down('d');
+  await page.waitForTimeout(1200);
+  await page.keyboard.up('d');
+  await expect(page.locator('#call')).toHaveText('Call: click a ball');
   const x = await sweep(range(820, 940), 350);
   await page.mouse.click(x + 3, 350);
   await expect(page.locator('#call')).toHaveText(/Call: the \d+, click a pocket/);
@@ -81,7 +87,7 @@ test('8-ball: break options, calling a ball and pocket, safety, concede', async 
   await expect(page.locator('#call')).toHaveText(/in the top left pocket/);
   await phase(page, 'aim');
 
-  await page.keyboard.press('s');
+  await page.keyboard.press('f');
   await expect(page.locator('#call')).toHaveText('Safety called');
   await page.getByRole('button', { name: 'More' }).click();
   await page.getByRole('button', { name: 'Concede', exact: true }).click();

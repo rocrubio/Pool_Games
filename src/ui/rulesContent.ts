@@ -90,8 +90,9 @@ export const RULES: Record<RulesTab, RuleEntry[]> = {
     {
       ids: [],
       title: 'Taking a shot',
-      text: 'Move the mouse to aim and hold Shift for fine aim. Scroll up for power, then press Space or click the table. Shots are ignored while balls move.',
-      example: 'Aim roughly at the ball, hold Shift to line it up, scroll to 40% and press Space.',
+      text: 'Turn the cue with A and D, and set the power with W and S or the mouse wheel. Hold Shift for fine steps. Only Space shoots. Shots are ignored while balls move.',
+      example:
+        'Aim roughly at the ball, hold Shift to line it up, press W until 40% and then Space.',
     },
     {
       ids: [],

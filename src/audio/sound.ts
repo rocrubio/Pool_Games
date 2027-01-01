@@ -83,6 +83,19 @@ export class Sound {
     if (this.running) this.desk!.strike(power, offset);
   }
 
+  /** One step of somebody on foot: `pace` in metres per second, left and right in turn. */
+  step(pace: number): void {
+    if (!this.running) return;
+    this.foot = -this.foot;
+    const vary = (a: number, b: number): number => a + (b - a) * Math.random();
+    this.desk!.hit('step', {
+      gain: vary(0.7, 1) * Math.min(1.25, 0.6 + 0.2 * pace),
+      rate: vary(0.93, 1.07) * (this.foot > 0 ? 1.02 : 0.98),
+      pan: 0.09 * this.foot,
+    });
+  }
+  private foot = 1;
+
   /** What is heard when something happens on the table; louder and brighter when harder. */
   event(e: SimEvent): void {
     if (this.running) this.desk!.event(e);

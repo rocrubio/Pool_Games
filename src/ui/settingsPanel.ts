@@ -44,11 +44,11 @@ export function settingsPanel(
         'Aim',
         slider(
           'Aim speed',
-          LIMITS.sensitivity,
-          0.01,
-          s.sensitivity,
-          (v) => `${v.toFixed(2)}°`,
-          (sensitivity) => change({ sensitivity }),
+          LIMITS.aimSpeed,
+          5,
+          s.aimSpeed,
+          (v) => `${v}°/s`,
+          (aimSpeed) => change({ aimSpeed }),
         ),
         slider(
           'Shift slows by',
@@ -86,7 +86,7 @@ export function settingsPanel(
             (quality) => change({ quality }),
           ),
         ),
-        check('Less camera movement', 'reducedMotion'),
+        check('Less movement', 'reducedMotion'),
         check('Show the keys', 'hints'),
       ),
       group(

@@ -2,21 +2,33 @@ import type { Game } from '../rules/types';
 import { h, keys, segmented } from './dom';
 import { GAMES } from './matchSetup';
 
-const KEYS: [string[], string][] = [
-  [['Mouse'], 'Aim. Resting against the edge of the screen keeps turning'],
-  [['Shift'], 'Hold it for fine aim, for precise shots'],
-  [['Wheel'], 'Power, up is harder. The line on the bar is your last shot'],
-  [['Space'], 'Shoot. A click on the table does the same'],
+type Keys = [string[], string][];
+
+const CLUB: Keys = [
+  [['W', 'A', 'S', 'D'], 'Walk, with the arrows too. Shift makes you faster'],
+  [['Drag'], 'Look around'],
+  [['E'], 'Use what you stand at: a table, the bar, the mirror. A click works from anywhere'],
+  [['1', '…', '0'], 'Go straight to a place on the card'],
+];
+
+const TABLE: Keys = [
+  [
+    ['A', 'D'],
+    'Aim left and right. Tap for a small step, hold to keep turning. ← and → do the same',
+  ],
+  [['W', 'S'], 'More and less power, or ↑ and ↓. The pointer on the ring is your last shot'],
+  [['Shift'], 'Hold it with any of these for much finer steps'],
+  [['Wheel'], 'Power too, up is harder'],
+  [['Space'], 'Shoot. Nothing else does, so a click is always safe'],
   [['Alt', 'Drag'], 'Spin: where the tip hits the ball. Inside the dashed ring it never slips'],
   [['Alt', 'Wheel'], 'Raise the cue, to jump over a ball or curve round it'],
   [['R'], 'Reset spin and elevation'],
   [['C'], 'Chalk the tip. The ring shrinks as it wears off'],
   [['V'], 'Change view: aim, top, free'],
-  [['Right-drag'], 'Look around'],
+  [['Drag'], 'Look around. Dragging the cue ball moves it, when you have it in hand'],
   [['Ctrl', 'Wheel'], 'Zoom'],
-  [['Drag'], 'Move the cue ball, when you have it in hand'],
   [['Click'], '8-ball: call a ball, then a pocket. Snooker: name a colour or a free ball'],
-  [['S'], 'Call a safety in 8-ball'],
+  [['F'], 'Call a safety in 8-ball'],
   [['Enter'], 'Chat, in an online room. Esc closes it'],
   [['H'], 'Hide or show the keys at the bottom'],
   [['Esc'], 'Pause, or step back'],
@@ -45,6 +57,13 @@ const SHORT: Record<Game, [string, string, string]> = {
   ],
 };
 
+const keyList = (list: Keys): HTMLElement =>
+  h(
+    'dl',
+    { class: 'key-list' },
+    ...list.map(([k, v]) => h('div', {}, h('dt', {}, keys(...k)), h('dd', {}, v))),
+  );
+
 /** The keys, and each game in three paragraphs. */
 export function helpPanel(game: Game, rules: (game: Game) => void, done: () => void): HTMLElement {
   const columns = h('div', { class: 'short' });
@@ -61,11 +80,10 @@ export function helpPanel(game: Game, rules: (game: Game) => void, done: () => v
     h(
       'div',
       { class: 'sheet-body scroll', tabindex: 0 },
-      h(
-        'dl',
-        { class: 'key-list' },
-        ...KEYS.map(([k, v]) => h('div', {}, h('dt', {}, keys(...k)), h('dd', {}, v))),
-      ),
+      h('h3', {}, 'In the club'),
+      keyList(CLUB),
+      h('h3', {}, 'At the table'),
+      keyList(TABLE),
       h('div', { class: 'games' }, segmented('Game', GAMES, game, show)),
       columns,
     ),

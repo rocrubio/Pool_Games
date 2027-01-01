@@ -1,6 +1,7 @@
 import { Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import { makeFigure, type Figure } from '../../characters/figures';
 import type { AvatarLook } from '../../characters/look';
+import type { CueHold } from '../../characters/reach';
 import type { DrinkId } from '../../game/drinks';
 import { makeGlass, type GlassModel } from '../glasses';
 import { contactTexture } from '../textures';
@@ -24,6 +25,8 @@ export class Body {
   private bend = 0;
   /** What the arms should do. */
   bent = false;
+  /** The cue in their hands while bent, in their own space. Stays until the next one. */
+  cue: CueHold | undefined;
 
   constructor(
     readonly look: AvatarLook,
@@ -81,6 +84,7 @@ export class Body {
     act.stride = this.stride;
     act.hold = this.hold;
     act.bend = this.bend;
+    act.cue = this.cue;
     if (this.glass) this.glass.group.visible = !this.bent;
     this.figure.update(t, dt);
   }

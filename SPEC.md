@@ -12,12 +12,13 @@ This file is the single source of truth for anyone (person or agent) building th
 |---|---|
 | Name | Last Frame |
 | Games | 8-ball, 9-ball, snooker (15, 10 or 6 reds), cutthroat (exactly 3 players) |
-| View | First-person feel: a real room seen from eye height. The camera glides between places; the player does not walk. Your own hands hold the cue |
-| Setting | Late-night basement club: brick, dark wood, red leather, neon, low lamps over several tables, rain on the windows, a few regulars about. Original design |
+| View | First person: a real room seen from eye height. You walk about in it with the keys, and the camera glides to whatever you use. Your own hands hold the cue |
+| Setting | Late-night basement club: brick, dark wood, bottle-green leather, neon, low lamps over several tables, rain on the windows, a few regulars about. Original design |
 | Devices | Desktop only, mouse and keyboard. Current Chrome, Edge, Firefox, Safari. Minimum window 1280×720 |
 | Language | English only |
 | Rooms | At most 4 people per room, players and watchers together |
 | Teams | 1v1 or 2v2 in 8-ball, 9-ball and snooker |
+| You | Each player puts together a person of their own in the mirror. The regulars are people you play against, never characters to choose |
 | Bots | 5 regulars from weak to strong, in all games, offline and filling empty seats online |
 | Modes | Online room, vs computer, solo practice |
 | Network | Peer-to-peer (WebRTC) using the free public PeerJS broker |
@@ -25,9 +26,9 @@ This file is the single source of truth for anyone (person or agent) building th
 | Turn timer | None |
 | Hosting | GitHub Pages, public repo `rocrubio/Pool_Games`, path `/Pool_Games/` |
 
-**Not in this version:** phone or touch controls, voice chat, walking around the room freely, accounts, leaderboards, matchmaking with strangers, other languages, saved replays.
+**Not in this version:** phone or touch controls, voice chat, accounts, leaderboards, matchmaking with strangers, other languages, saved replays.
 
-**Inspiration, not copy:** `playpoolwith.me` is a reference for atmosphere and feel only. The owner wants the style to be clearly similar: the way the room is the menu, the picker lying on the table, the dark red and cream interface, the lighting. Do not reuse its name, code, art, sounds, music, characters or text, and do not copy its controls.
+**Inspiration, not copy:** `playpoolwith.me` is a reference for atmosphere and feel only. The mood may be similar: a room that is the menu, a picker lying on the table, warm lamps. It must not look like a copy: our own room and opening view, bottle green with brass and cream in the interface, our own shot dial. Do not reuse its name, code, art, sounds, music, characters or text, and do not copy its layout or controls.
 
 ---
 
@@ -79,7 +80,7 @@ src/
   ui/         menus, lobby, HUD, chat, rules panel, settings, stats
   audio/      sound effects and music
   game/       ties the above together (state machine)
-  characters/ the regulars: who they are, how they look
+  characters/ the regulars, and the people players put together
 tests/        unit and e2e
 .github/workflows/  CI and Pages deploy
 ```
@@ -90,30 +91,55 @@ tests/        unit and e2e
 
 ## 4. Controls
 
+Letters stand for places on the keyboard, so they sit the same on every layout.
+
+### 4.1 Walking about the club
+
 | Action | Input |
 |---|---|
-| Aim | Move the mouse left/right |
-| **Fine aim** | **Hold Shift while moving the mouse: aim turns about 8× slower, for precise shots** |
-| Power | Mouse wheel (up = harder). Power bar on screen shows 0 to 100% |
-| Shoot | Space, or left click on the table view (not on UI) |
-| Spin (tip position) | Drag the dot on the cue-ball widget, or Alt + drag anywhere |
+| Walk | W and S or ↑ and ↓: forwards and back. A and D or ← and →: step sideways |
+| Walk faster | Hold Shift |
+| Look around | Drag with the mouse |
+| Use what you are near or look at | E, or a click. A small prompt says what it is |
+| Go straight to a place | Click it, even from far away, or press its number on the card (1 to 9, 0) |
+| Step back | Esc |
+
+- Nobody walks through walls, furniture or tables; you slide along them. People are in the way only softly.
+- Keys do nothing while a panel is open or a text field has the focus, and are let go when the window loses focus.
+- Steps are heard softly. The head bobs a little, not at all with reduced motion.
+
+### 4.2 At the table
+
+| Action | Input |
+|---|---|
+| Aim | A and D or ← and →. A tap turns 0.15°, holding turns on and gets faster |
+| Power | W and S or ↑ and ↓, or the mouse wheel. The ring of the shot dial shows 0 to 100% and where the last shot was |
+| **Fine** | **Hold Shift with any of these: about 8× finer** |
+| Shoot | Space, and nothing else. A click never shoots |
+| Spin (tip position) | Drag the dot on the ball in the shot dial, or Alt + drag anywhere |
 | Raise the cue | Alt + wheel (0° to 85°), for jump and massé |
 | Chalk | C |
 | Reset spin and elevation | R |
-| Orbit camera | Right-drag |
+| Look around | Drag, with the left or the right button |
 | Zoom | Ctrl + wheel |
 | Change view (aim / top / free) | V |
-| Ball in hand | Drag the cue ball, then confirm by aiming |
+| Ball in hand | Drag the cue ball |
 | Call ball and pocket (8-ball) | Click a ball, then click a pocket |
-| Safety (8-ball) | S toggle |
+| Safety (8-ball) | F toggle |
 | Chat | Enter opens, Enter sends, Esc closes |
+| Hide or show the keys | H |
 | Menu / settings | Esc |
 
-- Shift does not move the camera or change power; it only scales aim rotation. It works in cue view and top view, and releasing Shift must not make the aim jump.
-- Sensitivity and fine-aim factor are adjustable in settings.
+- Moving the mouse without a button changes nothing.
+- The speed of a held key does not depend on the frame rate. Both directions at once cancel out. Any angle can be set to about 0.02°.
+- Aim speed and the factor of Shift are adjustable in settings.
 - A shot needs power above 0. Shot inputs are ignored while balls move, while chat is focused, and when it is not your turn.
 - While waiting, a player can move the camera freely and sees the shooter's cue and aim moving (without aim-help lines).
-- An on-screen key list is available from the HUD.
+- The keys that matter now are listed at the bottom of the screen.
+
+### 4.3 The ball on
+
+Whenever the rules leave exactly one ball that may be hit first, it is marked: a softly pulsing gold ring on the cloth and a small marker above it that other balls do not hide. That is always so in 9-ball, and in snooker for a named colour, the last red and the colours at the end. It is shown at every aim-help level, calmer while somebody else plays, without the pulse with reduced motion, and the interface names it ("Ball on: the 3"). If several balls are legal there is no mark.
 
 ---
 
@@ -310,6 +336,7 @@ Not an official WPA game. These are common house rules and the rules panel says 
 
 ## 8. Computer players
 
+- They are the people you play against, and partners in 2v2. The picker asks "Who do you want to play against?", shows you on one side and them on the other, and gives each a difficulty in a word and five small steps: Beginner, Easy, Medium, Hard, Expert.
 - Five regulars, from weakest to strongest: Tilly (easy), Gus (fair), Noor (medium), Baptiste (strong), Vesper (hard). Each has a face, a figure in the room and a style of play. Available in every game, as opponents or partners.
 - Candidate shots (direct, bank, combination, safety) are generated geometrically and checked with the real physics in a worker. Levels differ in search depth, aim error, power error, use of spin and position play.
 - Bots follow the same rules and limits: they call shots, nominate colours, choose options (free ball, miss replay, push-out, break choices) and chalk. They never read anything a human could not see.
@@ -323,24 +350,29 @@ Not an official WPA game. These are common house rules and the rules panel says 
 ### 9.1 Rooms
 
 - Create a room: get a short code and a share link (`…/Pool_Games/#room=CODE`). Join by link or code.
-- Each person picks a name (stored locally). At most **4 humans per room**, players and watchers together. A fifth is told the room is full.
-- Lobby: seats (up to 4), teams, watchers, bots. The host picks game, snooker reds, match length, aim-help level, table cloth, and fills or moves seats. Cutthroat needs exactly 3 seats filled; other games 2 or 4.
-- Watchers can look around freely, chat and react, but never shoot. A watcher can take an empty or bot seat between frames.
-- After a match: rematch, change game, or return to lobby, keeping the room.
+- Each person brings a name and their own person (both stored locally). At most **4 humans per room**, players and watchers together. A fifth is told the room is full.
+- Without a match everyone walks about the club and sees the others walk, with a name above the head and a glass in the hand. The room panel opens once on arrival, then at a table, at the phone or with the small button that shows the code.
+- **Deciding together.** Anyone may propose: the game (going to a table proposes its game), snooker reds, match length, aim-help level, cloth, their own seat, and computer players on free seats. The panel says who proposed what. Any change clears all ticks. The match starts when everyone seated has pressed "I'm ready" and the seats fit the game. Computer players are always ready. Cutthroat needs exactly 3 seats filled; other games 2 or 4.
+- Someone who joins gets a free seat only if the game can then still start; otherwise they look on and can sit down themselves.
+- Others who walk about get a short line about a proposal and can answer from there.
+- Watchers can look around freely, chat and react, but never shoot. During a match they can walk about and come back to the table.
+- **Keeping games.** Any player can leave the table without leaving the room: the match is put aside for everyone, exactly as it stands. Up to 6 games are kept per room and can be proposed again with "Go on with it"; a player who has gone can be replaced. Finished matches are not kept. One match runs at a time.
+- After a match: rematch, another game, or back to the club, keeping the room.
 
 ### 9.2 Authority and sync
 
 - Star topology: everyone connects to the host. The host is authoritative for rules, turns, random seed and ball positions.
 - The shooter sends the shot (aim, power, tip offset, elevation, call, placement). The host validates it, simulates, and broadcasts the shot input, seed, final state and referee result. Every client animates the same simulation and ends on the host's final state.
 - The host checks every message: right sender, right turn, values in range. Malformed messages are dropped.
-- The shooter's aim is streamed (about 15 per second) so others see the cue move.
+- The shooter's aim is streamed (about 15 per second) so others see the cue move, in the hands of the shooter's person bent over the table.
+- People who walk send where they are about 10 times a second, only when it changed. It is checked, limited and passed on, never saved.
 - Protocol has a version number; a mismatch asks to reload.
 
 ### 9.3 Disconnects
 
 - A dropped player keeps their seat (rejoin token in local storage). The match pauses. On return they get the full state and continue.
 - While paused, the host can hand the seat to a bot; the player can reclaim it between frames.
-- If the **host** drops, everyone sees "waiting for host". The host's browser saves the match after every shot; reloading restores the room with the same code and guests reconnect automatically. Handle the broker still holding the old id by retrying.
+- If the **host** drops, everyone sees "waiting for host". The host's browser saves the match after every shot, and the kept games with it; reloading restores the room with the same code and guests reconnect automatically. Handle the broker still holding the old id by retrying.
 - Connection failures show a clear message. Some strict networks cannot connect peer-to-peer without a relay; no relay server is included, and the help text says so.
 
 ### 9.4 Chat and reactions
@@ -352,7 +384,20 @@ Text chat (max 200 characters, simple rate limit) and a set of quick emoji react
 ## 10. Other modes
 
 - **Vs computer:** any game, any seats, offline, no network needed after the page loads.
+- **Same screen:** people take turns at one computer.
+- **Kept games:** a game on this computer that is left before its end is kept, one per kind of game, and the picker offers to go on with it.
 - **Practice:** any table, place or remove any ball, move the cue ball, undo and redo shots, reset rack, any aim-help level, fouls announced but not enforced.
+
+### 10.1 The bar
+
+- A bartender serves beer, wine, whisky and four cocktails of the house, and ginger beer, water and coffee. The glass goes from the counter into your hand, and others see it there.
+- Each drink with alcohol raises a level that builds up within seconds and wears off over a few minutes; one beer is slight, three cocktails are strong. Water and coffee clear the head faster. A short line says how you feel.
+- While you line up a shot, the picture is blurred to match, with a slow pulse (steady with reduced motion). It always stays playable, and it never changes the shot itself.
+
+### 10.2 The mirror
+
+- At the mirror you put your person together: skin, face, eyes, glasses, beard, hair, height, build, clothes and their colours, and your name. Every choice shows at once on the figure. "Done" keeps it, Esc or "Cancel" leaves everything as it was.
+- Your portrait stands for you in the picker, at the table and in online rooms.
 
 ---
 
@@ -361,16 +406,16 @@ Text chat (max 200 characters, simple rate limit) and a set of quick emoji react
 - Realistic look in high definition: physically based materials, cloth texture, polished wood rails, leather or net pockets, glossy numbered balls with reflections, soft shadows, lamp light pools, a cue that draws back and strikes, chalk cube, scoreboard, lounge scenery.
 - **All models and textures are generated in code** (procedural geometry and canvas textures). No downloaded assets, except open-licence (OFL) fonts bundled with the build.
 - Three cameras: aim (behind the cue), top (flat view of the whole table), free orbit; smooth transitions. During a shot the camera follows sensibly and can be moved.
-- HUD: whose turn, teams and score, group or colour on, balls left, break and points remaining (snooker), foul count (9-ball), chalk, power, spin, elevation, last referee message, chat.
+- HUD: whose turn, teams and score, group or ball on, balls left, break and points remaining (snooker), foul count (9-ball), chalk, power, spin, elevation, last referee message, chat.
 - Cue styles and cloth colours are selectable. The cloth is set by the host; the cue is personal.
-- Sound: cue strike, ball clicks (volume by impact speed), cushions, pocket drop, rolling, chalk, miscue, UI, applause at frame end. Original ambient lounge music generated in code, with separate volume and mute for music and effects. Audio starts after the first click.
+- Sound: cue strike, ball clicks (volume by impact speed), cushions, pocket drop, rolling, chalk, miscue, footsteps, UI, applause at frame end. Original ambient lounge music generated in code, with separate volume and mute for music and effects. Audio starts after the first click.
 - Performance: 60 fps at 1920×1080 on a laptop with integrated graphics on Medium quality; settings Low / Medium / High. Frame rate never affects physics.
 - **Fast loading:** first screen under 3 s and ready to play under 5 s on a 50 Mbit connection; total download under 1.5 MB gzipped. Generate heavy textures after the menu appears.
 - Accessibility: balls distinguishable by number or label (optional snooker ball labels for colour vision), readable text, reduced camera motion option.
 
 ## 12. Saved data
 
-Browser local storage only: name, settings, cue and cloth choice, rejoin token, saved host match, stats (frames and matches won and lost per game and per opponent name, highest snooker break) and match history. A button clears it. Corrupt or old data must not crash the game. No analytics, no tracking.
+Browser local storage only: name, own person and its portrait, settings, cue and cloth choice, rejoin token, saved host match, kept games, stats (frames and matches won and lost per game and per opponent name, highest snooker break) and match history. A button clears it. Corrupt or old data must not crash the game. No analytics, no tracking.
 
 ---
 
@@ -402,7 +447,9 @@ Suggested build order (each stage playable and tested):
 **Controls**
 
 5. Every row of section 4 works.
-6. With Shift held, the same mouse movement rotates the aim about 8× less than without it; pressing or releasing Shift does not move the aim.
+6. With Shift held, the same key press turns the aim about 8× less than without it; pressing or releasing Shift does not move the aim. Nothing but Space shoots.
+6a. Walking never ends stuck or inside something; every place can be reached on foot, by click and by number.
+6b. The ball on is marked exactly when one ball is legal (section 4.3).
 
 **Physics**
 
@@ -426,6 +473,7 @@ Suggested build order (each stage playable and tested):
 15. Two browsers create and join a room by link and by code and finish a frame of each game with identical positions and scores.
 16. Four people play 2v2; three play cutthroat; watchers cannot shoot; a fifth person is refused.
 17. A guest who reloads rejoins the same seat; a host who reloads restores the match and guests reconnect.
+17a. Friends see each other walk, agree on a game, leave it, play another and go on with the first exactly where it was, also after the host reloads.
 18. Invalid or out-of-turn messages are ignored; chat HTML is shown as text.
 
 **Bots and modes**

@@ -12,14 +12,18 @@ export class AimState implements Shot {
   top = 0;
   elevation = 0;
 
-  /** Turns the aim; moving the mouse right turns right. */
-  turn(pixels: number, degPerPixel: number, fine: boolean, fineFactor: number): void {
-    const deg = (pixels * degPerPixel) / (fine ? fineFactor : 1);
-    this.angle = (((this.angle - (deg * Math.PI) / 180) % TAU) + TAU) % TAU;
+  /** Turns the aim; a positive number turns right. */
+  turn(degrees: number): void {
+    this.angle = (((this.angle - (degrees * Math.PI) / 180) % TAU) + TAU) % TAU;
   }
 
   addPower(delta: number): void {
-    this.power = clamp(Math.round((this.power + delta) * 1000) / 1000, 0, 1);
+    this.power = clamp(Math.round((this.power + delta) * 1e5) / 1e5, 0, 1);
+  }
+
+  /** A whole percent reads better than what a held key happened to stop at. */
+  roundPower(): void {
+    this.power = Math.round(this.power * 100) / 100;
   }
 
   setTip(side: number, top: number): void {
