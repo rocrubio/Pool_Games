@@ -218,7 +218,7 @@ function solveStatic(ball: Ball, touch: Touch, events: SimEvent[] | undefined, t
  * and the bar, pushed back with its own mass and inertia, gives a little.
  */
 /** Up to this upward part of a contact's direction, it is taken as nearly a flat face. */
-const FLAT_BELOW = 0.3;
+const FLAT_BELOW = 0.6;
 
 function hitPlayer(
   i: number,
@@ -239,8 +239,10 @@ function hitPlayer(
   let nz = (ball.z - c.z) / c.d;
   // The faces of a moulded player stand upright: one met a little low does not throw the ball up,
   // as the round shape it is reckoned with would.
-  if (nz > 0 && nz < FLAT_BELOW) {
-    nz *= nz / FLAT_BELOW;
+  // A hanging player, which nobody is swinging, does so hardly at all.
+  const hanging = bar.mode === 0;
+  if (nz > 0 && nz < (hanging ? 0.9 : FLAT_BELOW)) {
+    nz *= hanging ? 0.15 : nz / FLAT_BELOW;
     const len = Math.hypot(nx, ny, nz);
     nx /= len;
     ny /= len;

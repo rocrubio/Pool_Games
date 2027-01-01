@@ -24,7 +24,23 @@ import { copySim, queueInput, simTime, stepSim } from './sim';
  * person, and sees the ball only as it was a reaction time ago.
  */
 
-interface Skill {
+/** How every regular plays: the same for all of them, so that only the hand and eye differ. */
+export const STRATEGY = {
+  /** How long a ball at its feet is steadied before striking, seconds. */
+  hesitation: 0.35,
+  /** Seconds it stays wound up waiting for the lane ahead to open. */
+  patience: 0.35,
+  /** How long it winds up on keeper and defence, whose long swing would leave the goal open. */
+  backWind: 0.1,
+  /** How strictly the keeper stays between the ball and the goal mouth, 0 to 1. */
+  guard: 0.6,
+  /** The front bar tips up out of the way of its own shot from behind. */
+  clear: true,
+};
+
+type Strategy = typeof STRATEGY;
+
+export interface Skill extends Strategy {
   /** Seconds behind the ball. */
   reaction: number;
   /** How far off the hand places a player, m. */
@@ -33,99 +49,50 @@ interface Skill {
   lead: number;
   /** Seconds of winding for a shot: from and to. */
   wind: readonly [number, number];
-  /**
-   * The longest wind-up on keeper and defence. A long one lifts them out of the way of their own
-   * goal, which the better regulars know.
-   */
-  backWind: number;
-  /** Share of its shots and knock-backs it first tries out in its head. */
+  /** Chance that it tries its shot out in its head first, and so sees the better one. */
   foresight: number;
-  /** How long it steadies a ball at its feet before striking: a poor player snatches at it. */
-  hesitation: number;
-  /** Seconds it stays wound up waiting for the lane ahead to open. */
-  patience: number;
   /** Share of the time its mind is off a bar. */
   lapse: number;
-  /** How strictly the keeper stays between the ball and the goal mouth, 0 to 1. */
-  guard: number;
   /** Further from its place than this a key is held; nearer, it taps, which is slower. */
   holdBeyond: number;
   /** Seconds between two taps of a key. */
   tapGap: number;
 }
 
+/**
+ * Every number of a regular's hand and eye, from the weakest (0) to the best (1). Each moves one way
+ * only, so that a handicap can only hurt.
+ */
+export function skillAt(q: number): Skill {
+  const mix = (worst: number, best: number): number => worst + (best - worst) * q;
+  return {
+    ...STRATEGY,
+    reaction: mix(0.7, 0.07),
+    error: mix(0.12, 0.002),
+    lead: mix(0, 1),
+    wind: [mix(0.1, 0.34), mix(0.22, 0.46)],
+    foresight: mix(0, 1),
+    lapse: mix(0.6, 0),
+    holdBeyond: mix(0.11, 0.022),
+    tapGap: mix(0.08, 0.025),
+  };
+}
+
+/** Where each regular stands on that scale. */
+export const FOOSBALL_STANDING: Record<Level, number> = {
+  easy: 0,
+  fair: 0.25,
+  medium: 0.5,
+  strong: 0.75,
+  hard: 1,
+};
+
 export const FOOSBALL_SKILL: Record<Level, Skill> = {
-  // A real beginner: slow, wide of the mark and soft-wristed, but always taking part.
-  easy: {
-    reaction: 0.6,
-    error: 0.095,
-    lead: 0,
-    wind: [0.1, 0.22],
-    backWind: 0.5,
-    foresight: 0,
-    hesitation: 0.12,
-    patience: 0,
-    lapse: 0.5,
-    guard: 0,
-    holdBeyond: 0.11,
-    tapGap: 0.08,
-  },
-  fair: {
-    reaction: 0.32,
-    error: 0.038,
-    lead: 0.3,
-    wind: [0.18, 0.33],
-    backWind: 0.35,
-    foresight: 0.3,
-    hesitation: 0.22,
-    patience: 0.08,
-    lapse: 0.27,
-    guard: 0.2,
-    holdBeyond: 0.07,
-    tapGap: 0.06,
-  },
-  medium: {
-    reaction: 0.23,
-    error: 0.025,
-    lead: 0.6,
-    wind: [0.24, 0.38],
-    backWind: 0.22,
-    foresight: 0.6,
-    hesitation: 0.32,
-    patience: 0.2,
-    lapse: 0.16,
-    guard: 0.4,
-    holdBeyond: 0.048,
-    tapGap: 0.045,
-  },
-  strong: {
-    reaction: 0.15,
-    error: 0.014,
-    lead: 0.85,
-    wind: [0.3, 0.44],
-    backWind: 0.1,
-    foresight: 0.85,
-    hesitation: 0.4,
-    patience: 0.35,
-    lapse: 0.07,
-    guard: 0.55,
-    holdBeyond: 0.032,
-    tapGap: 0.035,
-  },
-  hard: {
-    reaction: 0.07,
-    error: 0.002,
-    lead: 1,
-    wind: [0.34, 0.46],
-    backWind: 0.05,
-    foresight: 1,
-    hesitation: 0.46,
-    patience: 0.5,
-    lapse: 0,
-    guard: 0.7,
-    holdBeyond: 0.022,
-    tapGap: 0.025,
-  },
+  easy: skillAt(FOOSBALL_STANDING.easy),
+  fair: skillAt(FOOSBALL_STANDING.fair),
+  medium: skillAt(FOOSBALL_STANDING.medium),
+  strong: skillAt(FOOSBALL_STANDING.strong),
+  hard: skillAt(FOOSBALL_STANDING.hard),
 };
 
 /** After this long on one bar even the weakest sees that the ball is stuck, seconds. */
@@ -150,7 +117,7 @@ interface Hand {
   nextTap: number;
   /** When to let go of the shoot key, and why it went down. */
   release: number;
-  why?: 'shot' | 'clear' | 'push' | 'receive';
+  why?: 'shot' | 'clear';
   /** Since when there has been a ball to strike, or one behind the feet. */
   ready: number;
   behind: number;
@@ -223,7 +190,7 @@ function blockers(match: FoosballMatch, side: 0 | 1, x: number, y: number): numb
 }
 
 /** Winding times a regular tries out, and how far ahead it follows the ball. */
-const TRIES = [0.05, 0.25, 0.4, 0.62];
+const TRIES = [0.06, 0.3, 0.6];
 const FORESEE = 0.35;
 
 /**
@@ -252,6 +219,8 @@ function foresee(match: FoosballMatch, i: number, side: 0 | 1, seen: Seen, wind:
       const inGoal = Math.abs(ball.y) < GOAL.width / 2 && ball.z < GOAL.height;
       return inGoal ? 5 * Math.sign(ball.x * dir) : -1;
     }
+    // Come to rest: nothing more will happen.
+    if (k > 100 && ball.vx * ball.vx + ball.vy * ball.vy < 0.0004) break;
   }
   return (ball.x + 0.15 * ball.vx) * dir;
 }
@@ -271,6 +240,19 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
   }
   if (now + 1e-9 < bot.next) return out;
   bot.next = now + THINK;
+
+  // Between balls the hands rest.
+  if (s.phase === 'rollin' || s.phase === 'between' || s.phase === 'over') {
+    for (const i of match.barsOf(bot.seat)) {
+      const { role } = BARS[i]!;
+      const h = bot.hands[role]!;
+      if (h.key) out.push({ role, key: h.key, down: false, t: now });
+      if (h.why || h.trick?.down) out.push({ role, key: 'shoot', down: false, t: now });
+    }
+    bot.hands = bot.hands.map(hand);
+    bot.seen = [];
+    return out;
+  }
 
   const seat = s.seats[bot.seat]!;
   const skill = FOOSBALL_SKILL[bot.level];
@@ -346,7 +328,11 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
       const miss = Math.abs(wanted - o - t) * 10 + Math.abs(t - bar.s);
       if (miss < far) [far, target] = [miss, t];
     }
-    const err = h.away && !stuck && !trick ? 0 : target - bar.s;
+    let err = h.away && !stuck && !trick ? 0 : target - bar.s;
+    // A ball just behind the heels is left alone: a slide into it sends it at their own goal.
+    const heeled =
+      inPlay && (role <= 1 ? rel < 0.012 && rel > -0.08 : isBehind(rel) && moving < 0.6);
+    if (heeled && !trick) err = 0;
 
     // The slide keys.
     const press = (way: number): 'up' | 'down' => (way * dir > 0 ? 'up' : 'down');
@@ -398,17 +384,15 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
       }
       continue;
     }
-    if (stuck && isBehind(rel) && !h.why && !h.plan) {
-      const aside = (random(bot) < 0.5 ? -1 : 1) * (0.04 + 0.02 * random(bot));
-      h.trick = { aside, wind: 0.06 + 0.2 * random(bot), down: false, at: 0, until: now + 3 };
-      continue;
-    }
+
     if (h.plan) {
       // One try at a time, so that no moment costs much.
       const next = h.plan.left.pop();
       if (next !== undefined) {
         const score = foresee(match, i, side, seen, next);
         if (score > h.plan.score) Object.assign(h.plan, { wind: next, score });
+        // A goal is as good as it gets.
+        if (score >= 5) h.plan.left = [];
       } else {
         const { wind } = h.plan;
         h.plan = undefined;
@@ -429,7 +413,6 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
         if (role > 1 && waiting && blockers(match, side, ballX, ballY) > 0) done = false;
         done ||= rel > 0.045 && onward > 0.1;
       }
-      if (h.why === 'receive') done ||= rel > 0.012;
       if (h.why === 'clear') done ||= !mateShoots && (rel > 0.08 || rel < -0.2);
       if (done) {
         send(role, 'shoot', false);
@@ -444,35 +427,35 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
       const leave = s.heldFor > 3 ? -Infinity : foresee(match, i, side, seen, 0) + 0.03;
       h.plan = { left: [...TRIES], wind: 0, score: leave };
     };
-    const lift = (why: 'shot' | 'clear' | 'push' | 'receive', seconds: number): void => {
+    const fetch = (): void => {
+      // Aside, away from the ball, so that nothing is dragged over it.
+      let near = Infinity;
+      for (const o of OFFSETS[role]!) {
+        if (Math.abs(bar.s + o - ballY) < Math.abs(near)) near = bar.s + o - ballY;
+      }
+      const aside = (near < 0 ? -1 : 1) * 0.065;
+      // Deep behind, only a short swing comes down on the right side of the ball.
+      // Fully wound up before sliding back, the feet pass over the ball. A deep one on the front
+      // bars only needs nudging with the heel.
+      const wind = rel > -0.038 ? 0.55 + 0.1 * random(bot) : 0.06 + 0.04 * random(bot);
+      h.trick = { aside, wind, down: false, at: 0, until: now + 3 };
+    };
+    const lift = (why: 'shot' | 'clear', seconds: number): void => {
       h.why = why;
       h.release = now + seconds;
       send(role, 'shoot', true);
     };
     if (h.away && !stuck) continue;
-    if (inPlay && role > 1 && mateShoots && rel < -0.08 && skill.lead >= 0.6) lift('clear', 1.2);
-    else if (
-      inPlay &&
-      role > 1 &&
-      rel < -0.085 &&
-      rel > -0.2 &&
-      onward > 0.25 &&
-      random(bot) < skill.lead * 0.2
-    ) {
-      // Tip up, let it through from behind and strike it as it comes out in front.
-      lift('receive', 0.9);
-    } else if (
-      h.behind &&
-      now - h.behind > 0.25 + skill.hesitation &&
-      (role > 1 ||
-        skill.lead < 0.5 ||
-        Math.abs(ballY) > GOAL.width / 2 + 0.04 ||
-        now - h.behind > 7)
-    ) {
-      // It cannot be struck forward from there: winding back knocks it away.
+    // From the back bars a deep ball would only go into their own goal: it is left to be put in again.
+    if (stuck && isBehind(rel) && (role > 1 || rel > -0.038)) {
+      fetch();
+      continue;
+    }
+    if (skill.clear && inPlay && role > 1 && mateShoots && rel < -0.08) lift('clear', 1.2);
+    else if (h.behind && now - h.behind > 0.25 + skill.hesitation) {
+      // Never wound straight back into: from the back bars that is a goal against.
       h.behind = 0;
-      if (random(bot) < skill.foresight) plan();
-      else lift('push', 0.25 + 0.2 * random(bot));
+      fetch();
     } else if (striking && aligned) {
       if (!h.ready) h.ready = now;
       else if (now - h.ready >= skill.hesitation) {
@@ -483,7 +466,7 @@ export function thinkFoos(bot: FoosBot, match: FoosballMatch): FoosInput[] {
         }
         let wind = lo + (hi - lo) * random(bot);
         // No time for a long wind-up with a ball that is on the move.
-        if (moving > 0.25) wind = Math.min(wind, 0.14 + 0.1 * skill.lead);
+        if (moving > 0.25) wind = Math.min(wind, 0.2);
         if (role <= 1) wind = skill.backWind * (0.85 + 0.3 * random(bot));
         lift('shot', wind);
       }

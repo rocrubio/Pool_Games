@@ -276,3 +276,32 @@ describe('what the players can do', () => {
     expect(after.length).toBeGreaterThan(0);
   });
 });
+
+describe('the bank shot', () => {
+  /** Angle from the side wall's normal and speed, after a ball meets it at `deg` and `v` m/s. */
+  function bank(deg: number, v: number): { angle: number; speed: number } {
+    const a = (deg * Math.PI) / 180;
+    const s = table(0, 0.2, v * Math.sin(a), v * Math.cos(a));
+    // The players are held level, out of the way.
+    const step = (): void => {
+      for (const bar of s.bars) Object.assign(bar, { a: 1.6, w: 0 });
+      run(s, 0.001);
+    };
+    for (let i = 0; i < 400 && s.ball.vy >= 0; i++) step();
+    for (let i = 0; i < 30; i++) step();
+    return {
+      angle: (Math.atan2(s.ball.vx, -s.ball.vy) * 180) / Math.PI,
+      speed: Math.hypot(s.ball.vx, s.ball.vy),
+    };
+  }
+
+  it.each([30, 45, 53, 60])('comes off the side wall a little wider than %i degrees in', (deg) => {
+    for (const v of [2, 4, 7]) {
+      const out = bank(deg, v);
+      expect(out.angle).toBeGreaterThan(deg);
+      expect(out.angle).toBeLessThan(deg + 12);
+      expect(out.speed).toBeGreaterThan(0.65 * v);
+      expect(out.speed).toBeLessThan(0.9 * v);
+    }
+  });
+});
